@@ -20,13 +20,13 @@ export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepci�
 // No cambia precios, catálogo ni configuración. La autoridad real es el RLS (073).
 export const CAPS_SUPERVISOR = new Set([
   'agenda.ver', 'ventas.ver', 'inventario.ver', 'compras.ver', 'catalogo.ver', 'dashboard.ver', 'reportes.ver', 'mantenimiento.solicitar',
-  'conteo.operar', 'conteo.iniciar', 'conteo.provisionales',
+  'conteo.operar', 'conteo.iniciar', 'conteo.provisionales', 'inventario.ver_costos',
 ])
 export const RUTAS_SUPERVISOR = [
   '/dashboard', '/resumen-semanal', '/analisis/ejecutivo', '/operacion-dia', '/reportes', '/agenda', '/catalogo',
   '/inventario', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
   // Control y Auditoría: el supervisor captura, ve diferencias e investiga (NO autoriza ni configura; ver lib/auditoria/roles.js)
-  '/auditoria', '/auditoria/diferencias', '/auditoria/casos', '/auditoria/conteos', '/auditoria/cierres',
+  '/auditoria', '/auditoria/diferencias', '/auditoria/casos', '/auditoria/conteos', '/auditoria/cierres', '/auditoria/custodia', '/auditoria/custodia/recepcion',
 ]
 export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'recepcion', 'supervisor', 'rannix']
 
@@ -75,13 +75,16 @@ export const CAPACIDADES = {
   'inventario.ver':           cap([A, P, R]),
   'inventario.operar':        cap([A, R], true),
   'inventario.autorizar':     cap([A], true),
+  // Costos (costo promedio, valor al costo, margen, historial de costos, precios de proveedor, montos de compra): dueños y supervisor.
+  // Recepción y podología ven solo el PRECIO DE LISTA. La base (migración 270) devuelve NULL en las vistas prp_* para esos roles.
+  'inventario.ver_costos':    cap([A, X]),
   // Conteo inicial (078): cuenta quien opera inventario; inicia y reabre Administración o la supervisión; los provisionales los completa Administración o la supervisión
   'conteo.operar':            cap([A, R], true),
   'conteo.iniciar':           cap([A], true),
   'conteo.provisionales':     cap([A], true),
   'compras.ver':              cap([A, R]),
   'compras.editar':           cap([A], true),
-  'proveedores.ver':          cap([A, R]),
+  'proveedores.ver':          cap([A]),                     // el directorio de proveedores y sus saldos/precios son costos: recepción ya no entra
   'proveedores.editar':       cap([A], true),
   // Finanzas (4.4): solo Administración
   'finanzas.ver':             cap([A]),
