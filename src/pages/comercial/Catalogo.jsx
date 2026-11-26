@@ -78,7 +78,7 @@ export default function Catalogo() {
     { key: 'estado', label: 'Estatus', render: p => <StatusBadge estado={p.estado} />, filtro: true },
     { key: 'acc', label: '', sortable: false, exportar: false, render: p => (
       <div style={{ display: 'flex', gap: 4 }}>{puedeEditar && <button className="btn o" onClick={() => setEdit({ kind: 'producto', fila: p })}>Editar</button>}<button className="btn o" onClick={() => setHist({ tipo: 'producto', id: p.id, nombre: p.nombre })}>Historial</button></div>) },
-  ]
+  ], verCostos)
 
   return (
     <div className="pagina">
