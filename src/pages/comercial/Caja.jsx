@@ -16,6 +16,7 @@ import CajaCorte from './componentes/CajaCorte'
 import { useLeer, useLeerOffline, AvisoError, ejecutar } from './componentes/comun'
 import CajaOffline from './componentes/CajaOffline'
 import CajaCajon from './componentes/CajaCajon'
+import CajaPedidos from '../plataforma/pedidos/CajaPedidos'
 import { puedeVender, entregaPendiente, avisoEntregaPendiente } from '../../lib/comercial/cajaControl'
 
 export default function Caja() {
@@ -60,7 +61,7 @@ export default function Caja() {
           {turno && <span className="bd v"><Unlock size={12} style={{ verticalAlign: -1 }} /> Turno abierto</span>}</div>
         {sedeActivaId && <CajaOffline />}
         {sedeActivaId && turno && puedeCobrar && <CajaCajon sedeId={sedeActivaId} turno={turno} deshabilitado={soloLectura || !navigator.onLine} />}
-        {sedeActivaId && <Tabs items={[{ id: 'cobro', label: 'Cobro' }, { id: 'tickets', label: 'Tickets del día' }, { id: 'corte', label: 'Corte de turno' }]} value={tab} onChange={cambiarTab} />}
+        {sedeActivaId && <Tabs items={[{ id: 'cobro', label: 'Cobro' }, { id: 'tickets', label: 'Tickets del día' }, { id: 'pedidos', label: 'Pedidos' }, { id: 'corte', label: 'Corte de turno' }]} value={tab} onChange={cambiarTab} />}
       </div>
       {!sedeActivaId ? (
         <div className="card" style={{ textAlign: 'center', padding: 30 }}>Caja opera por sede. Elige una sede en el selector del encabezado{sedes.length ? '' : ' (no tienes sedes asignadas)'}.</div>
@@ -83,6 +84,7 @@ export default function Caja() {
           <div style={{ marginTop: 10 }}>
             {tab === 'cobro' && <CajaCobro turno={turno} bloqueo={bloqueo} onListo={refrescar} onTickets={() => cambiarTab('tickets')} />}
             {tab === 'tickets' && <CajaTickets turno={turno} onCambio={refrescar} onRetomar={id => { const n = new URLSearchParams(sp); n.set('venta', id); n.set('tab', 'cobro'); setSp(n); setTab('cobro') }} />}
+            {tab === 'pedidos' && <CajaPedidos turno={turno} />}
             {tab === 'corte' && <CajaCorte turno={turno} onCambio={refrescar} />}
           </div>
         </>
