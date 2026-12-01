@@ -8,7 +8,7 @@ export default [
   { path: '/usuarios', element: lazy(() => import('./Usuarios.jsx')), roles: rolesCon('usuarios.gestionar'), titulo: 'Usuarios y roles', cap: 'usuarios.gestionar' },
   { path: '/configuracion', element: lazy(() => import('./Configuracion.jsx')), roles: rolesCon('configuracion.editar'), titulo: 'Configuración', cap: 'configuracion.editar' },
   { path: '/suscripcion', element: lazy(() => import('./Suscripcion.jsx')), roles: rolesCon('suscripcion.ver'), titulo: 'Suscripción', cap: 'suscripcion.ver' },
-  { path: '/asistente', element: lazy(() => import('./Asistente.jsx')), roles: rolesCon('asistente.usar'), titulo: 'Asistente de IA', cap: 'asistente.usar' },
+  { path: '/asistente', element: lazy(() => import('./Asistente.jsx')), roles: rolesCon('utilerias.usar'), titulo: 'Asistente de IA', cap: 'utilerias.usar' },
   { path: '/exportar-datos', element: lazy(() => import('./ExportarDatos.jsx')), roles: rolesCon('configuracion.editar'), titulo: 'Exportar mis datos', cap: 'configuracion.editar' },
   { path: '/rannix', element: lazy(() => import('./RannixPanel.jsx')), roles: ['rannix'], titulo: 'Panel de clínicas', cap: 'rannix.panel' },
   { path: '/rannix/soporte', element: lazy(() => import('./RannixSoporte.jsx')), roles: ['rannix'], titulo: 'Soporte RANNIX', cap: 'rannix.panel' },
