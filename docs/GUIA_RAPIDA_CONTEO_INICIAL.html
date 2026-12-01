@@ -1,0 +1,70 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Guía rápida · Conteo inicial de inventario</title>
+<style>
+@page { size: Letter; margin: 14mm 15mm; }
+*{box-sizing:border-box} body{font-family:Segoe UI,Arial,sans-serif;color:#1f1f2b;font-size:11.5pt;line-height:1.4;margin:0}
+header{background:#7f5fa8;color:#fff;padding:14px 18px;border-radius:10px;margin-bottom:12px}
+header h1{margin:0;font-size:19pt} header p{margin:2px 0 0;font-size:10.5pt;opacity:.95}
+h2{font-size:13.5pt;color:#5d3f87;border-bottom:2px solid #7f5fa8;padding-bottom:3px;margin:14px 0 6px}
+ol,ul{margin:4px 0 6px 18px;padding:0} li{margin:3px 0}
+.aviso{border-left:5px solid #c0392b;background:#fdecea;padding:7px 11px;margin:8px 0;border-radius:4px}
+.ok{border-left:5px solid #1a7f4b;background:#e8f6ee;padding:7px 11px;margin:8px 0;border-radius:4px}
+.nota{border-left:5px solid #7f5fa8;background:#f1ecf8;padding:7px 11px;margin:8px 0;border-radius:4px}
+table{width:100%;border-collapse:collapse;margin:6px 0} td,th{border:1px solid #cfc6dc;padding:5px 8px;text-align:left;vertical-align:top;font-size:10.5pt} th{background:#ede7f5}
+b.btn{background:#7f5fa8;color:#fff;border-radius:5px;padding:0 6px;font-weight:600} b.rojo{background:#c0392b;color:#fff;border-radius:5px;padding:0 6px;font-weight:600}
+.pie{margin-top:12px;font-size:9.5pt;color:#666;text-align:center}
+</style></head><body>
+<header><h1>Conteo inicial de inventario</h1><p>Guía rápida · Pie Firme / Pie Clinic · Cómo activarlo, aplicarlo y cancelarlo</p></header>
+
+<div class="aviso"><b>Importante:</b> mientras el conteo esté abierto la sucursal <b>no puede cobrar tickets ni hacer traspasos</b> (en Caja aparece un aviso rojo). Hazlo en un día y una hora sin movimiento, y ciérralo el mismo día.</div>
+
+<h2>Antes de empezar</h2>
+<ul>
+<li>Quién lo inicia, aprueba o cancela: <b>Administración</b> (el supervisor también puede iniciarlo y cancelarlo). Recepción solo captura.</li>
+<li>Elige arriba a la derecha la <b>sucursal</b> que vas a contar. Ruta: menú <b>INVENTARIO › Conteo inicial</b>.</li>
+<li>Se cuenta solo lo que hay físicamente. <b>Lo que no se cuente queda en 0.</b></li>
+</ul>
+
+<h2>1 · Activar el conteo</h2>
+<ol>
+<li>Entra a <b>Inventario › Conteo inicial</b> con la sucursal correcta.</li>
+<li>Toca <b class="btn">Iniciar conteo inicial</b> y confirma con <b>Iniciar corte</b>.</li>
+<li>Aparece el folio (ej. CEN-CNT-000001) con el estado <b>En captura</b> y el candado «Corte activo». Desde este momento la caja de esa sucursal queda bloqueada.</li>
+</ol>
+
+<h2>2 · Capturar (por zona o anaquel)</h2>
+<ol>
+<li>Se crea una zona <b>General</b> automáticamente. Para ordenar el conteo, abre zonas por anaquel: <b>Cambiar</b> → escribe el nombre (ej. «Vitrina») → <b>Abrir</b>.</li>
+<li>Toca <b class="btn">Escanear</b> (cámara del celular) o escribe el código en el campo <i>«Escáner Bluetooth o escribe el código y Enter»</i>.</li>
+<li>En la hoja del producto verás la <b>existencia registrada</b> y el <b>precio registrado</b>. Captura la <b>existencia contada</b> con los botones + / – o escribiendo, y el precio visto en la etiqueta (<i>el precio solo lo cambia Administración</i>). Toca <b>Guardar</b>.</li>
+<li>Producto sin código: <b>Producto sin código de barras (generar uno)</b>. Puedes fotografiar la caja para sugerir nombre y precio.</li>
+<li>Para revisar lo capturado: <b>Resumen del conteo</b>.</li>
+</ol>
+<div class="nota">Cuando termines un anaquel toca <b>Cerrar zona</b>. Una zona cerrada ya no recibe conteos (se puede reabrir si te faltó algo).</div>
+
+<h2>3 · Aplicar (aprobar) el conteo — solo Administración</h2>
+<ol>
+<li>Cierra <b>todas</b> las zonas (el botón de aprobar no se activa si falta alguna).</li>
+<li>Abre <b>Resumen del conteo</b> y revisa productos y piezas en «Cierre y aprobación».</li>
+<li>Toca <b class="btn">Aprobar inventario inicial</b> y confirma con <b>Aprobar</b>.</li>
+</ol>
+<div class="ok"><b>Resultado:</b> las existencias contadas pasan a ser el inventario de la sucursal, lo que no se contó queda en 0, el conteo ya no se puede editar y <b>la sucursal vuelve a cobrar</b>. No se puede deshacer.</div>
+
+<h2>4 · Cancelar el conteo</h2>
+<ol>
+<li>Con usuario administrador (o supervisor), entra a <b>Inventario › Conteo inicial</b> en la sucursal.</li>
+<li>Toca el botón rojo <b class="rojo">Cancelar conteo (levanta el corte y libera la caja)</b>, justo debajo del aviso «Corte activo». También está dentro de <b>Resumen del conteo</b>.</li>
+<li>Confirma con <b>Cancelar conteo</b>.</li>
+</ol>
+<div class="ok"><b>Resultado:</b> no se genera inventario, se descartan las piezas contadas y se <b>levanta el corte</b>: la caja vuelve a cobrar de inmediato. Después puedes iniciar un conteo nuevo.</div>
+
+<h2>Si algo no sale</h2>
+<table>
+<tr><th>Situación</th><th>Qué hacer</th></tr>
+<tr><td>La caja dice «No se puede generar un nuevo ticket… conteo inicial»</td><td>Hay un conteo abierto en esa sucursal: aprobarlo o cancelarlo (puntos 3 y 4).</td></tr>
+<tr><td>No aparece «Aprobar inventario inicial»</td><td>Solo lo ve Administración. Si lo ves apagado, falta cerrar zonas.</td></tr>
+<tr><td>No aparece «Cancelar conteo»</td><td>Entra con un usuario administrador o supervisor.</td></tr>
+<tr><td>Escanear no abre la cámara</td><td>Escribe el código en el campo y pulsa Enter, o usa un escáner Bluetooth.</td></tr>
+<tr><td>El precio no cambió</td><td>El precio solo lo cambia Administración; la existencia sí se guardó.</td></tr>
+</table>
+<div class="pie">Guía rápida · Conteo inicial · Pie Firme · RANNIX · diciembre 2026</div>
+</body></html>
