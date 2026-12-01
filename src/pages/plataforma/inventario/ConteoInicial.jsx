@@ -224,6 +224,7 @@ export default function ConteoInicial() {
               <b>{sede?.nombre}</b> <StatusBadge estado={conteo.estado} label={ESTADO[conteo.estado]} /> <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>{conteo.folio} · {conteo.productos_contados} productos · {qty(conteo.piezas)} piezas</span>
             </div>
             {abierto && <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--muted)' }}><Lock size={12} style={{ verticalAlign: -2 }} /> Corte activo: la sucursal no registra ventas ni traspasos hasta aprobar o cancelar.</div>}
+            {abierto && puedeIniciar && <button type="button" className="btn red" style={{ marginTop: 8, minHeight: 44 }} disabled={ocupado} onClick={cancelar}>Cancelar conteo (levanta el corte y libera la caja)</button>}
           </div>
 
           {abierto && (
@@ -258,7 +259,7 @@ export default function ConteoInicial() {
                 </button>
                 <form onSubmit={enviar} style={{ marginTop: 10 }}>
                   <input ref={campo} value={codigo} onChange={e => setCodigo(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} inputMode="text"
-                    placeholder={zonaAbierta ? 'Escáner Bluetooth o escribe el código y Enter' : 'Elige una zona abierta'} disabled={!zonaAbierta} aria-label="Código de barras" style={{ width: '100%', minHeight: 52, fontSize: 17 }} />
+                    placeholder={zonaAbierta ? 'Escáner Bluetooth o escribe el código y Enter' : 'Elige una zona abierta'} disabled={!zonaAbierta} aria-label="Código de barras" style={{ width: '100%', minHeight: 52, fontSize: 17, padding: '0 14px', border: '2px solid var(--accent)', borderRadius: 12, background: '#fff', boxSizing: 'border-box' }} />
                 </form>
                 {ultimoGuardado && (
                   <div role="status" style={{ marginTop: 10, padding: 10, borderRadius: 10, background: '#e3f3dc', border: '2px solid #3b6d11', color: '#173404' }} data-testid="ultimo-guardado">
