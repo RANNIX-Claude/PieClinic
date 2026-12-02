@@ -30,7 +30,7 @@ export const tituloDeRuta = (path, rutas = obtenerRutas()) =>
   rutas.find(r => r.path === path)?.titulo ?? null
 
 // Grupos del menú que ven únicamente las cuentas de Superadministrador (decisión del dueño, dic-2026).
-export const GRUPOS_SOLO_SUPERADMIN = ['ADMIN', 'AUDITORÍA']
+export const GRUPOS_SOLO_SUPERADMIN = ['ADMIN', 'AUDITORÍA', 'FINANZAS']
 
 /**
  * Menú visible para un rol: grupos en orden, ítems filtrados por `roles`.
@@ -43,7 +43,7 @@ export function menuParaRol(rol, liberacion) {
     .filter(({ a, def }) => (def && Array.isArray(def.items)) || (console.warn(`[menú] ${a} debe exportar {grupo, orden, items}`), false))
     .sort((x, y) => (x.def.orden ?? 100) - (y.def.orden ?? 100))
   for (const { def } of archivos) {
-    if (GRUPOS_SOLO_SUPERADMIN.includes(def.grupo) && !esSuperadmin()) continue   // ADMIN y AUDITORÍA: solo el Superadministrador
+    if (GRUPOS_SOLO_SUPERADMIN.includes(def.grupo) && !esSuperadmin()) continue   // ADMIN, AUDITORÍA y FINANZAS: solo el Superadministrador
     const items = def.items.filter(i => rolPermitido(rol, i.roles, i.path) && (!i.cap || puede(rol, i.cap)) && rutaLiberada(i.path, liberacion, rol))
     if (!items.length) continue
     const g = grupos.get(def.grupo) ?? []
