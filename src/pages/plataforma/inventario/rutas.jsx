@@ -4,6 +4,11 @@ import { rolesCon } from '../../../lib/permisos'
 
 export default [
   { path: '/inventario', element: lazy(() => import('./Inventario.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Inventario por sucursal', cap: 'inventario.ver' },
+  { path: '/inventario/tablero', element: lazy(() => import('./TableroInventario.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Tablero de inventario', cap: 'inventario.ver' },
+  { path: '/inventario/consulta', element: lazy(() => import('./ConsultaProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Consulta de producto', cap: 'inventario.ver' },
+  { path: '/inventario/movimientos', element: lazy(() => import('./Movimientos.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Movimientos de inventario', cap: 'inventario.ver' },
+  { path: '/productos/lineas', element: lazy(() => import('./LineasProducto.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Líneas de producto', cap: 'catalogo.ver' },
+  { path: '/inventario/precios', element: lazy(() => import('./CapturaPrecios.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Captura de precios', cap: 'catalogo.editar' },
   { path: '/inventario/analisis', element: lazy(() => import('./AnalisisInventario.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Análisis de inventario', cap: 'inventario.ver_costos' },
   { path: '/inventario/producto/:id', element: lazy(() => import('./ExpedienteProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Expediente de producto', cap: 'inventario.ver' },
   { path: '/traspasos', element: lazy(() => import('./Traspasos.jsx')), roles: rolesCon('inventario.operar'), titulo: 'Traspasos', cap: 'inventario.operar' },

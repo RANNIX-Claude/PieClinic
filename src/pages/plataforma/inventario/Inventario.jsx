@@ -185,7 +185,7 @@ function Lotes({ lotes, mapa, puedeOperar, nav }) {
 }
 
 const TIPOS_FILTRO = Object.values(TIPO_MOV)
-function Kardex({ mapa, productos, verCostos }) {
+export function Kardex({ mapa, productos, verCostos }) {
   const [producto, setProducto] = useState('')
   const k = useLectura('kardex', 'prp_kardex', { orden: { columna: 'fecha', asc: false }, limite: 1000, filtros: producto ? { producto_id: producto } : {} })
   const filas = k.filas.map(m => ({ ...m, producto: mapa[m.producto_id]?.nombre ?? '—', tipoTxt: TIPO_MOV[m.tipo] ?? m.tipo }))
