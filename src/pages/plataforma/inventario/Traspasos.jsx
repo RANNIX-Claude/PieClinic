@@ -2,7 +2,8 @@
 // Las transiciones solo ocurren por RPC (traspaso_enviar / traspaso_recibir / traspaso_cancelar).
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Truck, FileEdit, AlertTriangle, Boxes } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { usePermiso } from '../../../lib/permisos'
 import { insertar, actualizar, borrar, rpc } from '../../../lib/api'
@@ -19,8 +20,11 @@ import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { colCosto, columnasVisibles } from '../../../lib/plataforma/visibilidadCostos'
 import { useLectura, useProductos, useAccion, msgError, SelectorProducto, num, qty } from './comun'
+import EscanerCamara from '../../../components/ui/EscanerCamara'
+import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
+import RespaldosTraspaso from './RespaldosTraspaso'
 
-const ESTADOS = { borrador: 'Borrador', enviado: 'Enviado (en tránsito)', recibido_completo: 'Recibido completo', recibido_con_diferencias: 'Recibido con diferencias', cancelado: 'Cancelado' }
+const ESTADOS = { solicitado: 'Solicitado', borrador: 'Borrador', enviado: 'Enviado (en tránsito)', recibido_completo: 'Recibido completo', recibido_con_diferencias: 'Recibido con diferencias', cancelado: 'Cancelado' }
 
 export default function Traspasos() {
   const { sedes } = useApp()
@@ -29,16 +33,19 @@ export default function Traspasos() {
   const [editor, setEditor] = useState(null)   // { id|null }
   const [detalle, setDetalle] = useState(null) // id
   const [mes, setMes] = useState('')
+  const [camara, setCamara] = useState(false)
+  const [errCam, setErrCam] = useState('')
   const t = useLectura('traspasos', 'prp_traspasos', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 1000 })
   const filas = useMemo(() => t.filas.filter(f => !mes || (f.created_at ?? '').startsWith(mes)).map(f => ({ ...f, estadoTxt: ESTADOS[f.estado] ?? f.estado })), [t.filas, mes])
   const k = useMemo(() => ({
-    borr: t.filas.filter(f => f.estado === 'borrador').length, trans: t.filas.filter(f => f.estado === 'enviado').length,
+    solic: t.filas.filter(f => f.estado === 'solicitado').length, borr: t.filas.filter(f => f.estado === 'borrador').length, trans: t.filas.filter(f => f.estado === 'enviado').length,
     dif: t.filas.filter(f => f.estado === 'recibido_con_diferencias').length, valorTrans: t.filas.filter(f => f.estado === 'enviado').reduce((s, f) => s + num(f.valor_total), 0),
     unidadesTrans: t.filas.filter(f => f.estado === 'enviado').reduce((s, f) => s + num(f.unidades), 0),
   }), [t.filas])
   const cols = columnasVisibles([
     { key: 'folio', label: 'Folio', render: f => <b>{f.folio}</b> },
     { key: 'created_at', label: 'Fecha', render: f => fecha((f.fecha_envio ?? f.created_at ?? '').slice(0, 10)), valor: f => f.created_at },
+    { key: 'fecha_requerida', label: 'Requerido para', render: f => (f.fecha_requerida ? fecha(f.fecha_requerida) : '—'), valor: f => f.fecha_requerida ?? '' },
     { key: 'sede_origen', label: 'Origen', filtro: true }, { key: 'sede_destino', label: 'Destino', filtro: true },
     { key: 'partidas', label: 'Partidas', align: 'right' }, { key: 'unidades', label: 'Unidades', align: 'right', render: f => qty(f.unidades) },
     colCosto({ key: 'valor_total', label: 'Valor (costo prom.)', align: 'right', render: f => moneda(f.valor_total) }),
@@ -48,8 +55,10 @@ export default function Traspasos() {
   return (
     <div className="pagina">
       <PageHeader titulo="Traspasos entre sucursales" subtitulo="Al enviar se descuenta del origen a costo promedio; al recibir se suma al destino y las diferencias generan una reclamación"
-        acciones={puedeOperar && <button className="btn" onClick={() => setEditor({ id: null })}><Plus size={14} /> Nuevo traspaso</button>} />
+        acciones={<><button className="btn o" onClick={() => { setErrCam(''); setCamara(c => !c) }}>{camara ? <><CameraOff size={14} /> Cerrar cámara</> : <><ScanLine size={14} /> Escanear vale</>}</button>{puedeOperar && <button className="btn" onClick={() => setEditor({ id: null })}><Plus size={14} /> Nuevo traspaso</button>}</>} />
+      {camara && <div className="card" style={{ marginBottom: 12 }}><div style={{ fontSize: 13 }}>Apunta al QR del vale que viene en el paquete: se abre el traspaso para recibirlo.</div><EscanerCamara onError={m => { setErrCam(m); setCamara(false) }} onCodigo={txt => { const folio = folioDeCodigo(txt); const hit = t.filas.find(f => (f.folio ?? '').toUpperCase() === folio); if (hit) { setCamara(false); setDetalle(hit.id) } else toast.error(`No encontré el traspaso ${folio} entre los de tus sucursales`) }} />{errCam && <div style={{ color: 'var(--red)', fontSize: 13 }}>{errCam}</div>}</div>}
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
+        <KPICard title="Solicitudes por atender" value={k.solic} subtitle="otra sucursal pidió producto" icon={Inbox} color="var(--accent2)" loading={t.cargando} />
         <KPICard title="Borradores" value={k.borr} icon={FileEdit} loading={t.cargando} />
         <KPICard title="En tránsito" value={k.trans} subtitle={verCostos ? moneda(k.valorTrans) : `${qty(k.unidadesTrans)} unidades`} icon={Truck} color="var(--gold)" loading={t.cargando} />
         <KPICard title="Con diferencias" value={k.dif} icon={AlertTriangle} color="var(--red)" subtitle="Ver reclamaciones en Mermas y conteos" loading={t.cargando} />
@@ -180,20 +189,20 @@ function Detalle({ id, sedes, onClose, onEditar }) {
   if (!tr) return <Modal open onClose={onClose} title="Traspaso">{t.cargando ? <LoadingSpinner /> : <div style={{ color: 'var(--muted)' }}>{msgError(t.error) ?? 'No se encontró el traspaso.'}</div>}</Modal>
 
   const enviar = async () => { if (await confirmar({ titulo: 'Enviar traspaso', mensaje: `Se descontarán ${qty(tr.unidades)} unidades de ${tr.sede_origen} a costo promedio y quedarán en tránsito. Las partidas ya no se podrán modificar.`, textoConfirmar: 'Enviar' })) await correr(() => rpc('traspaso_enviar', { p_traspaso: id }), 'Traspaso enviado') }
-  const cancelar = async () => { const m = await confirmar({ titulo: 'Cancelar traspaso', mensaje: tr.estado === 'enviado' ? 'El stock regresará al origen (solo Administración).' : 'El borrador quedará cancelado.', pedirMotivo: true, peligro: true, textoConfirmar: 'Cancelar traspaso' })
+  const atender = async () => { if (await confirmar({ titulo: 'Atender solicitud', mensaje: `${tr.sede_destino} pidió ${qty(tr.unidades)} unidades para el ${tr.fecha_requerida ? fecha(tr.fecha_requerida) : 'día que indique'}. Pasa a borrador: imprime la cédula, empaca y envía. Si no alcanzas a surtir todo, ajusta las cantidades con «Editar» antes de enviar.`, textoConfirmar: 'Atender' })) await correr(() => rpc('traspaso_atender', { p_traspaso: id }), 'Solicitud atendida: ya puedes imprimir la cédula y enviar') }
+  const cancelar = async () => { const m = await confirmar({ titulo: 'Cancelar traspaso', mensaje: tr.estado === 'enviado' ? 'El stock regresará al origen (solo Administración).' : tr.estado === 'solicitado' ? 'La solicitud quedará rechazada y la sucursal que la pidió verá el motivo.' : 'El borrador quedará cancelado.', pedirMotivo: true, peligro: true, textoConfirmar: 'Cancelar traspaso' })
     if (m) await correr(() => rpc('traspaso_cancelar', { p_traspaso: id, p_motivo: m }), 'Traspaso cancelado') }
   return (
     <Modal open onClose={onClose} title={`Traspaso ${tr.folio}`} size="wide"
       footer={<>
-        <ImprimirHoja titulo={`Hoja de traspaso ${tr.folio}`} entidad="traspasos" entidadId={id} etiqueta="Imprimir hoja" className="btn o">
-          <p>{tr.sede_origen} → {tr.sede_destino} · Estado: {ESTADOS[tr.estado]} · Fecha estimada: {tr.fecha_estimada ? fecha(tr.fecha_estimada) : '—'} · Transporte: {tr.transporte ?? '—'}</p>
-          <table><thead><tr><th>Producto</th><th>Enviada</th><th>Recibida</th><th>Diferencia</th></tr></thead>
-            <tbody>{l.filas.map(x => <tr key={x.id}><td>{mapa[x.producto_id]?.nombre}</td><td>{qty(x.cantidad_enviada)}</td><td>{x.cantidad_recibida == null ? '' : qty(x.cantidad_recibida)}</td><td>{num(x.diferencia) ? qty(x.diferencia) : ''}</td></tr>)}</tbody></table>
-          {verCostos && <p>Costo (a costo promedio): {moneda(tr.valor_total)}</p>}<p style={{ marginTop: 40 }}>Entregó: ____________________ &nbsp;&nbsp; Recibió: ____________________</p>
+        <ImprimirHoja titulo={`Vale de traspaso ${tr.folio}`} entidad="traspasos" entidadId={id} etiqueta="Imprimir vale (2 copias)" className="btn o">
+          <ValeTraspaso tr={tr} lineas={l.filas} mapa={mapa} />
+          {verCostos && <p style={{ fontSize: 11 }}>Costo (a costo promedio): {moneda(tr.valor_total)}</p>}
         </ImprimirHoja>
+        {tr.estado === 'solicitado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={atender}>Atender solicitud</button>}
         {tr.estado === 'borrador' && puedeOperar && <><button className="btn o" onClick={onEditar}>Editar</button><button className="btn" disabled={ocupado} onClick={enviar}>Enviar</button></>}
         {tr.estado === 'enviado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={() => setRecibiendo(true)}>Recibir en destino</button>}
-        {(tr.estado === 'borrador' && puedeOperar || tr.estado === 'enviado' && esAdmin) && <button className="btn red" disabled={ocupado} onClick={cancelar}>Cancelar</button>}
+        {((tr.estado === 'borrador' || tr.estado === 'solicitado') && puedeOperar || tr.estado === 'enviado' && esAdmin) && <button className="btn red" disabled={ocupado} onClick={cancelar}>{tr.estado === 'solicitado' ? 'Rechazar' : 'Cancelar'}</button>}
       </>}>
       {dialogo}
       <div className="grid2" style={{ marginBottom: 8 }}>
@@ -202,6 +211,7 @@ function Detalle({ id, sedes, onClose, onEditar }) {
         <div><small>Enviado</small><div>{tr.enviado_en ? fechaHora(tr.enviado_en) : '—'}</div></div>
         <div><small>Recibido</small><div>{tr.recibido_en ? fechaHora(tr.recibido_en) : '—'}</div></div>
       </div>
+      {tr.fecha_requerida && <div style={{ fontSize: 13, marginBottom: 8 }}>Solicitado por {tr.sede_destino}{tr.solicitado_en ? ` el ${fechaHora(tr.solicitado_en)}` : ''} · <b>requerido para el {fecha(tr.fecha_requerida)}</b>{tr.nota_solicitud ? ` · ${tr.nota_solicitud}` : ''}</div>}
       {tr.comentarios && <div style={{ fontSize: 13, marginBottom: 8 }}>{tr.comentarios}</div>}
       {tr.cancelado_motivo && <div className="bd r" style={{ marginBottom: 8 }}>Cancelado: {tr.cancelado_motivo}</div>}
       <DataTable sinPaginacion buscador={false} cargando={l.cargando} error={msgError(l.error)} filas={l.filas}
@@ -212,6 +222,7 @@ function Detalle({ id, sedes, onClose, onEditar }) {
           { key: 'diferencia', label: 'Diferencia', align: 'right', render: x => (num(x.diferencia) ? <b style={{ color: 'var(--red)' }}>−{qty(x.diferencia)}</b> : '—') },
           { key: 'motivo_diferencia', label: 'Motivo' }, colCosto({ key: 'valor', label: 'Valor', align: 'right', render: x => moneda(x.valor) }),
         ], verCostos)} vacio={{ title: 'Sin partidas' }} />
+      {['enviado', 'recibido_completo', 'recibido_con_diferencias'].includes(tr.estado) && <RespaldosTraspaso tr={tr} puedeSubir={puedeOperar} />}
       {tr.estado === 'recibido_con_diferencias' && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Las diferencias quedaron como reclamación pendiente en Mermas y conteos (no vuelven a descontar inventario, P-080).</div>}
       {recibiendo && <Recepcion tr={tr} lineas={l.filas} mapa={mapa} onClose={() => { setRecibiendo(false) }} correr={correr} ocupado={ocupado} />}
     </Modal>
