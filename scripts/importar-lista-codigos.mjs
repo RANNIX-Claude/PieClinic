@@ -4,13 +4,15 @@
 // Solo QA por conexión directa; producción se carga por la API de administración con otro script, y solo con confirmación.
 import fs from "fs"; import path from "path";
 import { ambiente, conectar, ROOT, arg } from "./lib/env.mjs";
+import { conectarApi } from "./lib/api-pg.mjs";
 import { convertirListaCodigos } from "../src/lib/plataforma/listaCodigos.js";
 const [amb, org] = process.argv.slice(2);
-if (amb !== "qa" || !/^[0-9a-f-]{36}$/i.test(org || "")) { console.error("uso: node scripts/importar-lista-codigos.mjs qa <organizacion_id> [--aplicar]"); process.exit(2); }
+if (!["qa", "dev"].includes(amb) || !/^[0-9a-f-]{36}$/i.test(org || "")) { console.error("uso: node scripts/importar-lista-codigos.mjs qa <organizacion_id> [--aplicar]"); process.exit(2); }
 const filas = JSON.parse(fs.readFileSync(path.join(ROOT, "datos", "tynor", "lista_codigos_2026.json"), "utf8"));
 const { variantes, observaciones } = convertirListaCodigos(filas);
 fs.writeFileSync(path.join(ROOT, "datos", "tynor", "observaciones.csv"), "sku,hoja,motivo\n" + observaciones.map((o) => `${o.sku},${o.hoja},"${o.motivo}"`).join("\n"));
-const c = await conectar(ambiente("qa"));
+if (amb === "dev" && !arg("--aplicar")) { console.error("dev (API) no admite corrida en seco: use --aplicar"); process.exit(2); }
+const c = amb === "dev" ? await conectarApi() : await conectar(ambiente("qa"));
 try {
   await c.query("begin");
   let nuevos = 0, existentes = 0, precios = 0;
