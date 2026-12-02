@@ -3,6 +3,6 @@ export default {
   grupo: 'INICIO', orden: 20,
   items: [
     { label: 'Dashboard', path: '/dashboard', icon: 'LayoutDashboard', roles: ['administrador', 'podologo', 'recepcion'] },
-    { label: 'Resumen semanal', path: '/resumen-semanal', icon: 'CalendarRange', roles: ['administrador'] },
+    { label: 'Resumen semanal', path: '/resumen-semanal', icon: 'CalendarRange', roles: ['rannix'] },
   ],
 }
