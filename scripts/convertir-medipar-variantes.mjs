@@ -3,11 +3,13 @@
 // Se expande SOLO si la lista de tallas son tallas estándar (PE, IN, CH, CM, MED, MD, MG, GDE, GD, XG, XX) y hay 2 o más; lo demás (UNIVERSAL, INFANTIL,
 // tablas con claves por talla, sin tallas) queda como una sola variante con el modelo y la talla puestos. Idempotente: no toca filas que ya tienen modelo.
 import { ambiente, conectar, exigirConfirmacionProd, arg } from "./lib/env.mjs";
+import { conectarApi } from "./lib/api-pg.mjs";
 const amb = process.argv[2];
 if (!amb) { console.error("uso: node scripts/convertir-medipar-variantes.mjs qa [--aplicar]"); process.exit(2); }
 exigirConfirmacionProd(amb);
 const ESTANDAR = new Set(["PE", "IN", "CH", "CM", "MED", "MD", "MG", "GDE", "GD", "XG", "XX"]);
-const c = await conectar(ambiente(amb));
+if (amb === "dev" && !arg("--aplicar")) { console.error("dev (API) no admite corrida en seco: use --aplicar"); process.exit(2); }
+const c = amb === "dev" ? await conectarApi() : await conectar(ambiente(amb));
 const tallasDe = (pres) => {
   if (!pres || !/^Tallas:/i.test(pres) || /\(C:/.test(pres)) return { lista: [], tabla: /\(C:/.test(pres || "") };
   const txt = pres.replace(/^Tallas:\s*/i, "").split(" · ")[0];
