@@ -6,7 +6,7 @@ import {
   HeartPulse, FileText, Upload, MessageSquareWarning, Megaphone, Receipt, Package, ArrowRightLeft, ShoppingCart, Truck,
   Tags, SlidersHorizontal, Gift, Wallet, Landmark, PiggyBank, TrendingUp, TrendingDown, Scale, CalendarRange, FileBarChart2, BarChart3,
   UserCheck, Percent, Wrench, ClipboardCheck, ScanLine, ScanBarcode, PackageSearch, QrCode, UserCog, Building2, Settings, CreditCard, History, Video, Mic, FileSignature,
-  Home, Bell, Search, Plus, Printer, Download, Activity, Briefcase, Store, LifeBuoy, Gauge, Folder, BookOpen,
+  Home, Bell, Search, Plus, Printer, Download, Activity, Briefcase, Store, LifeBuoy, Gauge, Folder, BookOpen, Layers,
 } from 'lucide-react'
 
 export const ICONOS = {
@@ -14,7 +14,7 @@ export const ICONOS = {
   HeartPulse, FileText, Upload, MessageSquareWarning, Megaphone, Receipt, Package, ArrowRightLeft, ShoppingCart, Truck,
   Tags, SlidersHorizontal, Gift, Wallet, Landmark, PiggyBank, TrendingUp, TrendingDown, Scale, CalendarRange, FileBarChart2, BarChart3,
   UserCheck, Percent, Wrench, ClipboardCheck, ScanLine, ScanBarcode, PackageSearch, QrCode, UserCog, Building2, Settings, CreditCard, History, Video, Mic, FileSignature,
-  Home, Bell, Search, Plus, Printer, Download, Activity, Briefcase, Store, LifeBuoy, Gauge, Folder, BookOpen,
+  Home, Bell, Search, Plus, Printer, Download, Activity, Briefcase, Store, LifeBuoy, Gauge, Folder, BookOpen, Layers,
 }
 
 /** Acepta un nombre ('Users') o un componente; devuelve siempre un componente. */

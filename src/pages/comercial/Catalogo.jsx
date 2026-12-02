@@ -2,6 +2,7 @@
 // vigencia con HISTÓRICO (el precio nunca se sobrescribe: cada cambio es una versión nueva), precio por sede e importación.
 // Lee prp_servicios, prp_productos, prp_precios_historial, prp_inventario; escribe servicios, productos y precios.
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Plus } from 'lucide-react'
@@ -25,13 +26,16 @@ const ETQ_TIPO = Object.fromEntries(TIPOS_PRECIO)
 const IVA = [['exento', 'Exento'], ['16', '16 %'], ['tasa0', 'Tasa 0 %']]
 const CATEGORIAS = ['Quiropodia', 'Ungueal', 'Pie en riesgo', 'Biomecánica', 'Domicilio', 'General']
 
-export default function Catalogo() {
+/** modo: 'servicios' | 'productos' | undefined (ambos, como antes). Los productos viven en su sección PRODUCTOS (/productos/catalogo). */
+export default function Catalogo({ modo }) {
+  const [sp, setSp] = useSearchParams()
+  const marcaFiltro = sp.get('marca') || ''
   const { sedes } = useApp()
   const qc = useQueryClient()
   const puedeEditar = usePermiso('catalogo.editar')
   const verCostos = usePermiso('inventario.ver_costos')   // recepción ve el precio de venta; costo y margen solo dueños y supervisor
-  const [tab, setTab] = useState('servicios')
-  const [filtro, setFiltro] = useState({ cat: '', tipo: '', estado: 'activo', sede: '' })
+  const [tab, setTab] = useState(modo === 'productos' ? 'productos' : 'servicios')
+  const [filtro, setFiltro] = useState({ cat: sp.get('categoria') || '', tipo: '', estado: 'activo', sede: '' })
   const [edit, setEdit] = useState(null)       // { kind:'servicio'|'producto', fila }
   const [hist, setHist] = useState(null)
   const refrescar = () => qc.invalidateQueries({ queryKey: ['comercial'] })
@@ -47,7 +51,7 @@ export default function Catalogo() {
   const categorias = [...new Set(serv.filas.map(s => s.categoria))].sort()
 
   const servicios = serv.filas.filter(s => (!filtro.cat || s.categoria === filtro.cat) && (!filtro.tipo || s.tipo_precio === filtro.tipo) && (!filtro.estado || s.estado === filtro.estado) && (!filtro.sede || s.precio_por_sede))
-  const productos = prod.filas.filter(p => (!filtro.cat || p.categoria === filtro.cat) && (!filtro.estado || (filtro.estado === 'activo' ? p.estado !== 'pausado' : p.estado === filtro.estado)))
+  const productos = prod.filas.filter(p => (!marcaFiltro || (p.marca ?? '').toLowerCase() === marcaFiltro.toLowerCase()) && (!filtro.cat || p.categoria === filtro.cat) &&(!filtro.estado || (filtro.estado === 'activo' ? p.estado !== 'pausado' : p.estado === filtro.estado)))
 
   const alternar = async (kind, f) => {
     const tabla = kind === 'servicio' ? 'servicios' : 'productos'
@@ -69,7 +73,8 @@ export default function Catalogo() {
         {puedeEditar && <button className="btn o" onClick={() => alternar('servicio', s)}>{s.estado === 'pausado' ? 'Reactivar' : 'Pausar'}</button>}</div>) },
   ]
   const colProd = columnasVisibles([
-    { key: 'sku', label: 'SKU' }, { key: 'nombre', label: 'Producto' }, { key: 'categoria', label: 'Categoría', filtro: true }, { key: 'marca', label: 'Marca' },
+    { key: 'sku', label: 'SKU (ID)' }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color', filtro: true }, { key: 'talla', label: 'Talla', filtro: true },
+    { key: 'categoria', label: 'Línea', filtro: true }, { key: 'marca', label: 'Marca' },
     { key: 'precio_lista', label: 'Precio venta', align: 'right', render: p => moneda(p.precio_lista), valor: p => Number(p.precio_lista ?? 0) }, colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
     colCosto({ key: 'margen_pct', label: 'Margen', align: 'right', render: p => (p.margen_pct == null ? '—' : `${Math.round(p.margen_pct)} %`), valor: p => Number(p.margen_pct ?? 0) }),
     { key: 'iva_tipo', label: 'IVA', render: p => IVA.find(i => i[0] === p.iva_tipo)?.[1] },
@@ -82,15 +87,19 @@ export default function Catalogo() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Catálogo y precios" subtitulo="Servicios y productos · tipos de precio, vigencia, histórico y precio por sucursal"
-        acciones={puedeEditar && <><button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button><button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button></>} />
+      <PageHeader titulo={modo === 'productos' ? 'Catálogo de productos' : modo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo y precios'}
+        subtitulo={modo === 'productos' ? 'Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia total'
+          : modo === 'servicios' ? 'Servicios · tipos de precio, vigencia, histórico y precio por sucursal' : 'Servicios y productos · tipos de precio, vigencia, histórico y precio por sucursal'}
+        acciones={puedeEditar && <>{modo !== 'productos' && <button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button>}{modo !== 'servicios' && <button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button>}</>} />
       <div className="grid-kpis" style={{ marginBottom: 12 }}>
-        <KPICard title="Servicios activos" value={serv.filas.filter(s => s.estado === 'activo').length} subtitle={`${serv.filas.filter(s => s.estado === 'pausado').length} pausados`} loading={serv.cargando} />
-        <KPICard title="Productos activos" value={prod.filas.filter(p => p.estado !== 'pausado').length} subtitle={`${prod.filas.filter(p => p.estado === 'sin_existencia').length} sin existencia`} color="var(--green)" loading={prod.cargando} />
+        {modo !== 'productos' && <KPICard title="Servicios activos" value={serv.filas.filter(s => s.estado === 'activo').length} subtitle={`${serv.filas.filter(s => s.estado === 'pausado').length} pausados`} loading={serv.cargando} />}
+        {modo !== 'servicios' && <KPICard title="Productos activos" value={prod.filas.filter(p => p.estado !== 'pausado').length} subtitle={`${prod.filas.filter(p => p.estado === 'sin_existencia').length} sin existencia`} color="var(--green)" loading={prod.cargando} />}
+        {modo === 'productos' && <KPICard title="Productos sin precio de lista" value={prod.filas.filter(p => p.estado !== 'pausado' && !(Number(p.precio_lista) > 0)).length} subtitle="activos, pendientes de que administración fije precio" color="var(--red)" loading={prod.cargando} />}
         <KPICard title="Precios con vigencia futura" value={programados} color="var(--gold)" loading={hp.cargando} />
         <KPICard title="Último cambio de precios" value={ultimoCambio ? fecha(ultimoCambio) : '—'} loading={hp.cargando} />
       </div>
-      <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios' }, { id: 'productos', label: 'Productos' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />
+      {marcaFiltro && <div style={{ margin: '0 0 8px', fontSize: 13 }}>Línea: <b>{marcaFiltro}</b> <button className="btn o sm" onClick={() => setSp({})}>Quitar filtro</button></div>}
+      <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios', oculto: modo === 'productos' }, { id: 'productos', label: 'Productos', oculto: modo === 'servicios' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />
       {(tab === 'servicios' || tab === 'productos') && (
         <div className="toolbar" style={{ margin: '10px 0' }}>
           <select value={filtro.cat} onChange={e => setFiltro(f => ({ ...f, cat: e.target.value }))}><option value="">Categoría: todas</option>{(tab === 'servicios' ? categorias : [...new Set(prod.filas.map(p => p.categoria))]).map(c => <option key={c}>{c}</option>)}</select>
@@ -102,7 +111,7 @@ export default function Catalogo() {
       <div className="card" style={{ padding: 0, marginTop: tab === 'servicios' || tab === 'productos' ? 0 : 10 }}>
         {tab === 'servicios' && (<><AvisoError error={serv.error} /><DataTable columnas={colServ} filas={servicios} cargando={serv.cargando} exportarNombre="servicios" vacio={{ title: 'Sin servicios', description: 'Crea el primero con «Nuevo servicio».' }} /></>)}
         {tab === 'productos' && (<><AvisoError error={prod.error} /><DataTable columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" vacio={{ title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} /></>)}
-        {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
+        {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
           columnas={[{ key: 'item_nombre', label: 'Concepto' }, { key: 'item_tipo', label: 'Tipo', filtro: true }, { key: 'vigente_desde', label: 'Vigente desde', render: p => fecha(p.vigente_desde) }, { key: 'vigente_hasta', label: 'Vigente hasta', render: p => (p.vigente_hasta ? fecha(p.vigente_hasta) : 'vigente') },
             { key: 'sede_nombre', label: 'Sucursal', render: p => p.sede_nombre ?? 'Todas (lista)', valor: p => p.sede_nombre ?? 'Todas (lista)', filtro: true }, { key: 'tipo_precio', label: 'Tipo de precio', render: p => ETQ_TIPO[p.tipo_precio] },
             { key: 'precio', label: 'Precio', align: 'right', render: p => moneda(p.precio), valor: p => Number(p.precio) }, { key: 'motivo', label: 'Motivo' }, { key: 'creado_por_nombre', label: 'Cambió' }, { key: 'cambiado_en', label: 'Fecha de cambio', render: p => fecha(p.cambiado_en) },
