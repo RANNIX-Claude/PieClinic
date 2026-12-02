@@ -1,92 +1,153 @@
-// Consulta de producto: se busca por nombre, SKU, marca o código y se ve cuántas piezas hay EN TOTAL y en cada sucursal
-// («10 = 3 en Centenario + 7 en Valle de Chalco»), con su precio vigente y los últimos movimientos de ese producto.
-import { useMemo, useState } from 'react'
+// Consulta de producto: se escanea el QR / código de barras (o se escribe SKU, modelo, nombre, color o talla) y se ve el MODELO con su matriz de variantes
+// (color × talla) y cuántas piezas hay en CADA sucursal de la red. Desde ahí, «Solicitar traspaso»: se piden piezas a otra sucursal con fecha límite
+// («para cuándo las necesito»); la sucursal que surte la ve en Traspasos, imprime la cédula, empaca y envía.
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
+import { Search, Camera, CameraOff, Send } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { usePermiso } from '../../../lib/permisos'
-import { moneda, fechaHora } from '../../../lib/formato'
+import { rpc } from '../../../lib/api'
+import { moneda, hoyISO } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
-import { useLectura, useProductos, BadgeExist, TIPO_MOV, num, qty } from './comun'
-
-const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+import EscanerCamara from '../../../components/ui/EscanerCamara'
+import { agruparRed } from '../../../lib/plataforma/redInventario'
+import { msgError, num, qty, CLAVE } from './comun'
 
 export default function ConsultaProducto() {
   const nav = useNavigate()
-  const { sedes } = useApp()
-  const verCostos = usePermiso('inventario.ver_costos')
-  const { productos, cargando } = useProductos()
-  const inv = useLectura('cons-inv', 'prp_inventario', { sedeId: null, limite: 20000 })
+  const qc = useQueryClient()
+  const { sedes, sedeActivaId } = useApp()
+  const puedeSolicitar = usePermiso('inventario.operar')
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(null)
+  const [filas, setFilas] = useState([])
+  const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState(null)
+  const [camara, setCamara] = useState(false)
+  const [errCam, setErrCam] = useState('')
+  const inputRef = useRef(null)
+  const seq = useRef(0)
 
-  const hallados = useMemo(() => {
-    const t = norm(q).trim()
-    if (t.length < 2) return []
-    const palabras = t.split(/\s+/)
-    return productos.filter(p => { const h = norm(`${p.sku} ${p.nombre} ${p.marca ?? ''} ${p.categoria ?? ''} ${p.codigo_barras ?? ''} ${p.clave_alterna ?? ''}`); return palabras.every(w => h.includes(w)) }).slice(0, 40)
-  }, [q, productos])
+  const buscar = async texto => {
+    const t = texto.trim()
+    const n = ++seq.current
+    if (t.length < 2) { setFilas([]); setError(null); return }
+    setCargando(true)
+    const r = await rpc('inventario_red', { p_texto: t })
+    if (n !== seq.current) return           // llegó una búsqueda más nueva
+    setCargando(false); setError(r.error); setFilas(r.data ?? [])
+  }
+  useEffect(() => { const h = setTimeout(() => buscar(q), 350); return () => clearTimeout(h) }, [q])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { inputRef.current?.focus() }, [])
+
+  const grupos = useMemo(() => agruparRed(filas), [filas])
+  const sedesRed = useMemo(() => [...new Map(filas.map(r => [r.sede_id, r.sede_nombre])).entries()].map(([id, nombre]) => ({ id, nombre })), [filas])
+  const [pedir, setPedir] = useState({})        // { producto_id: cantidad }
+  const todas = useMemo(() => Object.fromEntries(grupos.flatMap(g => g.variantes).map(v => [v.producto_id, v])), [grupos])
+  const lineas = Object.entries(pedir).filter(([, c]) => num(c) > 0).map(([id, c]) => ({ producto_id: id, cantidad: num(c), v: todas[id] })).filter(l => l.v)
+
+  const alEscanear = texto => { setQ(texto); setCamara(false); buscar(texto) }
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Consulta de producto" subtitulo="Busca un producto y mira cuántas piezas hay en total y en cada sucursal" />
+      <PageHeader titulo="Consulta de producto" subtitulo="Escanea el QR o código de barras (o escribe modelo, SKU, nombre, color o talla) y mira cuántas piezas hay en cada sucursal" />
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="toolbar" style={{ gap: 8 }}>
           <Search size={16} />
-          <input autoFocus style={{ flex: 1, minWidth: 280 }} placeholder="Nombre, SKU, marca o código de barras (ej. rodillera, SCN1, medipar)…" value={q} onChange={e => { setQ(e.target.value); setSel(null) }} />
+          <input ref={inputRef} style={{ flex: 1, minWidth: 260 }} placeholder="Escanea o escribe: SCN1, rodillera negro M, 7502249090000…" value={q} onChange={e => setQ(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') buscar(q) }} aria-label="Buscar producto" />
+          <button className="btn o" onClick={() => { setErrCam(''); setCamara(c => !c) }}>{camara ? <><CameraOff size={14} /> Cerrar cámara</> : <><Camera size={14} /> Escanear</>}</button>
         </div>
-        {cargando && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>Cargando catálogo…</div>}
-        {!cargando && q.trim().length < 2 && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>Escribe al menos 2 letras. Se pueden combinar palabras: «rodillera neopreno».</div>}
-        {q.trim().length >= 2 && !hallados.length && !cargando && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>Sin coincidencias.</div>}
-        {hallados.length > 0 && !sel && (
-          <div className="tabla-wrap" style={{ marginTop: 10 }}><table>
-            <thead><tr><th>SKU</th><th>Producto</th><th>Marca</th><th>Categoría</th><th style={{ textAlign: 'right' }}>Existencia total</th><th style={{ textAlign: 'right' }}>Precio</th></tr></thead>
-            <tbody>{hallados.map(p => {
-              const tot = inv.filas.filter(i => i.producto_id === p.id).reduce((a, i) => a + num(i.existencia), 0)
-              return <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => setSel(p)}><td>{p.sku}</td><td><b>{p.nombre}</b></td><td>{p.marca ?? '—'}</td><td>{p.categoria}</td>
-                <td style={{ textAlign: 'right' }}><b>{qty(tot)}</b></td><td style={{ textAlign: 'right' }}>{p.precio_lista == null ? '—' : moneda(p.precio_lista)}</td></tr>
-            })}</tbody></table></div>
-        )}
+        {camara && <EscanerCamara onCodigo={alEscanear} onError={m => { setErrCam(m); setCamara(false) }} />}
+        {errCam && <div style={{ color: 'var(--red)', fontSize: 13, marginTop: 8 }}>{errCam}</div>}
+        {error && <div style={{ color: 'var(--red)', fontSize: 13, marginTop: 8 }}>{msgError(error)}</div>}
+        {!cargando && q.trim().length < 2 && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>El lector de códigos de barras escribe aquí solo. También puedes combinar palabras: «medias beige M».</div>}
+        {cargando && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>Buscando…</div>}
+        {!cargando && q.trim().length >= 2 && !grupos.length && !error && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>Sin coincidencias.</div>}
       </div>
-      {sel && <Ficha producto={sel} sedes={sedes} inv={inv} verCostos={verCostos} nav={nav} onVolver={() => setSel(null)} hayLista={hallados.length > 1} />}
+
+      {grupos.map(g => <Modelo key={g.clave} g={g} sedesRed={sedesRed} sedeActivaId={sedeActivaId} pedir={pedir} setPedir={setPedir} puedeSolicitar={puedeSolicitar} />)}
+
+      {puedeSolicitar && lineas.length > 0 && (
+        <Solicitud lineas={lineas} sedes={sedes} sedeActivaId={sedeActivaId} onLimpiar={() => setPedir({})}
+          onListo={() => { setPedir({}); qc.invalidateQueries({ queryKey: [CLAVE] }); toast.success('Solicitud enviada: la sucursal que surte la verá en Traspasos'); nav('/traspasos') }} />
+      )}
     </div>
   )
 }
 
-function Ficha({ producto: p, sedes, inv, verCostos, nav, onVolver, hayLista }) {
-  const filas = sedes.map(s => ({ s, i: inv.filas.find(i => i.producto_id === p.id && i.sede_id === s.id) }))
-  const total = filas.reduce((a, f) => a + num(f.i?.existencia), 0)
-  const desglose = filas.map(f => num(f.i?.existencia)).join(' + ')
-  const k = useLectura('cons-kx', 'prp_kardex', { sedeId: null, filtros: { producto_id: p.id }, orden: { columna: 'fecha', asc: false }, limite: 15 })
+function Modelo({ g, sedesRed, sedeActivaId, pedir, setPedir, puedeSolicitar }) {
+  const total = v => Object.values(v.porSede).reduce((a, b) => a + b, 0)
+  const totalModelo = g.variantes.reduce((a, v) => a + total(v), 0)
+  const precios = g.variantes.map(v => v.precio).filter(p => p != null && p > 0)
+  const rango = precios.length ? (Math.min(...precios) === Math.max(...precios) ? moneda(precios[0]) : `${moneda(Math.min(...precios))} – ${moneda(Math.max(...precios))}`) : 'sin precio'
   return (
-    <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+    <div className="card" style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
         <div>
-          <div style={{ fontSize: 18, fontWeight: 800 }}>{p.nombre}</div>
-          <div style={{ color: 'var(--muted)', fontSize: 13 }}>{p.sku} · {p.marca ?? 'Sin marca'} · {p.categoria}{p.presentacion ? ` · ${p.presentacion}` : ''}</div>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>{g.modelo} <span style={{ fontWeight: 400 }}>· {g.nombre}</span></div>
+          <div style={{ color: 'var(--muted)', fontSize: 13 }}>{g.marca ?? 'Sin marca'} · {g.categoria} · {g.variantes.length} variante{g.variantes.length === 1 ? '' : 's'} · precio {rango}</div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 26, fontWeight: 800 }}>{qty(total)} <small style={{ fontSize: 13, fontWeight: 400 }}>en total</small></div>
-          {filas.length > 1 && <div style={{ color: 'var(--muted)', fontSize: 13 }}>{qty(total)} = {desglose}</div>}
-          <div style={{ fontSize: 13 }}>Precio de lista: <b>{p.precio_lista == null ? 'sin precio' : moneda(p.precio_lista)}</b>{verCostos && p.costo_promedio != null && <> · costo prom. {moneda(p.costo_promedio)}</>}</div>
-        </div>
+        <div style={{ textAlign: 'right' }}><div style={{ fontSize: 24, fontWeight: 800 }}>{qty(totalModelo)}</div><div style={{ color: 'var(--muted)', fontSize: 12 }}>pzas en toda la red</div></div>
       </div>
-      <div className="tabla-wrap" style={{ marginTop: 12 }}><table>
-        <thead><tr><th>Sucursal</th><th style={{ textAlign: 'right' }}>Existencia</th><th style={{ textAlign: 'right' }}>Mínimo</th><th style={{ textAlign: 'right' }}>Máximo</th><th>Ubicación</th><th>Estado</th></tr></thead>
-        <tbody>
-          {filas.map(({ s, i }) => <tr key={s.id}><td><b>{s.nombre}</b></td><td style={{ textAlign: 'right' }}><b>{i ? qty(i.existencia) : '—'}</b></td><td style={{ textAlign: 'right' }}>{i ? qty(i.minimo) : '—'}</td>
-            <td style={{ textAlign: 'right' }}>{i?.maximo == null ? '—' : qty(i.maximo)}</td><td>{i?.ubicacion ?? '—'}</td><td>{i ? <BadgeExist estado={i.estado} /> : <span style={{ color: 'var(--muted)' }}>No se maneja en esta sucursal</span>}</td></tr>)}
-          <tr className="tot"><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>{qty(total)}</b></td><td /><td /><td /><td /></tr>
-        </tbody></table></div>
-      <h4 style={{ margin: '14px 0 6px' }}>Últimos movimientos de este producto</h4>
       <div className="tabla-wrap"><table>
-        <thead><tr><th>Fecha</th><th>Tipo</th><th>Sucursal</th><th style={{ textAlign: 'right' }}>Cant.</th><th>Referencia</th></tr></thead>
-        <tbody>{k.filas.map(m => <tr key={m.id}><td>{fechaHora(m.fecha)}</td><td>{TIPO_MOV[m.tipo] ?? m.tipo}</td><td>{m.sede_nombre}</td>
-          <td style={{ textAlign: 'right', color: num(m.cantidad) < 0 ? 'var(--red)' : 'var(--green)' }}><b>{num(m.cantidad) > 0 ? '+' : ''}{qty(m.cantidad)}</b></td><td>{m.referencia_folio ?? m.referencia_tipo ?? '—'}</td></tr>)}
-          {!k.cargando && !k.filas.length && <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>Este producto aún no tiene movimientos.</td></tr>}</tbody></table></div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        {hayLista && <button className="btn o" onClick={onVolver}>Volver a los resultados</button>}
-        <button className="btn o" onClick={() => nav(`/inventario/producto/${p.id}`)}>Expediente del producto</button>
+        <thead><tr><th>Color</th><th>Talla</th><th>ID (SKU)</th>
+          {sedesRed.map(s => <th key={s.id} style={{ textAlign: 'right', background: s.id === sedeActivaId ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : undefined }}>{s.nombre}</th>)}
+          <th style={{ textAlign: 'right' }}>Total</th>{puedeSolicitar && <th style={{ textAlign: 'right' }}>Solicitar</th>}</tr></thead>
+        <tbody>
+          {g.variantes.map(v => (
+            <tr key={v.producto_id}>
+              <td>{v.color ?? '—'}</td><td><b>{v.talla ?? '—'}</b></td><td>{v.sku}</td>
+              {sedesRed.map(s => { const e = v.porSede[s.id] ?? 0; return <td key={s.id} style={{ textAlign: 'right', color: e <= 0 ? 'var(--muted)' : undefined, fontWeight: e > 0 ? 700 : 400 }}>{qty(e)}</td> })}
+              <td style={{ textAlign: 'right' }}><b>{qty(total(v))}</b></td>
+              {puedeSolicitar && <td style={{ textAlign: 'right' }}><input type="number" min="0" style={{ width: 70, textAlign: 'right' }} placeholder="0" value={pedir[v.producto_id] ?? ''} onChange={e => setPedir(p => ({ ...p, [v.producto_id]: e.target.value }))} aria-label={`Piezas a solicitar de ${v.sku}`} /></td>}
+            </tr>
+          ))}
+        </tbody></table></div>
+    </div>
+  )
+}
+
+function Solicitud({ lineas, sedes, sedeActivaId, onLimpiar, onListo }) {
+  const [destino, setDestino] = useState(sedeActivaId ?? '')
+  const [origen, setOrigen] = useState('')
+  const [fecha, setFecha] = useState('')
+  const [nota, setNota] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  // origen sugerido: la sucursal (distinta al destino) con más piezas de lo pedido
+  const candidatos = sedes.filter(s => s.id !== destino)
+  const piezasEn = sid => lineas.reduce((a, l) => a + Math.min(l.v.porSede[sid] ?? 0, l.cantidad), 0)
+  const sugerido = [...candidatos].sort((a, b) => piezasEn(b.id) - piezasEn(a.id))[0]?.id ?? ''
+  const origenEf = origen || sugerido
+  const faltantes = lineas.filter(l => (l.v.porSede[origenEf] ?? 0) < l.cantidad)
+  const invalido = !destino || !origenEf || !fecha || fecha < hoyISO()
+
+  const enviar = async () => {
+    if (invalido) return toast.error('Elige quién surte y para cuándo lo necesitas')
+    setOcupado(true)
+    const r = await rpc('traspaso_solicitar', { p_origen: origenEf, p_destino: destino, p_fecha_requerida: fecha, p_lineas: lineas.map(l => ({ producto_id: l.producto_id, cantidad: l.cantidad })), p_nota: nota || null })
+    setOcupado(false)
+    if (r.error) return toast.error(r.error.message || 'No se pudo enviar la solicitud')
+    onListo()
+  }
+  return (
+    <div className="card" style={{ position: 'sticky', bottom: 8, border: '1px solid var(--accent)' }}>
+      <h3 style={{ marginBottom: 8 }}>Solicitar traspaso · {lineas.length} producto{lineas.length === 1 ? '' : 's'}, {qty(lineas.reduce((a, l) => a + l.cantidad, 0))} pzas</h3>
+      <div className="tabla-wrap" style={{ marginBottom: 8 }}><table><tbody>
+        {lineas.map(l => <tr key={l.producto_id}><td>{l.v.sku}</td><td>{[l.v.color, l.v.talla].filter(Boolean).join(' · ') || l.v.nombre}</td><td style={{ textAlign: 'right' }}><b>{qty(l.cantidad)}</b></td>
+          <td style={{ textAlign: 'right', color: (l.v.porSede[origenEf] ?? 0) < l.cantidad ? 'var(--red)' : 'var(--muted)', fontSize: 12 }}>{origenEf ? `hay ${qty(l.v.porSede[origenEf] ?? 0)} en el origen` : ''}</td></tr>)}
+      </tbody></table></div>
+      <div className="toolbar" style={{ gap: 10, flexWrap: 'wrap' }}>
+        {!sedeActivaId && <label style={{ fontSize: 13 }}>La necesita<br /><select value={destino} onChange={e => setDestino(e.target.value)}><option value="">Elige sucursal…</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>}
+        <label style={{ fontSize: 13 }}>Que surta<br /><select value={origenEf} onChange={e => setOrigen(e.target.value)}>{candidatos.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
+        <label style={{ fontSize: 13 }}>Para cuándo lo necesito<br /><input type="date" min={hoyISO()} value={fecha} onChange={e => setFecha(e.target.value)} /></label>
+        <label style={{ fontSize: 13, flex: 1, minWidth: 200 }}>Nota (opcional)<br /><input style={{ width: '100%' }} value={nota} onChange={e => setNota(e.target.value)} placeholder="Ej. cliente espera en sucursal" /></label>
+      </div>
+      {faltantes.length > 0 && <div style={{ color: 'var(--gold)', fontSize: 13, marginTop: 6 }}>El origen elegido no tiene todo lo pedido ({faltantes.map(l => l.v.sku).join(', ')}). Puedes enviar la solicitud: la sucursal decide cuánto surte.</div>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button className="btn" disabled={ocupado || invalido} onClick={enviar}><Send size={14} /> {ocupado ? 'Enviando…' : 'Enviar solicitud'}</button>
+        <button className="btn o" disabled={ocupado} onClick={onLimpiar}>Quitar selección</button>
       </div>
     </div>
   )
