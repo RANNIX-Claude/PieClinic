@@ -21,6 +21,10 @@ import FormField from '../../components/ui/FormField'
 import { nuevaVersionPrecio, situacionPrecio } from '../../lib/comercial/precios'
 import { useLeer, AvisoError, ejecutar, textoError } from './componentes/comun'
 import FichaProducto from '../plataforma/inventario/FichaProducto'
+import EscanerCamara from '../../components/ui/EscanerCamara'
+import { ScanLine, X } from 'lucide-react'
+import { rpc } from '../../lib/api'
+import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
 
 const TIPOS_PRECIO = [['fijo', 'Fijo'], ['desde', 'Desde'], ['por_unidad', 'Por unidad'], ['a_valorar', 'A valorar'], ['gratis', 'Gratis']]
 const ETQ_TIPO = Object.fromEntries(TIPOS_PRECIO)
@@ -40,6 +44,24 @@ export default function Catalogo({ modo }) {
   const [edit, setEdit] = useState(null)       // { kind:'servicio'|'producto', fila }
   const [hist, setHist] = useState(null)
   const [ficha, setFicha] = useState(null)     // producto abierto en la ventana de detalle (todos la ven; editar/borrar solo administración)
+  // Búsqueda por código: lector USB (escribe el código y Enter) o cámara. Busca por código de barras, SKU y clave alterna, en cualquier estatus.
+  const [codigo, setCodigo] = useState('')
+  const [entradaCodigo, setEntradaCodigo] = useState('')
+  const [camara, setCamara] = useState(false)
+  const buscarCodigo = async txt => {
+    const c = normalizarCodigo(txt)
+    setEntradaCodigo('')
+    if (!c) return
+    let hits = prod.filas.filter(p => productoCoincideCodigo(p, c))
+    if (!hits.length) {
+      const r = await rpc('producto_por_codigo', { p_codigo: c })
+      const id = (Array.isArray(r.data) ? r.data[0] : r.data)?.id ?? (Array.isArray(r.data) ? r.data[0] : r.data)?.producto_id
+      if (id) hits = prod.filas.filter(p => p.id === id)
+    }
+    if (!hits.length) { setCodigo(''); toast.error(`No hay ningún producto con el código ${c}`); return }
+    setCodigo(c)
+    if (hits.length === 1) setFicha(hits[0])
+  }
   const refrescar = () => qc.invalidateQueries({ queryKey: ['comercial'] })
 
   const serv = useLeer('cat-serv', 'prp_servicios', { sedeCol: false, orden: { columna: 'codigo' }, limite: 1000 })
@@ -53,7 +75,7 @@ export default function Catalogo({ modo }) {
   const categorias = [...new Set(serv.filas.map(s => s.categoria))].sort()
 
   const servicios = serv.filas.filter(s => (!filtro.cat || s.categoria === filtro.cat) && (!filtro.tipo || s.tipo_precio === filtro.tipo) && (!filtro.estado || s.estado === filtro.estado) && (!filtro.sede || s.precio_por_sede))
-  const productos = prod.filas.filter(p => (!marcaFiltro || (p.marca ?? '').toLowerCase() === marcaFiltro.toLowerCase()) && (!filtro.cat || p.categoria === filtro.cat) &&(!filtro.estado || (filtro.estado === 'activo' ? p.estado !== 'pausado' : p.estado === filtro.estado)))
+  const productos = codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : prod.filas.filter(p => (!marcaFiltro || (p.marca ?? '').toLowerCase() === marcaFiltro.toLowerCase()) && (!filtro.cat || p.categoria === filtro.cat) &&(!filtro.estado || (filtro.estado === 'activo' ? p.estado !== 'pausado' : p.estado === filtro.estado)))
 
   const alternar = async (kind, f) => {
     const tabla = kind === 'servicio' ? 'servicios' : 'productos'
@@ -75,7 +97,7 @@ export default function Catalogo({ modo }) {
         {puedeEditar && <button className="btn o" onClick={() => alternar('servicio', s)}>{s.estado === 'pausado' ? 'Reactivar' : 'Pausar'}</button>}</div>) },
   ]
   const colProd = columnasVisibles([
-    { key: 'sku', label: 'SKU (ID)' }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color', filtro: true }, { key: 'talla', label: 'Talla', filtro: true },
+    { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color', filtro: true }, { key: 'talla', label: 'Talla', filtro: true },
     { key: 'categoria', label: 'Línea', filtro: true }, { key: 'marca', label: 'Marca' },
     { key: 'precio_lista', label: 'Precio venta', align: 'right', render: p => moneda(p.precio_lista), valor: p => Number(p.precio_lista ?? 0) }, colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
     colCosto({ key: 'margen_pct', label: 'Margen', align: 'right', render: p => (p.margen_pct == null ? '—' : `${Math.round(p.margen_pct)} %`), valor: p => Number(p.margen_pct ?? 0) }),
@@ -117,7 +139,19 @@ export default function Catalogo({ modo }) {
       )}
       <div className="card" style={{ padding: 0, marginTop: tab === 'servicios' || tab === 'productos' ? 0 : 10 }}>
         {tab === 'servicios' && (<><AvisoError error={serv.error} /><DataTable columnas={colServ} filas={servicios} cargando={serv.cargando} exportarNombre="servicios" vacio={{ title: 'Sin servicios', description: 'Crea el primero con «Nuevo servicio».' }} /></>)}
-        {tab === 'productos' && (<><AvisoError error={prod.error} /><DataTable columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" onFila={p => setFicha(p)} vacio={{ title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} /></>)}
+        {tab === 'productos' && (<><AvisoError error={prod.error} />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+            <div style={{ position: 'relative' }}>
+              <ScanLine size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
+              <input value={entradaCodigo} onChange={e => setEntradaCodigo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscarCodigo(entradaCodigo) } }}
+                placeholder="Escanea o escribe el código y Enter" aria-label="Buscar por código de barras o SKU" style={{ paddingLeft: 32, minWidth: 280 }} />
+            </div>
+            <button className="btn o" onClick={() => setCamara(v => !v)}><ScanLine size={14} style={{ verticalAlign: -3 }} /> {camara ? 'Cerrar cámara' : 'Escanear con cámara'}</button>
+            {codigo && <span style={{ fontSize: 13, background: 'rgba(0,0,0,.06)', borderRadius: 14, padding: '4px 10px' }}>Código: <b>{codigo}</b> <button className="btn o sm" aria-label="Quitar código" onClick={() => setCodigo('')}><X size={12} /></button></span>}
+          </div>
+          {camara && <div className="card" style={{ marginBottom: 10 }}><div style={{ fontSize: 13 }}>Apunta la cámara al código de barras del producto.</div>
+            <EscanerCamara onError={m => { toast.error(m); setCamara(false) }} onCodigo={txt => { setCamara(false); buscarCodigo(txt) }} /></div>}
+          <DataTable placeholderBusqueda="Buscar nombre, SKU o código…" columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" onFila={p => setFicha(p)} vacio={{ title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} /></>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
           columnas={[{ key: 'item_nombre', label: 'Concepto' }, { key: 'item_tipo', label: 'Tipo', filtro: true }, { key: 'vigente_desde', label: 'Vigente desde', render: p => fecha(p.vigente_desde) }, { key: 'vigente_hasta', label: 'Vigente hasta', render: p => (p.vigente_hasta ? fecha(p.vigente_hasta) : 'vigente') },
             { key: 'sede_nombre', label: 'Sucursal', render: p => p.sede_nombre ?? 'Todas (lista)', valor: p => p.sede_nombre ?? 'Todas (lista)', filtro: true }, { key: 'tipo_precio', label: 'Tipo de precio', render: p => ETQ_TIPO[p.tipo_precio] },
