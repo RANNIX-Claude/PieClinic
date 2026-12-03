@@ -13,6 +13,17 @@ export function codigoEtiqueta(p) {
   return { valor: '', formato: null, origen: null }
 }
 
+/** Lo que manda un lector o la cámara, sin espacios ni prefijos de control y en mayúsculas (los SKU son alfanuméricos). */
+export const normalizarCodigo = t => String(t ?? '').replace(/[\s\u0000-\u001f]/g, '').toUpperCase()
+
+/** ¿El código leído corresponde a este producto? Por código de barras, SKU o clave alterna (EAN-13 también si el lector omitió o agregó el 0 de UPC). */
+export function productoCoincideCodigo(p, codigo) {
+  const c = normalizarCodigo(codigo)
+  if (!c) return false
+  const sinCeros = s => s.replace(/^0+/, '')
+  return [p?.codigo_barras, p?.sku, p?.clave_alterna].some(v => { const x = normalizarCodigo(v); return x && (x === c || (/^\d+$/.test(x) && /^\d+$/.test(c) && sinCeros(x) === sinCeros(c))) })
+}
+
 /** Segunda línea de la etiqueta: modelo · color · talla (lo que distingue a la variante). */
 export const varianteTexto = p => [p?.modelo && `Mod. ${p.modelo}`, p?.color, p?.talla && `T. ${p.talla}`].filter(Boolean).join(' · ')
 

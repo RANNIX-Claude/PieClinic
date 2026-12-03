@@ -28,3 +28,11 @@ test('pagina según el formato', () => {
   assert.deepEqual(paginar(e, 'carta30').map(p => p.length), [30, 30, 5])
   assert.equal(paginar(e, 'rollo50x25').length, 65)
 })
+
+test('el código leído encuentra al producto por código de barras, SKU o clave alterna', async () => {
+  const { productoCoincideCodigo, normalizarCodigo } = await import('./etiquetas.js')
+  const p = { sku: 'FS899-UNI', codigo_barras: '750224909703', clave_alterna: 'ALT-9' }
+  assert.equal(normalizarCodigo(' fs899-uni\r\n'), 'FS899-UNI')
+  for (const c of ['750224909703', '0750224909703', 'fs899-uni', 'ALT-9']) assert.equal(productoCoincideCodigo(p, c), true, c)
+  for (const c of ['75022490970', '', 'FS899']) assert.equal(productoCoincideCodigo(p, c), false, c)
+})
