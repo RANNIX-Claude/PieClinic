@@ -9,6 +9,7 @@ import PageHeader from '../../../components/ui/PageHeader'
 import FormField from '../../../components/ui/FormField'
 import { useDatos, errMsg, EstadoConsulta } from './comun'
 import FolioTickets from './FolioTickets'
+import TicketQrPromociones from './TicketQrPromociones'
 
 const CAMPOS = [
   { k: 'supervisor_descuento_max_pct', label: 'Descuento máximo que autoriza el supervisor (%)', hint: 'Arriba de este porcentaje solo autorizan los dueños. 0 = el supervisor no autoriza descuentos.' },
@@ -56,6 +57,7 @@ export default function ParametrosDuenos() {
         </div>
       )}
       <FolioTickets />
+      <TicketQrPromociones />
     </div>
   )
 }

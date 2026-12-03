@@ -1,6 +1,7 @@
 // Carga los datos de un ticket (venta, líneas, pagos) para imprimirlo.
 import QRCode from 'qrcode'
-import { leer, leerUno } from '../../../lib/api'
+import { leer, leerUno, rpc } from '../../../lib/api'
+import { promocionesDelTicket, urlDelQr } from '../../../lib/comercial/promocionesTicket'
 import { ticketHtml, imprimirHtml } from './ticket'
 
 export async function cargarTicket(ventaId) {
@@ -19,7 +20,21 @@ export async function imprimirTicketDe(ventaId, { org, sede, copia } = {}) {
   if (d.error || !d.venta) return false
   // Logo de la clínica (si tiene) o el de la aplicación, con URL absoluta (la ventana del ticket no hereda la base de la página).
   const logo = org?.logo_url && /^https?:/.test(org.logo_url) ? org.logo_url : `${window.location.origin}${import.meta.env.BASE_URL}logo-ticket.png`
-  // QR real del ticket (el token con el que se factura); si falla, el ticket sale sin QR pero con el token impreso.
-  const qr = d.venta.qr_token ? await QRCode.toDataURL(String(d.venta.qr_token), { margin: 0, width: 240, errorCorrectionLevel: 'M' }).catch(() => null) : null
-  return imprimirHtml(ticketHtml({ org, sede, venta: d.venta, lineas: d.lineas, pagos: d.pagos, copia, logo, qr }))
+  // Parámetros de la sucursal que emitió la venta (URL del QR, leyenda, espacio de corte). Si no se pueden leer, el ticket sale con los valores por omisión.
+  const sedeId = d.venta.sede_id ?? sede?.id
+  const sedeDb = sedeId ? (await leerUno('sedes', { id: sedeId })).data : null
+  const sedeTicket = { ...sede, ...(sedeDb ?? {}) }
+  // Promociones vigentes (módulo de promociones, migración 334): hasta 2 por ticket. Es publicidad: si falla la consulta el ticket sale igual.
+  const promos = (await leer('promociones', { sedeCol: false, filtros: { activa: true, imprimir_en_ticket: true }, limite: 100 }).catch(() => ({ data: [] }))).data
+  const elegidas = promocionesDelTicket(promos, sedeId)
+  const impresas = []
+  for (const p of elegidas) {
+    if (copia) { impresas.push(p); continue }   // una reimpresión muestra la promoción pero no cuenta otro impacto
+    const r = await rpc('registrar_impacto_promocion', { p_promocion: p.id, p_venta: d.venta.id, p_sede: sedeId ?? null })
+    if (r.data === true) impresas.push(p)
+  }
+  // El QR lleva a la URL que fijó el administrador para la sucursal; sin URL, al token de facturación (comportamiento anterior).
+  const contenidoQr = urlDelQr(sedeTicket, d.venta) ?? (d.venta.qr_token ? String(d.venta.qr_token) : null)
+  const qr = contenidoQr ? await QRCode.toDataURL(contenidoQr, { margin: 0, width: 240, errorCorrectionLevel: 'M' }).catch(() => null) : null
+  return imprimirHtml(ticketHtml({ org, sede: sedeTicket, venta: d.venta, lineas: d.lineas, pagos: d.pagos, copia, logo, qr, promos: impresas }))
 }
