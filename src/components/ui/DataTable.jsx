@@ -1,3 +1,4 @@
+import LimpiarBusqueda, { teclaLimpiar } from './LimpiarBusqueda'
 import { useMemo, useState, useEffect } from 'react'
 import { ArrowUp, ArrowDown, Search, Download, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import LoadingSpinner from './LoadingSpinner'
@@ -101,8 +102,10 @@ export default function DataTable({
           {buscador && (
             <div style={{ position: 'relative' }}>
               <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-              <input value={servidor ? servidor.buscar ?? '' : busqueda} placeholder={placeholderBusqueda} style={{ paddingLeft: 30, minWidth: 220 }}
-                onChange={e => (servidor ? servidor.onBuscar?.(e.target.value) : setBusqueda(e.target.value))} />
+              <input value={servidor ? servidor.buscar ?? '' : busqueda} placeholder={placeholderBusqueda} style={{ paddingLeft: 30, paddingRight: 34, minWidth: 220 }}
+                onChange={e => (servidor ? servidor.onBuscar?.(e.target.value) : setBusqueda(e.target.value))}
+                onKeyDown={teclaLimpiar(() => (servidor ? servidor.onBuscar?.('') : setBusqueda('')))} />
+              <LimpiarBusqueda valor={servidor ? servidor.buscar : busqueda} onLimpiar={() => (servidor ? servidor.onBuscar?.('') : setBusqueda(''))} />
             </div>
           )}
           {columnas.filter(c => c.filtro).map(c => (
