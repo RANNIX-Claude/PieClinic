@@ -4,6 +4,7 @@
 // Formatos: hoja carta de 30 o 65 etiquetas, o etiquetadora térmica (una etiqueta por página). «Probar lectura»: cámara o lector USB → qué producto encuentra el sistema.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useSearchParams } from 'react-router-dom'
 import JsBarcode from 'jsbarcode'
 import toast from 'react-hot-toast'
 import { Printer, Search, ScanBarcode, CheckSquare, Square, X } from 'lucide-react'
@@ -114,6 +115,14 @@ export default function EtiquetasProductos() {
   const [conNombre, setConNombre] = useState(true)
   const [pagina, setPagina] = useState(0)
   const [probar, setProbar] = useState(false)
+  // ?sku=… (desde la ficha del producto): abre con ese producto elegido
+  const [sp] = useSearchParams()
+  const skuInicial = sp.get('sku')
+  useEffect(() => {
+    if (!skuInicial || !q.filas.length) return
+    const p = q.filas.find(x => x.sku === skuInicial)
+    if (p) { setTexto(skuInicial); setSel(s => (s[p.id] ? s : { ...s, [p.id]: 1 })) }
+  }, [skuInicial, q.filas])
   const [nodo, setNodo] = useState(null)
   const [imprimiendo, setImprimiendo] = useState(false)
   useEffect(() => { const d = document.createElement('div'); d.className = 'hoja-print'; document.body.appendChild(d); setNodo(d); return () => d.remove() }, [])

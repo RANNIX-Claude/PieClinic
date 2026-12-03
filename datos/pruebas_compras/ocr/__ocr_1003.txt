@@ -1,0 +1,17 @@
+|                                                 FACTURA SIMULADA PARA PRUEBAS - SIN VALIDEZ FISCAL                                                 |
+SUPER CONFORT (SIMULADO)
+RFC: SCO010101AB1
+Factura: SC-1003 - Fecha: 2026-11-26 - UUID: 5COFO000-0000-4000-3000-000000001003
+Cliente: PIE CLINIC (SIMULADO) - RFC: PCLO10101AB2
+Código                                                        Descripción                                                   Cantidad       ==        Importe
+| 7502249095579 | BASTON CUATRO APOYOS UNI                                                                 |         10]           161.15| 161150
+| 7502249115307 | ALMOHADA PARA VIAJE URBANA UNI                                                                      |           20 |             149.91 | 2098.20 |
+7502249091861 | TALONERA SILICON (PAR) G                                                                                      30             157.84 | 4735.20
+7502249205145 | POLAINA PARA MUÑECA O PIE UNI                                                                           5             14657| 73285
+| 7502249115284 | RESPALDO ORTOPEDICO LUMBAR URBANO UNI                                              |          24 |           296.12| 710688 |
+| 7502249090130 | FAJA SACROLUMBAR CON SOPORTE ACOJINADO XL                                              |           24 |             216.49| 5105.76 |
+7707670406998 | 172300115 CALCETIN DAMA FANTASY MEDIANA COMPRESION 15-20 mmhg                     r             E a
+FUCSIA CH
+Subtotal | 24705.79
+IVA 16% | 3952.92
+|                                                                                                                                     Total | 28658.71 |

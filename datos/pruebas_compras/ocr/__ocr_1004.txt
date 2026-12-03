@@ -1,0 +1,16 @@
+|                                                 FACTURA SIMULADA PARA PRUEBAS - SIN VALIDEZ FISCAL                                                 |
+SUPER CONFORT (SIMULADO)
+RFC: SCO010101AB1
+Factura: SC-1004 - Fecha: 2026-11-24 - UUID: S5COFO000-0000-4000-8000-000000001004
+Cliente: PIE CLINIC (SIMULADO) - RFC: PCLO10101AB2
+Código                                              Descripción                                        Cantidad      Precio unitario      Importe
+7502249202434 | FERULA NOCTURNA DE DESROTACION M                                                                  4                      28658| 1146.32
+| 7502249097436 | RODILLERA MECANICA ABIERTA NEOPRENO XXL                                    |                15|                    259.06 | 3885.00 |
+7502249203240 | FERULA DINAMICA AMBIDIESTRA UNI                                                                    12                    82682| 9921.84
+| 7502249110807 | FERULA DE POSICIONAMIENTO DE MANO IZQUIERDA PED                   |              15|                  14236| 2135.40]
+7502249091380 | FERULA PARA MUÑECA Y ANTEBRAZO IZQUIERDA G                  20        153.36| 3067.20
+7502249204162 — | RODILLERA TRIPANEL 14" XXL                                                                                5                    213.65/| 1068.25
+| 7502249115420 | PLANTILLA DE CUÑA (PAR) XL                                                               |                |                     51.98| — 207.8a|
+Subtotal | 2143275
+|                                                                                                                                                        IVA 16% | — 3429.22 |
+Total | 24861.97

@@ -69,3 +69,21 @@ test('corrige números que el OCR leyó mal y la O del UUID', () => {
   assert.equal(r.conceptos[1].valorUnitario, 79.74); assert.equal(r.conceptos[1].costoUnitario, 79.74)
   assert.equal(r.advertencias.length, 2)
 })
+
+// Texto real que tesseract sacó de las fotos de las facturas simuladas SC-1001…1006 (datos/pruebas_compras/ocr). Se compara contra su XML.
+test('fotos reales de las facturas simuladas: renglones, UUID, RFC y subtotal', async () => {
+  const fs = await import('node:fs'), raiz = new URL('../../../datos/pruebas_compras/', import.meta.url)
+  const esperado = { 1001: 10, 1002: 5, 1003: 6, 1004: 6, 1005: 7, 1006: 7 }   // los que faltan son renglones que el OCR dejó ilegibles
+  for (const [folio, minimo] of Object.entries(esperado)) {
+    const xml = fs.readFileSync(new URL(`FACTURA_SIMULADA_SC-${folio}.xml`, raiz), 'utf8')
+    const real = [...xml.matchAll(/NoIdentificacion="(\d+)" Cantidad="([\d.]+)".*?ValorUnitario="([\d.]+)" Importe="([\d.]+)"/g)].map(m => ({ cb: m[1], c: +m[2], vu: +m[3], imp: +m[4] }))
+    const r = leerTextoFactura(fs.readFileSync(new URL(`ocr/__ocr_${folio}.txt`, raiz), 'utf8'))
+    const bien = real.filter(x => r.conceptos.some(k => k.clave === x.cb && k.cantidad === x.c && Math.abs(k.valorUnitario - x.vu) < 0.01 && Math.abs(k.importe - x.imp) < 0.01))
+    assert.ok(bien.length >= minimo, `SC-${folio}: ${bien.length} de ${real.length}`)
+    assert.ok(r.conceptos.every(k => real.some(x => x.cb === k.clave)), `SC-${folio}: no inventa renglones`)
+    assert.equal(r.uuid, xml.match(/UUID="([^"]+)"/)[1])
+    assert.equal(r.emisor.rfc, 'SCO010101AB1'); assert.equal(r.receptor.rfc, 'PCL010101AB2')
+    if (folio !== '1005') assert.equal(r.subtotal, Number(xml.match(/SubTotal="([\d.]+)"/)[1]))
+    if (bien.length < real.length) assert.ok(r.advertencias.length > 0, `SC-${folio}: debe avisar que falta o no cuadra algo`)
+  }
+})

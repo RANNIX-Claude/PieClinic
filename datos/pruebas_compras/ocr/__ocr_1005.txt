@@ -1,0 +1,18 @@
+|                                                 FACTURA SIMULADA PARA PRUEBAS - SIN VALIDEZ FISCAL                                                 |
+SUPER CONFORT (SIMULADO)
+RFC: SCOO10101AB1
+Factura: SC-1005 - Fecha: 2026-11-19 - UUID: 5COFO000-0000-4000-8000-000000001005
+Cliente: PIE CLINIC (SIMULADO) - RFC: PCL010101AB2
+Código                                                         Descripción                                                    Cantidad | - Precio, | Importe
+1437p0404 PANTIMEDIA DAMA OPACA CON PUNTA ABIERTA ALTA COMPRESION 20-
+| 7707670408565 | ue                                                                                   |          20 |          205.78 |   4115.60 |
+| 7502249115345 | PLANTILLA DE CUÑA (PAR) G                                                                        |          15|           5799| 695 |
+7502249092363 | PELOTA DE REHABILITACION SUAVE                                                                   2           2275| 4550
+7502249205077 | ORTESIS PARA PIE Y TOBILLO LUXE DERECHA G                                                              30            262.16| 7864.80
+| 7502249090802 | TOBILLERA ELASTICA CON CINTAS EN OCHO                                                   |          20 |           7969| 1593.80 |
+| 7502249114454 | RESPALDO ORTOPEDICO LUMBAR UNI                                                              |          15|          264.16 | 3962.40 |
+| 7502249097047 | TRACCION CERVICAL PORTATIL UNI                                                                  |          12|          543.27 | 6519.24 |
+7502249095791 | RODILLERA ELASTICA COMFEEL (PAR) CH                                                                      4            12053| 482.12
+Subtotal | 5453.31
+|                                                                                                                                                                  IVA 16% | 4072.54 |
+|                                                                                                                                                           Total | 29526.85 |
