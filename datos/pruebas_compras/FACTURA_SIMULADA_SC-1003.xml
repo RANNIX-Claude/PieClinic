@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FACTURA SIMULADA PARA PRUEBAS · SIN VALIDEZ FISCAL · el timbre y el sello son ficticios -->
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="SC" Folio="1003" Fecha="2026-11-26T10:30:00"
+  FormaPago="03" MetodoPago="PUE" Moneda="MXN" TipoDeComprobante="I" Exportacion="01" LugarExpedicion="06700" SubTotal="24705.79" Total="28658.71" Sello="SIMULADO" NoCertificado="00000000000000000000" Certificado="SIMULADO">
+  <cfdi:Emisor Rfc="SCO010101AB1" Nombre="SUPER CONFORT (SIMULADO)" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="PCL010101AB2" Nombre="PIE CLINIC (SIMULADO)" DomicilioFiscalReceptor="06700" RegimenFiscalReceptor="601" UsoCFDI="G01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249095579" Cantidad="10" ClaveUnidad="H87" Unidad="Pieza" Descripcion="BASTON CUATRO APOYOS UNI" ValorUnitario="161.15" Importe="1611.50" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="1611.50" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="257.84"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249115307" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="ALMOHADA PARA VIAJE URBANA UNI" ValorUnitario="149.91" Importe="2998.20" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="2998.20" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="479.71"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249091861" Cantidad="30" ClaveUnidad="H87" Unidad="Pieza" Descripcion="TALONERA SILICON (PAR) G" ValorUnitario="157.84" Importe="4735.20" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="4735.20" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="757.63"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249205145" Cantidad="5" ClaveUnidad="H87" Unidad="Pieza" Descripcion="POLAINA PARA MUÑECA O PIE UNI" ValorUnitario="146.57" Importe="732.85" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="732.85" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="117.26"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249115284" Cantidad="24" ClaveUnidad="H87" Unidad="Pieza" Descripcion="RESPALDO ORTOPEDICO LUMBAR URBANO UNI" ValorUnitario="296.12" Importe="7106.88" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="7106.88" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1137.10"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249090130" Cantidad="24" ClaveUnidad="H87" Unidad="Pieza" Descripcion="FAJA SACROLUMBAR CON SOPORTE ACOJINADO XL" ValorUnitario="216.49" Importe="5195.76" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="5195.76" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="831.32"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7707670406998" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="1723p0115 CALCETIN DAMA FANTASY MEDIANA COMPRESION 15-20 mmHg FUCSIA CH" ValorUnitario="116.27" Importe="2325.40" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="2325.40" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="372.06"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="3952.92"><cfdi:Traslados><cfdi:Traslado Base="24705.79" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="3952.92"/></cfdi:Traslados></cfdi:Impuestos>
+  <cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="5C0F0000-0000-4000-8000-000000001003" FechaTimbrado="2026-11-26T10:30:00" RfcProvCertif="SAT970701NN3" SelloCFD="SIMULADO" NoCertificadoSAT="00000000000000000000" SelloSAT="SIMULADO"/></cfdi:Complemento>
+</cfdi:Comprobante>

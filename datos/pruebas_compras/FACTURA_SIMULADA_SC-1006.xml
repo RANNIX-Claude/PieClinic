@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FACTURA SIMULADA PARA PRUEBAS · SIN VALIDEZ FISCAL · el timbre y el sello son ficticios -->
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="SC" Folio="1006" Fecha="2026-11-24T10:30:00"
+  FormaPago="03" MetodoPago="PUE" Moneda="MXN" TipoDeComprobante="I" Exportacion="01" LugarExpedicion="06700" SubTotal="23146.38" Total="26849.79" Sello="SIMULADO" NoCertificado="00000000000000000000" Certificado="SIMULADO">
+  <cfdi:Emisor Rfc="SCO010101AB1" Nombre="SUPER CONFORT (SIMULADO)" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="PCL010101AB2" Nombre="PIE CLINIC (SIMULADO)" DomicilioFiscalReceptor="06700" RegimenFiscalReceptor="601" UsoCFDI="G01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249112757" Cantidad="6" ClaveUnidad="H87" Unidad="Pieza" Descripcion="PLANTILLA DURA 3/4 ARCO PLANTAR (PAR) PED 3" ValorUnitario="145.02" Importe="870.12" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="870.12" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="139.22"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249110791" Cantidad="15" ClaveUnidad="H87" Unidad="Pieza" Descripcion="SILLA COMODO CROMADA ALTURA AJUSTABLE UNI" ValorUnitario="454.53" Importe="6817.95" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="6817.95" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1090.87"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249203127" Cantidad="12" ClaveUnidad="H87" Unidad="Pieza" Descripcion="FERULA DE MUÑECA CON ABDUCCION DE PULGAR" ValorUnitario="165.99" Importe="1991.88" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="1991.88" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="318.70"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249091106" Cantidad="6" ClaveUnidad="H87" Unidad="Pieza" Descripcion="RODILLERA TRIPANEL 19&quot; M" ValorUnitario="265.71" Importe="1594.26" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="1594.26" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="255.08"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249090185" Cantidad="15" ClaveUnidad="H87" Unidad="Pieza" Descripcion="FAJA SACROLUMBAR CON VARILLAS RIGIDAS XL" ValorUnitario="257.01" Importe="3855.15" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="3855.15" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="616.82"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7707670400132" Cantidad="2" ClaveUnidad="H87" Unidad="Pieza" Descripcion="1122p0101 MEDIA DAMA TRANSPARENTE MEDIANA COMPRESION 15-20 mmHg SAHARA CH" ValorUnitario="152.01" Importe="304.02" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="304.02" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="48.64"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249108903" Cantidad="24" ClaveUnidad="H87" Unidad="Pieza" Descripcion="CABESTRILLO UBANO CH" ValorUnitario="115.25" Importe="2766.00" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="2766.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="442.56"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249090048" Cantidad="30" ClaveUnidad="H87" Unidad="Pieza" Descripcion="SOPORTE ABDOMINAL XXL" ValorUnitario="164.90" Importe="4947.00" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="4947.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="791.52"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="3703.41"><cfdi:Traslados><cfdi:Traslado Base="23146.38" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="3703.41"/></cfdi:Traslados></cfdi:Impuestos>
+  <cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="5C0F0000-0000-4000-8000-000000001006" FechaTimbrado="2026-11-24T10:30:00" RfcProvCertif="SAT970701NN3" SelloCFD="SIMULADO" NoCertificadoSAT="00000000000000000000" SelloSAT="SIMULADO"/></cfdi:Complemento>
+</cfdi:Comprobante>

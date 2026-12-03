@@ -2,17 +2,21 @@
 //   datos/pruebas_compras/<folio>.xml  (CFDI 4.0 con timbre de mentira: UUID fijo por folio)
 //   datos/pruebas_compras/<folio>.pdf / .jpg  (representación impresa, para probar la lectura por foto/OCR)
 //   datos/pruebas_compras/<folio>.xlsx (los mismos renglones en Excel)
-//   node scripts/generar-factura-prueba.mjs [folio=1001]
+//   node scripts/generar-factura-prueba.mjs [folio=1001] [folio…]
+// El folio 1001 lleva 10 productos fijos × 20 piezas. Los demás eligen de 6 a 12 productos de la lista de códigos de barras (datos/tynor/lista_codigos_2026.json)
+// con cantidades de 2 a 30, de forma reproducible (el mismo folio genera siempre la misma factura).
 // Los productos son variantes reales del catálogo (código de barras = NoIdentificacion). El costo es el 50 % del precio de lista, SIN IVA.
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { ROOT } from "./lib/env.mjs";
 const require = createRequire(import.meta.url);
 const X = require("xlsx");
 
-const folio = process.argv[2] || "1001";
+const folios = process.argv.slice(2).length ? process.argv.slice(2) : ["1001"];
+for (const folio of folios) await generar(folio);
+
+async function generar(folio) {
 const SERIE = "SC";
 const UUID = `5C0F0000-0000-4000-8000-${folio.padStart(12, "0")}`;
-const FECHA = new Date().toISOString().slice(0, 10) + "T10:30:00";
 const EMISOR = { rfc: "SCO010101AB1", nombre: "SUPER CONFORT (SIMULADO)", regimen: "601" };
 const RECEPTOR = { rfc: "PCL010101AB2", nombre: "PIE CLINIC (SIMULADO)", cp: "06700", regimen: "601", uso: "G01" };
 // sku · código de barras · descripción · precio de lista (con IVA)
@@ -28,15 +32,31 @@ const PRODUCTOS = [
   ["902-ROYSUAVE", "7502249116861", "ALMOHADA ROYAL MEMORY ORTOPEDICA SUAVE", 1150],
   ["901-CONTSUAVE", "7502249116540", "ALMOHADA ELITE MEMORY CONTORNEADA SUAVE", 800],
 ];
-const CANTIDAD = 20;
+// Aleatorio reproducible por folio
+let semilla = Number(folio) * 7919 % 2147483647 || 1;
+const azar = () => (semilla = semilla * 16807 % 2147483647) / 2147483647;
+let lista = PRODUCTOS.map((x) => [...x, 20]);
+if (folio !== "1001") {
+  const fuente = JSON.parse(fs.readFileSync(path.join(ROOT, "datos", "tynor", "lista_codigos_2026.json"), "utf8"))
+    .filter((x) => /^\d{13}$/.test(String(x["código"] ?? "")) && Number(x.precio) > 0);
+  const vistos = new Set(); lista = [];
+  const n = 6 + Math.floor(azar() * 7);
+  while (lista.length < n) {
+    const x = fuente[Math.floor(azar() * fuente.length)], cb = String(x["código"]);
+    if (vistos.has(cb)) continue; vistos.add(cb);
+    const desc = String(x["descripción"] ?? "").replace(/\s+/g, " ").trim() + (x.talla && !String(x["descripción"]).includes(String(x.talla)) ? " " + String(x.talla).trim() : "");
+    lista.push(["", cb, desc, Number(x.precio), [2, 4, 5, 6, 10, 12, 15, 20, 24, 30][Math.floor(azar() * 10)]]);
+  }
+}
 const r2 = (n) => Math.round(n * 100) / 100;
 const m = (n) => n.toFixed(2);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-const renglones = PRODUCTOS.map(([sku, cb, desc, lista]) => {
-  const vu = r2(lista * 0.5 / 1.16), imp = r2(vu * CANTIDAD), iva = r2(imp * 0.16);
-  return { sku, cb, desc, vu, imp, iva };
+const renglones = lista.map(([sku, cb, desc, precioLista, cant]) => {
+  const vu = r2(precioLista * (folio === "1001" ? 0.5 : 0.45 + azar() * 0.1) / 1.16), imp = r2(vu * cant), iva = r2(imp * 0.16);
+  return { sku, cb, desc, vu, imp, iva, cant };
 });
+const FECHA = new Date(Date.now() - (folio === "1001" ? 0 : Math.floor(azar() * 20) * 86400000)).toISOString().slice(0, 10) + "T10:30:00";
 const subtotal = r2(renglones.reduce((a, r) => a + r.imp, 0)), iva = r2(renglones.reduce((a, r) => a + r.iva, 0)), total = r2(subtotal + iva);
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -46,7 +66,7 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
   <cfdi:Emisor Rfc="${EMISOR.rfc}" Nombre="${EMISOR.nombre}" RegimenFiscal="${EMISOR.regimen}"/>
   <cfdi:Receptor Rfc="${RECEPTOR.rfc}" Nombre="${RECEPTOR.nombre}" DomicilioFiscalReceptor="${RECEPTOR.cp}" RegimenFiscalReceptor="${RECEPTOR.regimen}" UsoCFDI="${RECEPTOR.uso}"/>
   <cfdi:Conceptos>
-${renglones.map((r) => `    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="${r.cb}" Cantidad="${CANTIDAD}" ClaveUnidad="H87" Unidad="Pieza" Descripcion="${esc(r.desc)}" ValorUnitario="${m(r.vu)}" Importe="${m(r.imp)}" ObjetoImp="02">
+${renglones.map((r) => `    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="${r.cb}" Cantidad="${r.cant}" ClaveUnidad="H87" Unidad="Pieza" Descripcion="${esc(r.desc)}" ValorUnitario="${m(r.vu)}" Importe="${m(r.imp)}" ObjetoImp="02">
       <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${m(r.imp)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${m(r.iva)}"/></cfdi:Traslados></cfdi:Impuestos>
     </cfdi:Concepto>`).join("\n")}
   </cfdi:Conceptos>
@@ -61,7 +81,7 @@ const base = path.join(salida, `FACTURA_SIMULADA_${SERIE}-${folio}`);
 fs.writeFileSync(base + ".xml", xml);
 
 // Excel: los mismos renglones
-const ws = X.utils.aoa_to_sheet([["Código", "Descripción", "Cantidad", "Precio unitario", "Importe"], ...renglones.map((r) => [r.cb, r.desc, CANTIDAD, r.vu, r.imp])]);
+const ws = X.utils.aoa_to_sheet([["Código", "Descripción", "Cantidad", "Precio unitario", "Importe"], ...renglones.map((r) => [r.cb, r.desc, r.cant, r.vu, r.imp])]);
 const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Factura"); X.writeFile(wb, base + ".xlsx");
 
 // Representación impresa (PDF y JPG) con letra grande y tabla simple, para que el OCR la pueda leer
@@ -74,7 +94,7 @@ th,td{border:1px solid #000;padding:6px}td.n{text-align:right}.sim{border:2px so
 <div style="margin-top:8px">Factura: <b>${SERIE}-${folio}</b> · Fecha: <b>${FECHA.slice(0, 10)}</b> · UUID: ${UUID}</div>
 <div>Cliente: <b>${RECEPTOR.nombre}</b> · RFC: ${RECEPTOR.rfc}</div>
 <table><thead><tr><th>Código</th><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>
-${renglones.map((r) => `<tr><td>${r.cb}</td><td>${esc(r.desc)}</td><td class="n">${CANTIDAD}</td><td class="n">${m(r.vu)}</td><td class="n">${m(r.imp)}</td></tr>`).join("\n")}
+${renglones.map((r) => `<tr><td>${r.cb}</td><td>${esc(r.desc)}</td><td class="n">${r.cant}</td><td class="n">${m(r.vu)}</td><td class="n">${m(r.imp)}</td></tr>`).join("\n")}
 <tr class="tot"><td colspan="4" class="n">Subtotal</td><td class="n">${m(subtotal)}</td></tr>
 <tr class="tot"><td colspan="4" class="n">IVA 16%</td><td class="n">${m(iva)}</td></tr>
 <tr class="tot"><td colspan="4" class="n">Total</td><td class="n">${m(total)}</td></tr></tbody></table></body></html>`;
@@ -85,5 +105,6 @@ try {
   await p.setContent(html); await p.pdf({ path: base + ".pdf", format: "Letter", landscape: true, printBackground: true });
   await p.screenshot({ path: base + ".jpg", fullPage: true, type: "jpeg", quality: 92 }); await b.close();
 } catch (e) { console.error("No se generaron PDF/JPG (Playwright):", e.message.split("\n")[0]); }
-console.log(`${SERIE}-${folio}: ${renglones.length} productos × ${CANTIDAD} = ${renglones.length * CANTIDAD} piezas · subtotal ${m(subtotal)} · IVA ${m(iva)} · total ${m(total)}`);
-console.log("archivos en", salida);
+console.log(`${SERIE}-${folio}: ${renglones.length} productos, ${renglones.reduce((a, r) => a + r.cant, 0)} piezas · subtotal ${m(subtotal)} · IVA ${m(iva)} · total ${m(total)}`);
+console.log("  archivos en", salida);
+}

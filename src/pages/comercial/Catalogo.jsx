@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Plus } from 'lucide-react'
+import { Plus, Eye, Pencil, Trash2, History } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { usePermiso } from '../../lib/permisos'
 import { colCosto, columnasVisibles } from '../../lib/plataforma/visibilidadCostos'
@@ -20,6 +20,7 @@ import Modal from '../../components/ui/Modal'
 import FormField from '../../components/ui/FormField'
 import { nuevaVersionPrecio, situacionPrecio } from '../../lib/comercial/precios'
 import { useLeer, AvisoError, ejecutar, textoError } from './componentes/comun'
+import FichaProducto from '../plataforma/inventario/FichaProducto'
 
 const TIPOS_PRECIO = [['fijo', 'Fijo'], ['desde', 'Desde'], ['por_unidad', 'Por unidad'], ['a_valorar', 'A valorar'], ['gratis', 'Gratis']]
 const ETQ_TIPO = Object.fromEntries(TIPOS_PRECIO)
@@ -38,6 +39,7 @@ export default function Catalogo({ modo }) {
   const [filtro, setFiltro] = useState({ cat: sp.get('categoria') || '', tipo: '', estado: 'activo', sede: '' })
   const [edit, setEdit] = useState(null)       // { kind:'servicio'|'producto', fila }
   const [hist, setHist] = useState(null)
+  const [ficha, setFicha] = useState(null)     // producto abierto en la ventana de detalle (todos la ven; editar/borrar solo administración)
   const refrescar = () => qc.invalidateQueries({ queryKey: ['comercial'] })
 
   const serv = useLeer('cat-serv', 'prp_servicios', { sedeCol: false, orden: { columna: 'codigo' }, limite: 1000 })
@@ -82,7 +84,12 @@ export default function Catalogo({ modo }) {
     { key: 'precio_por_sede', label: 'Precio por sede', render: p => (p.precio_por_sede ? 'Sí' : 'No') },
     { key: 'estado', label: 'Estatus', render: p => <StatusBadge estado={p.estado} />, filtro: true },
     { key: 'acc', label: '', sortable: false, exportar: false, render: p => (
-      <div style={{ display: 'flex', gap: 4 }}>{puedeEditar && <button className="btn o" onClick={() => setEdit({ kind: 'producto', fila: p })}>Editar</button>}<button className="btn o" onClick={() => setHist({ tipo: 'producto', id: p.id, nombre: p.nombre })}>Historial</button></div>) },
+      <div style={{ display: 'flex', gap: 4 }} onClick={e => e.stopPropagation()}>
+        <button className="btn o" title="Ver ficha del producto" aria-label="Ver" onClick={() => setFicha(p)}><Eye size={14} /></button>
+        {puedeEditar && <button className="btn o" title="Editar" aria-label="Editar" onClick={() => setEdit({ kind: 'producto', fila: p })}><Pencil size={14} /></button>}
+        <button className="btn o" title="Historial de precios" aria-label="Historial" onClick={() => setHist({ tipo: 'producto', id: p.id, nombre: p.nombre })}><History size={14} /></button>
+        {puedeEditar && <button className="btn o" title="Borrar o dar de baja" aria-label="Borrar" style={{ color: 'var(--danger, #b91c1c)' }} onClick={() => setFicha({ ...p, _borrar: true })}><Trash2 size={14} /></button>}
+      </div>) },
   ], verCostos)
 
   return (
@@ -110,7 +117,7 @@ export default function Catalogo({ modo }) {
       )}
       <div className="card" style={{ padding: 0, marginTop: tab === 'servicios' || tab === 'productos' ? 0 : 10 }}>
         {tab === 'servicios' && (<><AvisoError error={serv.error} /><DataTable columnas={colServ} filas={servicios} cargando={serv.cargando} exportarNombre="servicios" vacio={{ title: 'Sin servicios', description: 'Crea el primero con «Nuevo servicio».' }} /></>)}
-        {tab === 'productos' && (<><AvisoError error={prod.error} /><DataTable columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" vacio={{ title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} /></>)}
+        {tab === 'productos' && (<><AvisoError error={prod.error} /><DataTable columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" onFila={p => setFicha(p)} vacio={{ title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} /></>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
           columnas={[{ key: 'item_nombre', label: 'Concepto' }, { key: 'item_tipo', label: 'Tipo', filtro: true }, { key: 'vigente_desde', label: 'Vigente desde', render: p => fecha(p.vigente_desde) }, { key: 'vigente_hasta', label: 'Vigente hasta', render: p => (p.vigente_hasta ? fecha(p.vigente_hasta) : 'vigente') },
             { key: 'sede_nombre', label: 'Sucursal', render: p => p.sede_nombre ?? 'Todas (lista)', valor: p => p.sede_nombre ?? 'Todas (lista)', filtro: true }, { key: 'tipo_precio', label: 'Tipo de precio', render: p => ETQ_TIPO[p.tipo_precio] },
@@ -120,6 +127,7 @@ export default function Catalogo({ modo }) {
       </div>
       {edit && <EditorItem kind={edit.kind} fila={edit.fila} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar() }} />}
       {hist && <Historial item={hist} onClose={() => setHist(null)} />}
+      {ficha && <FichaProducto producto={ficha} borrarAlAbrir={!!ficha._borrar} onClose={() => setFicha(null)} onEditar={p => { setFicha(null); setEdit({ kind: 'producto', fila: p }) }} onCambio={refrescar} />}
     </div>
   )
 }

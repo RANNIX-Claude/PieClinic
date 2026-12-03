@@ -1,0 +1,15 @@
+|                                                 FACTURA SIMULADA PARA PRUEBAS - SIN VALIDEZ FISCAL                                                 |
+SUPER CONFORT (SIMULADO)
+RFC: SCO010101AB1
+Factura: SC-1002 - Fecha: 2026-11-27 - UUID: 5C0F0000-0000-4000-8000-000000001002
+Cliente: PIE CLINIC (SIMULADO) - RFC: PCLO10101AB2
+Código                                                        Descripción                                                   Cantidad       hise        Importe
+| 7502249090178 | FAJA SACROLUMBAR CON VARILLAS RIGIDAS                                                  |          24 |           23072| 5753.28|
+| 7502249110319 | BANDA DE RESISTENCIA TYROBAND 1.50 MTS LARGO UNI                                 |          20 |             50.83 | 1016.60 |
+7502249095609 | CABESTRILLO OXYPORE M                                                                                       10               50.89 | 50890
+7502249091724 | RODILLERA MECANICA CERRADA NEOPRENO G                                                                 30              265.68 | 7970.40
+| 7502249110531 | RODILLERA TRIPANEL M                                                              |        24 |         161.74 | 3881.76 |
+| o  | 1113p0301 TOBIMEDIA DAMA TRANSPARENTE BAJA COMPRESION 8-15 mmhig         |           " |               se |     NU |
+|                                                                                                                                             Subtotal | 19734.44 |
+IVA 16% | 3157.50
+Total | 22891.94

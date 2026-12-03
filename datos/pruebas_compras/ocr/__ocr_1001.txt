@@ -1,0 +1,19 @@
+|                                                   FACTURA SIMULADA PARA PRUEBAS - SIN VALIDEZ FISCAL                                                   |
+SUPER CONFORT (SIMULADO)
+RFC: SCO010101AB1
+Factura: SC-1001 - Fecha: 2026-12-03 - UUID: 5COF0000-0000-4000-8000-000000001001
+Cliente: PIE CLINIC (SIMULADO) - RFC: PCLO10101AB2
+Código                                                        Descripción                                                  Cantidad | Precio unitario | Importe
+7502249115901 | RODILLERA DEPORTIVA AIR PRO CON SOPORTE ROTULIANO NARANJA NEON M             20               7974 | 1594.80
+| 7502249115956 | RODILLERA DEPORTIVA AIR PRO CON SOPORTE ROTULIANO VERDE NEON G |          20 |             7974 | 1594.80 |
+7707670406608 | PANTIMEDIA DAMA TRANSPARENTE BAJA COMPRESION 8-15 mmHg BEIGE M                 20             107.76 | 2155.20
+| 7707670409821 | PANTIMEDIA DAMA TRANSPARENTE BAJA COMPRESION 8-15 mmHg NEGRO G— |          20 |            107.76 | 2155.20 |
+7707670406172 | MEDIAS AL MUSLO UNISEX OPACAS ALTA COMPRESION 20-30 mmHg SAHARA XL              20               196.12 | 3922.40
+7502249116557 | ALMOHADA ELITE ANATOMICA MEMORY                                                                                       20                  390.09 | 7801.80
+| 7502249116564 | ALMOHADA ELITE ORTOPEDICA INFANTIL MEMORY                                 |        20 |          172.41 | 3448.20 |
+7502249116588 | ALMOHADA ELITE MEMORY ORTOPEDICA FIRME                                                           20               323.28 | 6465.60
+| 7502249116861 | ALMOHADA ROYAL MEMORY ORTOPEDICA SUAVE                                                 |           20 |              495.69 | 0013.80 |
+7502249116540 | ALMOHADA ELITE MEMORY CONTORNEADA SUAVE                                                       20               344.83 | 6896.60
+Subtotal | 45948.40
+|                                                                                                                                                                  IVA 16% | 7361.75 |
+Total | 53300.15

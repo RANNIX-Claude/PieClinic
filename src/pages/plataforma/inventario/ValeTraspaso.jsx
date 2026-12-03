@@ -13,7 +13,7 @@ export const folioDeCodigo = texto => String(texto ?? '').trim().replace(/^TRASP
 
 const copia = { pageBreakInside: 'avoid', borderBottom: '1px dashed #000', paddingBottom: 14, marginBottom: 14 }
 
-export default function ValeTraspaso({ tr, lineas, mapa }) {
+export default function ValeTraspaso({ tr, lineas, mapa, personas = {} }) {
   const [qr, setQr] = useState('')
   useEffect(() => { let vivo = true; QRCode.toDataURL(CODIGO_QR_TRASPASO(tr.folio ?? ''), { margin: 1, width: 150 }).then(u => vivo && setQr(u)).catch(() => {}); return () => { vivo = false } }, [tr.folio])
   const total = lineas.reduce((a, l) => a + Number(l.cantidad_enviada ?? 0), 0)
@@ -44,8 +44,8 @@ export default function ValeTraspaso({ tr, lineas, mapa }) {
           </table>
           {tr.nota_solicitud && <div style={{ fontSize: 11, marginTop: 4 }}>Nota: {tr.nota_solicitud}</div>}
           <div style={{ display: 'flex', gap: 24, marginTop: 26, fontSize: 12 }}>
-            <div style={{ flex: 1 }}><div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Entregó (nombre y firma) · {tr.sede_origen}</div></div>
-            <div style={{ flex: 1 }}><div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Recibió (nombre y firma) · {tr.sede_destino}</div></div>
+            <div style={{ flex: 1 }}>{personas.envia && <div style={{ fontWeight: 700 }}>{personas.envia}</div>}<div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Entregó (nombre y firma) · {tr.sede_origen}</div></div>
+            <div style={{ flex: 1 }}>{personas.recibe && <div style={{ fontWeight: 700 }}>{personas.recibe}</div>}<div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Recibió (nombre y firma) · {tr.sede_destino}</div></div>
             <div style={{ width: 120 }}><div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Fecha y hora</div></div>
           </div>
         </div>

@@ -1,0 +1,32 @@
+|                                                 FACTURA SIMULADA PARA PRUEBAS - SIN VALIDEZ FISCAL                                                 |
+
+SUPER CONFORT (SIMULADO)
+
+RFC: SCO010101AB1
+
+Factura: SC-1006 - Fecha: 2026-11-24 - UUID: 5COFO000-0000-4000-8000-000000001006
+
+Cliente: PIE CLINIC (SIMULADO) - RFC: PCLO10101AB2
+
+Código                                                        Descripción                                                   Cantidad       hi        Importe
+
+| 7502249112757 | PLANTILLA DURA 3/4 ARCO PLANTAR (PAR) PED 3                                                   |             s|             145.02| 870.12|
+
+| 7502249110791 | SILLA COMODO CROMADA ALTURA AJUSTABLE UNI                                      |         15|          45453| 6817.95 |
+
+7502249203127 | FERULA DE MUÑECA CON ABDUCCION DE PULGAR                                                12           165.99/| 1991.88
+
+7502249091106 | RODILLERA TRIPANEL 19" M                                                                                        6             26571 | 1594.26
+
+| 7502249090185 | FAJA SACROLUMBAR CON VARILLAS RIGIDAS XL                                               |          15|           257.01| 3855.15 |
+
+| me | 112200101 MEDIA DAMA TRANSPARENTE MEDIANA COMPRESION 45-20 mmhg        |            ó |            e |     áio |
+
+| 7502249108903 | CABESTRILLO UBANO CH                                                                           |          24 |           115.25 | 2766.00 |
+
+7502249090048 | SOPORTE ABDOMINAL XXL                                                                                        30             164.90 | 4947.00
+Subtotal | 23146.38
+
+|                                                                                                                                                                  IVA 16% | 3703.41 |
+
+|                                                                                                                                                           Total | 26849.79 |

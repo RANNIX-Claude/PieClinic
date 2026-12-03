@@ -1,9 +1,9 @@
 // Pantalla 22 · Traspasos entre sucursales. Borrador → Enviado → Recibido (completo / con diferencias) · Cancelado (P-080, CD-21).
 // Las transiciones solo ocurren por RPC (traspaso_enviar / traspaso_recibir / traspaso_cancelar).
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff } from 'lucide-react'
+import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff, Receipt } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { usePermiso } from '../../../lib/permisos'
 import { insertar, actualizar, borrar, rpc } from '../../../lib/api'
@@ -23,6 +23,39 @@ import { useLectura, useProductos, useAccion, msgError, SelectorProducto, num, q
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
 import RespaldosTraspaso from './RespaldosTraspaso'
+import QRCode from 'qrcode'
+import { leer, leerUno } from '../../../lib/api'
+import { imprimirHtml } from '../../comercial/componentes/ticket'
+import { personasTraspaso, ticketTraspasoHtml } from '../../../lib/plataforma/ticketTraspaso'
+import { CODIGO_QR_TRASPASO } from './ValeTraspaso'
+
+/** Nombres de quién pidió, quién envía y quién recibe (de la tabla traspasos + perfiles, que todos los de la clínica pueden leer). */
+function usePersonasTraspaso(id, version) {
+  const [personas, setPersonas] = useState({})
+  useEffect(() => {
+    let vivo = true
+    ;(async () => {
+      const { data: t } = await leerUno('traspasos', { id })
+      if (!t) return
+      const ids = [...new Set([t.solicitado_por, t.solicito_id, t.enviado_por, t.responsable_envio_id, t.recibio_por].filter(Boolean))]
+      const { data } = ids.length ? await leer('perfiles', { sedeCol: false, filtros: { id: ids }, columnas: 'id,nombre,apellidos' }) : { data: [] }
+      if (vivo) setPersonas(personasTraspaso(t, Object.fromEntries(data.map(p => [p.id, p]))))
+    })()
+    return () => { vivo = false }
+  }, [id, version])
+  return personas
+}
+
+/** Ticket de 80 mm del traspaso (en la impresora de tickets de Caja). */
+function BotonTicketTraspaso({ tr, lineas, mapa, personas }) {
+  const { organizacion } = useApp()
+  const imprimir = async () => {
+    const qr = await QRCode.toDataURL(CODIGO_QR_TRASPASO(tr.folio ?? ''), { margin: 1, width: 220 }).catch(() => '')
+    const html = ticketTraspasoHtml({ org: organizacion, tr, lineas, mapa, personas, qr, logo: `${window.location.origin}${import.meta.env.BASE_URL}logo.png`, fechaHora })
+    if (!imprimirHtml(html)) toast.error('El navegador bloqueó la ventana del ticket: permite las ventanas emergentes de este sitio.')
+  }
+  return <button className="btn o" onClick={imprimir}><Receipt size={14} style={{ verticalAlign: -3 }} /> Ticket (80 mm)</button>
+}
 
 const ESTADOS = { solicitado: 'Solicitado', borrador: 'Borrador', enviado: 'Enviado (en tránsito)', recibido_completo: 'Recibido completo', recibido_con_diferencias: 'Recibido con diferencias', cancelado: 'Cancelado' }
 
@@ -186,6 +219,7 @@ function Detalle({ id, sedes, onClose, onEditar }) {
   const l = useLectura('tr-det-lineas', 'prp_traspaso_lineas', { sedeCol: false, filtros: { traspaso_id: id } })
   const [recibiendo, setRecibiendo] = useState(false)
   const tr = t.filas[0]
+  const personas = usePersonasTraspaso(id, `${tr?.estado}|${tr?.enviado_en}|${tr?.recibido_en}`)
   if (!tr) return <Modal open onClose={onClose} title="Traspaso">{t.cargando ? <LoadingSpinner /> : <div style={{ color: 'var(--muted)' }}>{msgError(t.error) ?? 'No se encontró el traspaso.'}</div>}</Modal>
 
   const enviar = async () => { if (await confirmar({ titulo: 'Enviar traspaso', mensaje: `Se descontarán ${qty(tr.unidades)} unidades de ${tr.sede_origen} a costo promedio y quedarán en tránsito. Las partidas ya no se podrán modificar.`, textoConfirmar: 'Enviar' })) await correr(() => rpc('traspaso_enviar', { p_traspaso: id }), 'Traspaso enviado') }
@@ -196,9 +230,10 @@ function Detalle({ id, sedes, onClose, onEditar }) {
     <Modal open onClose={onClose} title={`Traspaso ${tr.folio}`} size="wide"
       footer={<>
         <ImprimirHoja titulo={`Vale de traspaso ${tr.folio}`} entidad="traspasos" entidadId={id} etiqueta="Imprimir vale (2 copias)" className="btn o">
-          <ValeTraspaso tr={tr} lineas={l.filas} mapa={mapa} />
+          <ValeTraspaso tr={tr} lineas={l.filas} mapa={mapa} personas={personas} />
           {verCostos && <p style={{ fontSize: 11 }}>Costo (a costo promedio): {moneda(tr.valor_total)}</p>}
         </ImprimirHoja>
+        <BotonTicketTraspaso tr={tr} lineas={l.filas} mapa={mapa} personas={personas} />
         {tr.estado === 'solicitado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={atender}>Atender solicitud</button>}
         {tr.estado === 'borrador' && puedeOperar && <><button className="btn o" onClick={onEditar}>Editar</button><button className="btn" disabled={ocupado} onClick={enviar}>Enviar</button></>}
         {tr.estado === 'enviado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={() => setRecibiendo(true)}>Recibir en destino</button>}
@@ -210,8 +245,10 @@ function Detalle({ id, sedes, onClose, onEditar }) {
         <div><small>Estado</small><div><StatusBadge estado={tr.estado} label={ESTADOS[tr.estado]} /></div></div>
         <div><small>Enviado</small><div>{tr.enviado_en ? fechaHora(tr.enviado_en) : '—'}</div></div>
         <div><small>Recibido</small><div>{tr.recibido_en ? fechaHora(tr.recibido_en) : '—'}</div></div>
+        <div><small>Envía</small><div>{personas.envia || '—'}</div></div>
+        <div><small>Recibe</small><div>{personas.recibe || (tr.estado === 'enviado' ? 'Pendiente' : '—')}</div></div>
       </div>
-      {tr.fecha_requerida && <div style={{ fontSize: 13, marginBottom: 8 }}>Solicitado por {tr.sede_destino}{tr.solicitado_en ? ` el ${fechaHora(tr.solicitado_en)}` : ''} · <b>requerido para el {fecha(tr.fecha_requerida)}</b>{tr.nota_solicitud ? ` · ${tr.nota_solicitud}` : ''}</div>}
+      {tr.fecha_requerida && <div style={{ fontSize: 13, marginBottom: 8 }}>Solicitado por {tr.sede_destino}{personas.pidio ? ` (${personas.pidio})` : ''}{tr.solicitado_en ? ` el ${fechaHora(tr.solicitado_en)}` : ''} · <b>requerido para el {fecha(tr.fecha_requerida)}</b>{tr.nota_solicitud ? ` · ${tr.nota_solicitud}` : ''}</div>}
       {tr.comentarios && <div style={{ fontSize: 13, marginBottom: 8 }}>{tr.comentarios}</div>}
       {tr.cancelado_motivo && <div className="bd r" style={{ marginBottom: 8 }}>Cancelado: {tr.cancelado_motivo}</div>}
       <DataTable sinPaginacion buscador={false} cargando={l.cargando} error={msgError(l.error)} filas={l.filas}
