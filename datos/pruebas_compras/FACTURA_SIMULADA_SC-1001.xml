@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FACTURA SIMULADA PARA PRUEBAS · SIN VALIDEZ FISCAL · el timbre y el sello son ficticios -->
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="SC" Folio="1001" Fecha="2026-12-03T10:30:00"
+  FormaPago="03" MetodoPago="PUE" Moneda="MXN" TipoDeComprobante="I" Exportacion="01" LugarExpedicion="06700" SubTotal="45948.40" Total="53300.15" Sello="SIMULADO" NoCertificado="00000000000000000000" Certificado="SIMULADO">
+  <cfdi:Emisor Rfc="SCO010101AB1" Nombre="SUPER CONFORT (SIMULADO)" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="PCL010101AB2" Nombre="PIE CLINIC (SIMULADO)" DomicilioFiscalReceptor="06700" RegimenFiscalReceptor="601" UsoCFDI="G01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249115901" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="RODILLERA DEPORTIVA AIR PRO CON SOPORTE ROTULIANO NARANJA NEON M" ValorUnitario="79.74" Importe="1594.80" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="1594.80" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="255.17"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249115956" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="RODILLERA DEPORTIVA AIR PRO CON SOPORTE ROTULIANO VERDE NEON G" ValorUnitario="79.74" Importe="1594.80" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="1594.80" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="255.17"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7707670406608" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="PANTIMEDIA DAMA TRANSPARENTE BAJA COMPRESION 8-15 mmHg BEIGE M" ValorUnitario="107.76" Importe="2155.20" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="2155.20" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="344.83"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7707670409821" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="PANTIMEDIA DAMA TRANSPARENTE BAJA COMPRESION 8-15 mmHg NEGRO G" ValorUnitario="107.76" Importe="2155.20" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="2155.20" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="344.83"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7707670406172" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="MEDIAS AL MUSLO UNISEX OPACAS ALTA COMPRESION 20-30 mmHg SAHARA XL" ValorUnitario="196.12" Importe="3922.40" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="3922.40" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="627.58"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249116557" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="ALMOHADA ELITE ANATOMICA MEMORY" ValorUnitario="390.09" Importe="7801.80" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="7801.80" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1248.29"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249116564" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="ALMOHADA ELITE ORTOPEDICA INFANTIL MEMORY" ValorUnitario="172.41" Importe="3448.20" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="3448.20" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="551.71"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249116588" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="ALMOHADA ELITE MEMORY ORTOPEDICA FIRME" ValorUnitario="323.28" Importe="6465.60" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="6465.60" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1034.50"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249116861" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="ALMOHADA ROYAL MEMORY ORTOPEDICA SUAVE" ValorUnitario="495.69" Importe="9913.80" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="9913.80" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1586.21"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="42142900" NoIdentificacion="7502249116540" Cantidad="20" ClaveUnidad="H87" Unidad="Pieza" Descripcion="ALMOHADA ELITE MEMORY CONTORNEADA SUAVE" ValorUnitario="344.83" Importe="6896.60" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="6896.60" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1103.46"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="7351.75"><cfdi:Traslados><cfdi:Traslado Base="45948.40" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="7351.75"/></cfdi:Traslados></cfdi:Impuestos>
+  <cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="5C0F0000-0000-4000-8000-000000001001" FechaTimbrado="2026-12-03T10:30:00" RfcProvCertif="SAT970701NN3" SelloCFD="SIMULADO" NoCertificadoSAT="00000000000000000000" SelloSAT="SIMULADO"/></cfdi:Complemento>
+</cfdi:Comprobante>

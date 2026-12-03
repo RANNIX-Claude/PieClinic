@@ -12,6 +12,8 @@ export default [
   { path: '/inventario/analisis', element: lazy(() => import('./AnalisisInventario.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Análisis de inventario', cap: 'inventario.ver_costos' },
   { path: '/inventario/producto/:id', element: lazy(() => import('./ExpedienteProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Expediente de producto', cap: 'inventario.ver' },
   { path: '/traspasos', element: lazy(() => import('./Traspasos.jsx')), roles: rolesCon('inventario.operar'), titulo: 'Traspasos', cap: 'inventario.operar' },
+  { path: '/compras/cargar', element: lazy(() => import('./CargarCompras.jsx')), roles: rolesCon('compras.editar'), titulo: 'Cargar compras', cap: 'compras.editar' },
+  { path: '/compras/reporte', element: lazy(() => import('./ReporteCompras.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Reporte de compras', cap: 'inventario.ver_costos' },
   { path: '/compras', element: lazy(() => import('./Compras.jsx')), roles: rolesCon('compras.ver'), titulo: 'Compras', cap: 'compras.ver' },
   { path: '/proveedores', element: lazy(() => import('./Proveedores.jsx')), roles: rolesCon('proveedores.ver'), titulo: 'Proveedores', cap: 'proveedores.ver' },
   { path: '/proveedores/:id', element: lazy(() => import('./ExpedienteProveedor.jsx')), roles: rolesCon('proveedores.ver'), titulo: 'Expediente de proveedor', cap: 'proveedores.ver' },
