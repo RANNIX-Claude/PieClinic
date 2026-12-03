@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import JsBarcode from 'jsbarcode'
 import QRCode from 'qrcode'
 import { ScanBarcode, Search, Copy } from 'lucide-react'
+import LimpiarBusqueda, { teclaLimpiar } from '../../../components/ui/LimpiarBusqueda'
 import toast from 'react-hot-toast'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
@@ -64,7 +65,8 @@ export default function CodigosProductos() {
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: '1 1 240px' }}>
           <Search size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-          <input aria-label="Buscar producto o código" placeholder="Buscar por nombre, SKU, código o categoría…" value={texto} onChange={e => setTexto(e.target.value)} style={{ width: '100%', paddingLeft: 32 }} />
+          <input aria-label="Buscar producto o código" placeholder="Buscar por nombre, SKU, código o categoría…" value={texto} onChange={e => setTexto(e.target.value)} onKeyDown={teclaLimpiar(() => setTexto(''))} onFocus={e => e.target.select()} style={{ width: '100%', paddingLeft: 32, paddingRight: 36 }} />
+          <LimpiarBusqueda valor={texto} onLimpiar={() => setTexto('')} />
         </div>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={soloNinguno} onChange={e => setSoloNinguno(e.target.checked)} /> Solo los que no tienen ni código ni SKU</label>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={soloConCodigo} onChange={e => setSoloConCodigo(e.target.checked)} /> Solo con código de barras real (sin los que usan SKU)</label>

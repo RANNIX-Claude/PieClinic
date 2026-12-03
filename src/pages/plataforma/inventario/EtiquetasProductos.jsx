@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
+import LimpiarBusqueda, { teclaLimpiar } from '../../../components/ui/LimpiarBusqueda'
 import JsBarcode from 'jsbarcode'
 import toast from 'react-hot-toast'
 import { Printer, Search, ScanBarcode, CheckSquare, Square, X } from 'lucide-react'
@@ -190,7 +191,8 @@ export default function EtiquetasProductos() {
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: '1 1 240px' }}>
           <Search size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-          <input aria-label="Buscar producto" placeholder="Buscar por nombre, SKU, código, modelo, color o talla…" value={texto} onChange={e => setTexto(e.target.value)} style={{ width: '100%', paddingLeft: 32 }} />
+          <input aria-label="Buscar producto" placeholder="Buscar por nombre, SKU, código, modelo, color o talla…" value={texto} onChange={e => setTexto(e.target.value)} onKeyDown={teclaLimpiar(() => setTexto(''))} onFocus={e => e.target.select()} style={{ width: '100%', paddingLeft: 32, paddingRight: 36 }} />
+          <LimpiarBusqueda valor={texto} onLimpiar={() => setTexto('')} />
         </div>
         <select value={linea} onChange={e => setLinea(e.target.value)} aria-label="Línea"><option value="">Todas las líneas</option>{lineas.map(l => <option key={l}>{l}</option>)}</select>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={soloSinCodigo} onChange={e => setSoloSinCodigo(e.target.checked)} /> Solo sin código de barras</label>

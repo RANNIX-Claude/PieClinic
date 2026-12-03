@@ -21,6 +21,7 @@ import FormField from '../../components/ui/FormField'
 import { nuevaVersionPrecio, situacionPrecio } from '../../lib/comercial/precios'
 import { useLeer, AvisoError, ejecutar, textoError } from './componentes/comun'
 import FichaProducto from '../plataforma/inventario/FichaProducto'
+import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusqueda'
 import EscanerCamara from '../../components/ui/EscanerCamara'
 import { ScanLine, X } from 'lucide-react'
 import { rpc } from '../../lib/api'
@@ -143,8 +144,9 @@ export default function Catalogo({ modo }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
             <div style={{ position: 'relative' }}>
               <ScanLine size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-              <input value={entradaCodigo} onChange={e => setEntradaCodigo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscarCodigo(entradaCodigo) } }}
-                placeholder="Escanea o escribe el código y Enter" aria-label="Buscar por código de barras o SKU" style={{ paddingLeft: 32, minWidth: 280 }} />
+              <input value={entradaCodigo} onChange={e => setEntradaCodigo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscarCodigo(entradaCodigo) } else if (e.key === 'Escape') { setEntradaCodigo(''); setCodigo('') } }}
+                placeholder="Escanea o escribe el código y Enter" aria-label="Buscar por código de barras o SKU" style={{ paddingLeft: 32, paddingRight: 36, minWidth: 280 }} />
+              <LimpiarBusqueda valor={entradaCodigo || codigo} onLimpiar={() => { setEntradaCodigo(''); setCodigo('') }} />
             </div>
             <button className="btn o" onClick={() => setCamara(v => !v)}><ScanLine size={14} style={{ verticalAlign: -3 }} /> {camara ? 'Cerrar cámara' : 'Escanear con cámara'}</button>
             {codigo && <span style={{ fontSize: 13, background: 'rgba(0,0,0,.06)', borderRadius: 14, padding: '4px 10px' }}>Código: <b>{codigo}</b> <button className="btn o sm" aria-label="Quitar código" onClick={() => setCodigo('')}><X size={12} /></button></span>}
