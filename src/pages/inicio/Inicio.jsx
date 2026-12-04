@@ -37,6 +37,7 @@ export default function Inicio() {
   const { rol, isMobile } = useApp()
   if (rol === 'rannix') return <InicioRannix />
   if (rol === 'inventarista') return <Navigate to="/inventario-movil" replace />
+  if (rol === 'operario' || rol === 'encargado') return <Navigate to="/caja" replace />   // el operario trabaja en Caja; el tablero queda al final del menú
   return isMobile ? <InicioMovil /> : <InicioClinica />
 }
 

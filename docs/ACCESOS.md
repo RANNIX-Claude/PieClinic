@@ -53,7 +53,7 @@ Si algo falla: **una** pregunta al usuario con la instrucción exacta de arriba,
 | `a@g.com` | `123456` | **Superadministrador** | Todo lo del Administrador + panel RANNIX (clínicas, soporte) + salud del sistema. Perfil `administrador` + fila en `rannix_staff` |
 | `m@g.com` | `123456` | Administrador | Toda la clínica: usuarios, finanzas, bitácora, utilerías, warehouse, tablero ejecutivo |
 | `p@g.com` | `123456` | Podólogo | Agenda y expediente de su sede, consultas, fotos, comisiones propias. Sin finanzas ni bitácora |
-| `r@g.com` | `123456` | Recepción | Agenda, pacientes, caja, inventario operativo. Sin expediente clínico, finanzas ni bitácora |
+| `r@g.com` | `123456` | Operario (antes Recepción) | Caja primero, agenda, pacientes, inventario y consulta de productos (sin mantenimiento ni costos), registro de su jornada. Sin expediente clínico, finanzas ni bitácora |
 
 - Alta/restablecimiento: `node scripts/qa-usuarios-prueba.mjs qa` (idempotente; usa la service_role del servidor, nunca se imprime).
 - Verificación en la base (RLS real, no solo botones ocultos): `node scripts/verificar-roles.mjs qa`.

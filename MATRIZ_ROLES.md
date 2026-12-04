@@ -19,7 +19,7 @@
 | Perfil | Inicia sesión | Alcance | Respaldo |
 |---|---|---|---|
 | **Podólogo** | Sí (`/app/`) | Clínica + lista de sedes asignadas (puede ser más de una) | [VISTO en 44, 49] |
-| **Recepción** | Sí | Clínica + lista de sedes asignadas | [VISTO en 44, 49] |
+| **Operario** (antes Recepción; el «Encargado de sucursal» tiene los mismos permisos de base) | Sí | Clínica + lista de sedes asignadas | [VISTO en 44, 49] |
 | **Administrador de clínica** | Sí; 2FA obligatorio | Todas las sedes en 44; 43 muestra un administrador "sede Polanco" → ver P-135 | [VISTO en 44, 45, 43] |
 | **Superadministrador RANNIX** | Sí (panel propio) | Todas las clínicas, **solo metadatos** de uso y cobro; los datos de salud nunca se muestran | [VISTO en 48] |
 | **Paciente** | **No.** Sin cuenta ni sesión. Usa el portal público con ligas de un solo propósito | Una sola cita (la de su liga) | [VISTO en 25–29]; decidido en REQUERIMIENTO |
@@ -181,3 +181,9 @@ Decisiones del dueño. Marcadas «decidido por defecto, revisable» las extras d
 | Tickets de quien cubre | Solo en la sucursal asignada y solo después de **firmar su entrada ahí** (`venta_cobertura_bi`). |
 | Pruebas | `node scripts/test-cobertura-local.mjs` (PGlite, 19 comprobaciones). |
 Límite conocido: algunas funciones antiguas (conteos y servicios de auditoría) leen `perfiles.sedes` directamente y no ven la cobertura del día; el RLS de las tablas sí.
+
+## Operario y Encargado (migraciones 350–353, 2026-12-04)
+- El rol `recepcion` se renombró **en la base** a `operario` y nació el rol **`encargado`** (encargado de la sucursal; antes era una función de Recepción, ya migrada). Los dos comparten la base de permisos que tenía Recepción: las políticas y funciones que nombraban a `recepcion` ahora nombran a `operario` y `encargado` (351–352). **Toda migración nueva debe usar `'operario', 'encargado'`; un `'recepcion'` como rol ya no existe.** Siguen usando 'recepcion' los datos que no son el rol de la cuenta: puesto/cargo de RR. HH., origen de sellos y movimientos de recepción.
+- En el código (`lib/permisos.js`) las matrices conservan el token histórico `R = 'recepcion'` y `rolBase()` traduce operario/encargado → `recepcion`; `esOperativo(rol)` identifica a la familia.
+- Menú del operario/encargado: **Caja primero**, el tablero (INICIO) al final y sin dashboard, tablero de inventario, líneas de producto, características, paquetes, recordatorios ni mantenimiento (`OCULTO_OPERATIVO` en `lib/registro.js`). Entran a `/caja` al abrir la app. Productos: solo consulta (`catalogo.editar` es del administrador); «Consulta de producto» dice qué hay en cada sucursal y en cuáles está un producto. Inventario móvil (`/inventario-movil`) y conteos habilitados. Costos ocultos (`inventario.ver_costos`: administrador y supervisor).
+- Registro de entrada y salida (`/mi-jornada`, `jornada.registrar`): lo registran podólogo, operario, encargado, supervisor e inventarista; los dueños (administrador) solo consultan.

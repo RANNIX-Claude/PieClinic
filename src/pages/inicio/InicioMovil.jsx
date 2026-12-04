@@ -105,7 +105,7 @@ function TarjetaCita({ c, mostrarPodologo }) {
 export default function InicioMovil() {
   const { perfil, rol, esRannix, sedeActivaId, sedeActiva, organizacion } = useApp()
   const hoy = limitesDelDia()
-  const esPodologo = rol === 'podologo', esRecepcion = rol === 'recepcion', esAdmin = rol === 'administrador'
+  const esPodologo = rol === 'podologo', esRecepcion = rol === 'recepcion' || rol === 'operario' || rol === 'encargado', esAdmin = rol === 'administrador'
 
   const agenda = useQuery({
     queryKey: ['movil', 'agenda', rol, perfil?.id, sedeActivaId],

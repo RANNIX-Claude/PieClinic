@@ -7,16 +7,21 @@ import { puedeAuditoria, rolAuditoria } from './auditoria/roles'
 export const ROLES = {
   administrador: 'Administrador',
   podologo: 'Podólogo',
-  recepcion: 'Recepción',
+  operario: 'Operario',
+  encargado: 'Encargado de sucursal',
   supervisor: 'Supervisor',
   inventarista: 'Inventarista (móvil)',
   rannix: 'Superadministrador RANNIX',
 }
-export const ROLES_CLINICA = ['administrador', 'podologo', 'recepcion']
+export const ROLES_CLINICA = ['administrador', 'podologo', 'operario']
 // Cuarto rol (migración 073): supervisor de sucursales. Se agrega SIN tocar las matrices de arriba: sus capacidades y rutas viven aquí.
-export const ROLES_ASIGNABLES = [...ROLES_CLINICA, 'supervisor']
+export const ROLES_ASIGNABLES = [...ROLES_CLINICA, 'encargado', 'supervisor']
+// «Operario» (antes Recepción) y «Encargado» (de la sucursal) comparten la base de permisos que tenía 'recepcion' (migraciones 350-352). Las matrices de abajo
+// siguen usando el token histórico 'recepcion' (R) para esa familia: rolBase() traduce. Lo que distingue al encargado vive en el menú y en las pantallas de su sucursal.
+export const esOperativo = rol => rol === 'operario' || rol === 'encargado'
+export const rolBase = rol => (esOperativo(rol) ? 'recepcion' : rol)
 // Funciones que se habilitan a un usuario además de su rol (perfiles.funciones). Cobrar exige además firmar con el PIN personal.
-export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepción de mercancía', podologia: 'Servicio de podología', encargado: 'Encargado de sucursal' }
+export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepción de mercancía', podologia: 'Servicio de podología', encargado: 'Encargado de sucursal (obsoleta: ahora es un rol)' }
 // El supervisor ve (solo lectura) lo de sus sedes y autoriza descuentos y devoluciones dentro del tope que fijan los dueños.
 // No cambia precios, catálogo ni configuración. La autoridad real es el RLS (073).
 export const CAPS_SUPERVISOR = new Set([
@@ -33,7 +38,7 @@ export const RUTAS_SUPERVISOR = [
 // Inventarista (migración 336/337): empleado de sucursal que cuenta, fotografía y propone precios SOLO desde el móvil. Se da de alta por la liga de su sucursal
 // (no se asigna a mano) y no tiene capacidades: sus únicas rutas son las de abajo y todo su acceso a datos son las funciones invm_* (sin costos).
 export const RUTAS_INVENTARISTA = ['/inventario-movil', '/inventario-movil/venta']
-export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'recepcion', 'supervisor', 'inventarista', 'rannix']
+export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista', 'rannix']
 
 const A = 'administrador', P = 'podologo', R = 'recepcion', X = 'rannix'
 // cap(roles, escritura): escritura=true se bloquea para todos cuando la clínica está suspendida o dada de baja.
@@ -155,11 +160,11 @@ export function puede(rol, capacidad, { soloLectura = false } = {}) {
     return cap === 'ver' ? rolAuditoria(rol, superadmin) != null : puedeAuditoria(rol, cap, superadmin)
   }
   if (rol === 'supervisor') return CAPS_SUPERVISOR.has(capacidad)
-  return c.roles.includes(rol) || (superadmin && c.roles.includes(X))
+  return c.roles.includes(rolBase(rol)) || (superadmin && c.roles.includes(X))
 }
 
 /** ¿El rol está en la lista de roles de una ruta o ítem de menú? Lista vacía/ausente = cualquier usuario con sesión. */
-export const rolPermitido = (rol, roles, path) => !roles || roles.length === 0 || roles.includes(rol) || (superadmin && roles.includes(X)) || (rol === 'supervisor' && !!path && RUTAS_SUPERVISOR.includes(path)) || (rol === 'inventarista' && !!path && RUTAS_INVENTARISTA.includes(path))
+export const rolPermitido = (rol, roles, path) => !roles || roles.length === 0 || roles.includes(rol) || roles.includes(rolBase(rol)) || (superadmin && roles.includes(X)) || (rol === 'supervisor' && !!path && RUTAS_SUPERVISOR.includes(path)) || (rol === 'inventarista' && !!path && RUTAS_INVENTARISTA.includes(path))
 
 /** Hook: ¿puede el usuario actual esta capacidad? Respeta rol y modo solo lectura. */
 export function usePermiso(capacidad) {

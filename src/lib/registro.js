@@ -2,7 +2,7 @@
 //   src/routes/*.jsx  → export default [{ path, element, roles, titulo }]
 //   src/menu/*.js     → export default { grupo, orden, items: [{ label, path, icon, roles }] }
 // Cada agente/módulo toca SOLO sus propios archivos; nadie edita App.jsx ni Sidebar.jsx.
-import { rolPermitido, puede, esSuperadmin } from './permisos'
+import { rolPermitido, puede, esSuperadmin, esOperativo } from './permisos'
 
 const modRutas = import.meta.glob('../routes/*.jsx', { eager: true })
 const modMenu = import.meta.glob('../menu/*.js', { eager: true })
@@ -36,6 +36,9 @@ export const GRUPOS_SOLO_SUPERADMIN = ['ADMIN', 'AUDITORÍA', 'FINANZAS']
  * Menú visible para un rol: grupos en orden, ítems filtrados por `roles`.
  * Los archivos que comparten `grupo` se mezclan (ordenados por su `orden`).
  */
+// Operario y Encargado: la CAJA va primero, el tablero (INICIO) al final y se ocultan opciones de mantenimiento/análisis para que el menú sea corto.
+export const OCULTO_OPERATIVO = ['/dashboard', '/inventario/tablero', '/productos/lineas', '/catalogo/caracteristicas', '/paquetes', '/recordatorios', '/mantenimiento']
+
 export function menuParaRol(rol, liberacion) {
   const grupos = new Map()
   const archivos = Object.entries(modMenu)
@@ -44,12 +47,13 @@ export function menuParaRol(rol, liberacion) {
     .sort((x, y) => (x.def.orden ?? 100) - (y.def.orden ?? 100))
   for (const { def } of archivos) {
     if (GRUPOS_SOLO_SUPERADMIN.includes(def.grupo) && !esSuperadmin()) continue   // ADMIN, AUDITORÍA y FINANZAS: solo el Superadministrador
-    const items = def.items.filter(i => rolPermitido(rol, i.roles, i.path) && (!i.cap || puede(rol, i.cap)) && rutaLiberada(i.path, liberacion, rol))
+    const items = def.items.filter(i => !(esOperativo(rol) && OCULTO_OPERATIVO.includes(i.path)) && rolPermitido(rol, i.roles, i.path) && (!i.cap || puede(rol, i.cap)) && rutaLiberada(i.path, liberacion, rol))
     if (!items.length) continue
     const g = grupos.get(def.grupo) ?? []
     grupos.set(def.grupo, g.concat(items))
   }
-  const orden = [...GRUPOS_ORDEN, ...[...grupos.keys()].filter(g => !GRUPOS_ORDEN.includes(g))]
+  let orden = [...GRUPOS_ORDEN, ...[...grupos.keys()].filter(g => !GRUPOS_ORDEN.includes(g))]
+  if (esOperativo(rol)) orden = ['VENTAS', ...orden.filter(g => g !== 'VENTAS' && g !== 'INICIO'), 'INICIO']
   return orden.filter(g => grupos.has(g)).map(grupo => ({ grupo, items: grupos.get(grupo) }))
 }
 

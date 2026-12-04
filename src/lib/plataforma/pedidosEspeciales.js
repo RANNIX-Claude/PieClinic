@@ -69,7 +69,7 @@ export function motivoAbonoInvalido({ monto, pendiente }) {
 
 /** Acciones que puede ver el usuario en un pedido según su estado y rol (la base vuelve a comprobar todo). */
 export function accionesDisponibles({ estado, rol, esSolicitante = false, saldo = 1 }) {
-  const admin = rol === 'administrador', caja = admin || rol === 'recepcion'
+  const admin = rol === 'administrador', caja = admin || ['recepcion', 'operario', 'encargado'].includes(rol)
   const abonar = caja && Number(saldo) > 0
   const a = []
   switch (estado) {

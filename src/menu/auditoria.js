@@ -5,7 +5,7 @@
 import { Gauge, Scale, FolderOpen, ScanLine, ClipboardCheck, SlidersHorizontal, PackageCheck, FileBarChart, Bell, Stethoscope } from 'lucide-react'
 
 const revisan = ['administrador', 'supervisor']
-const capturan = ['administrador', 'supervisor', 'recepcion', 'podologo']
+const capturan = ['administrador', 'supervisor', 'recepcion', 'operario', 'encargado', 'podologo']
 
 export default {
   grupo: 'AUDITORÍA', orden: 10,

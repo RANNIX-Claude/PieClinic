@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 350 || n === 351 || n === 352 || n === 353));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -33,7 +33,7 @@ await db.exec(`
   insert into auth.users (id, email) values ('${U.admin}', 'a@x'), ('${U.inv}', 'i@x'), ('${U.inv2}', 'i2@x'), ('${U.rec}', 'r@x');
   insert into piefirme.organizaciones (id, nombre, estado) values ('${ORG}', 'Org', 'activa');
   insert into piefirme.sedes (id, organizacion_id, clave, nombre) values ('${A}', '${ORG}', 'A', 'Sede A'), ('${B}', '${ORG}', 'B', 'Sede B');
-  insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes) values ('${U.admin}', '${ORG}', 'administrador', 'Dueño', '{}'), ('${U.rec}', '${ORG}', 'recepcion', 'Recepción Prueba', '{}');
+  insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes) values ('${U.admin}', '${ORG}', 'administrador', 'Dueño', '{}'), ('${U.rec}', '${ORG}', 'operario', 'Operario Prueba', '{}');
   insert into piefirme.productos (id, organizacion_id, sku, codigo_barras, nombre, categoria, tipo, iva_tipo, estado) values
     ('99999999-0000-0000-0000-000000000001', '${ORG}', 'SKU-1', '7501', 'Bastón', 'Ortopedia', 'venta', 'exento', 'activo');
 `);
@@ -142,6 +142,20 @@ const inv1 = (await como(U.admin, `select piefirme.invitacion_crear('nuevo1@x.co
 await db.exec(`reset role; insert into auth.users (id) values ('cccccccc-0000-0000-0000-0000000000c1') on conflict do nothing;`);
 await db.query(`select piefirme.invitacion_consumir('${inv1.token}', 'cccccccc-0000-0000-0000-0000000000c1')`);
 ok((await db.query(`select inv_sede_id::text s from piefirme.perfiles where id = 'cccccccc-0000-0000-0000-0000000000c1'`)).rows[0].s === B, "al aceptar la invitación queda asignada su sucursal");
+
+console.log("Roles operario y encargado (350-351)");
+const resto = (await db.query(`select (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('piefirme','piefirme_app') and p.prosrc like '%''recepcion''%' and p.proname <> all (array['ctl_recepcion_registrar','equipo_directorio','personal_de_mi_sucursal','c_recepcion_linea_bi','cargo','ctl_sello_verificar_interno'])) f, (select count(*) from pg_policies where schemaname in ('piefirme','storage') and (coalesce(qual,'')||coalesce(with_check,'')) ~ 'recepcion') p`)).rows[0];
+ok(Number(resto.f) === 0 && Number(resto.p) === 0, `ninguna función ni política conserva el literal 'recepcion' (funciones ${resto.f}, políticas ${resto.p})`);
+const sinEnc = (await db.query(`select count(*) n from pg_policies where schemaname = 'piefirme' and (coalesce(qual,'')||coalesce(with_check,'')) ~ '''operario''' and (coalesce(qual,'')||coalesce(with_check,'')) !~ '''encargado'''`)).rows[0].n;
+ok(Number(sinEnc) === 0, `toda política que nombra al operario nombra también al encargado (faltan ${sinEnc})`);
+const sinEncF = (await db.query(`select string_agg(p.proname, ', ') n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('piefirme','piefirme_app') and p.prosrc ~ '''operario''' and p.prosrc !~ '''encargado''' and p.proname <> all (array['equipo_directorio','personal_de_mi_sucursal','cargo','ctl_recepcion_registrar'])`)).rows[0].n;
+ok(!sinEncF, `toda función que nombra al operario nombra también al encargado (faltan: ${sinEncF ?? "ninguna"})`);
+const ENC = "00000000-0000-0000-0000-0000000000e1";
+await db.exec(`insert into auth.users (id, email) values ('${ENC}', 'enc@x'); insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes) values ('${ENC}', '${ORG}', 'encargado', 'Encargado Prueba', array['${A}']::uuid[]);`);
+for (const [n, u] of [["operario", U.rec], ["encargado", ENC]]) {
+  const r = (await como(u, `select piefirme.producto_por_codigo('7501') as r`).catch((e) => ({ rows: [{ r: "ERR " + e.message }] }))).rows[0].r;
+  ok(!String(r).startsWith("ERR"), `${n} consulta producto por código (${String(JSON.stringify(r)).slice(0, 50)})`);
+}
 
 console.log("Desactivar");
 await como(U.admin, `select piefirme.invm_usuario_resolver('${U.inv}', false)`);

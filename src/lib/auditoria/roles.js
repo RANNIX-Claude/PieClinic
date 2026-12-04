@@ -18,7 +18,7 @@ export const ROL_AUDITORIA_NOMBRE = { dueno: 'Dueño', supervisor: 'Supervisor',
 /** Rol del módulo a partir del rol de la clínica (y de si la cuenta es superadministrador RANNIX). */
 export function rolAuditoria(rolApp, esSuperadmin = false) {
   if (esSuperadmin || rolApp === 'rannix') return 'soporte'
-  return { administrador: 'dueno', supervisor: 'supervisor', recepcion: 'sucursal', podologo: 'sucursal' }[rolApp] ?? null
+  return { administrador: 'dueno', supervisor: 'supervisor', recepcion: 'sucursal', operario: 'sucursal', encargado: 'sucursal', podologo: 'sucursal' }[rolApp] ?? null
 }
 
 /** ¿Puede esta cuenta la capacidad `cap` del módulo? (`cap` sin el prefijo «auditoria.») */
