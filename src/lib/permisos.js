@@ -9,6 +9,7 @@ export const ROLES = {
   podologo: 'Podólogo',
   recepcion: 'Recepción',
   supervisor: 'Supervisor',
+  inventarista: 'Inventarista (móvil)',
   rannix: 'Superadministrador RANNIX',
 }
 export const ROLES_CLINICA = ['administrador', 'podologo', 'recepcion']
@@ -25,11 +26,14 @@ export const CAPS_SUPERVISOR = new Set([
 export const RUTAS_SUPERVISOR = [
   '/dashboard', '/resumen-semanal', '/analisis/ejecutivo', '/operacion-dia', '/reportes', '/agenda', '/catalogo',
   '/productos/catalogo', '/productos/lineas', '/inventario/tablero', '/inventario/consulta', '/inventario/movimientos',
-  '/inventario', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
+  '/inventario', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/inventario-movil/admin', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
   // Control y Auditoría: el supervisor captura, ve diferencias e investiga (NO autoriza ni configura; ver lib/auditoria/roles.js)
   '/auditoria', '/auditoria/diferencias', '/auditoria/casos', '/auditoria/reportes', '/auditoria/alertas', '/auditoria/conteos', '/auditoria/cierres', '/auditoria/custodia', '/auditoria/custodia/recepcion', '/auditoria/servicios',
 ]
-export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'recepcion', 'supervisor', 'rannix']
+// Inventarista (migración 336/337): empleado de sucursal que cuenta, fotografía y propone precios SOLO desde el móvil. Se da de alta por la liga de su sucursal
+// (no se asigna a mano) y no tiene capacidades: sus únicas rutas son las de abajo y todo su acceso a datos son las funciones invm_* (sin costos).
+export const RUTAS_INVENTARISTA = ['/inventario-movil', '/inventario-movil/venta']
+export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'recepcion', 'supervisor', 'inventarista', 'rannix']
 
 const A = 'administrador', P = 'podologo', R = 'recepcion', X = 'rannix'
 // cap(roles, escritura): escritura=true se bloquea para todos cuando la clínica está suspendida o dada de baja.
@@ -154,7 +158,7 @@ export function puede(rol, capacidad, { soloLectura = false } = {}) {
 }
 
 /** ¿El rol está en la lista de roles de una ruta o ítem de menú? Lista vacía/ausente = cualquier usuario con sesión. */
-export const rolPermitido = (rol, roles, path) => !roles || roles.length === 0 || roles.includes(rol) || (superadmin && roles.includes(X)) || (rol === 'supervisor' && !!path && RUTAS_SUPERVISOR.includes(path))
+export const rolPermitido = (rol, roles, path) => !roles || roles.length === 0 || roles.includes(rol) || (superadmin && roles.includes(X)) || (rol === 'supervisor' && !!path && RUTAS_SUPERVISOR.includes(path)) || (rol === 'inventarista' && !!path && RUTAS_INVENTARISTA.includes(path))
 
 /** Hook: ¿puede el usuario actual esta capacidad? Respeta rol y modo solo lectura. */
 export function usePermiso(capacidad) {

@@ -30,6 +30,10 @@ export const TABS_MOVIL = {
     { path: '/inventario', label: 'Inventario', icon: 'Package' },
     { path: '/traspasos', label: 'Traspasos', icon: 'Truck' },
   ],
+  inventarista: [
+    { path: '/inventario-movil', label: 'Contar', icon: 'ScanLine', principal: true },
+    { path: '/inventario-movil/venta', label: 'Venta', icon: 'Receipt' },
+  ],
   // Superadministrador = administrador + miembro de RANNIX: la 4.ª pestaña pasa a ser el panel de clínicas.
   superadmin: [
     { path: '/analisis/ejecutivo', label: 'Tablero', icon: 'BarChart3' },

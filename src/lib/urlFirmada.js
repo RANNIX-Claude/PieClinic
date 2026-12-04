@@ -12,6 +12,7 @@ export const BUCKETS = {
   logos: `${P}-logos`,
   catalogo: `${P}-catalogo`,   // fotos del catálogo de productos (MEDIPAR y altas): ruta <organizacion_id>/productos/<id>.jpg
   equipo: `${P}-equipo`,   // fotos del personal; ruta <organizacion_id>/fotos/<archivo>.jpg (solo el administrador escribe en fotos/)
+  invMovil: `${P}-inventario-movil`,   // Inventario móvil: fotos de producto, notas y tickets; ruta <organizacion_id>/<sucursal_id>/…
   auditoria: `${P}-auditoria`,   // Control y Auditoría: fotos de evidencia; ruta <organizacion_id>/ctl/<sucursal_id>/… (firma ≤ 5 min, ver lib/auditoria/urlFirmadaAuditoria.js)
 }
 
