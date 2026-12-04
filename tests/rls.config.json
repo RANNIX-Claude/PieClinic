@@ -13,6 +13,7 @@
     "portal_disponibilidad",
     "portal_estado_reserva",
     "portal_lista_espera",
+    "portal_promociones",
     "portal_responder_encuesta",
     "portal_retener_horario",
     "portal_sala_entrar",
