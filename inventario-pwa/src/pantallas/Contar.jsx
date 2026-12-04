@@ -5,6 +5,7 @@ import { rpc } from '../../../src/lib/api.js'
 import { urlFirmada, BUCKETS } from '../../../src/lib/urlFirmada.js'
 import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.js'
 import { limpiarCodigo, validarCaptura, precioDifiere } from '../../../src/lib/plataforma/inventarioMovil.js'
+import { leerFotoProducto } from '../../../src/lib/ocrProducto.js'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 
 const moneda = n => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }))
@@ -16,6 +17,7 @@ export default function Contar() {
   const [codigo, setCodigo] = useState('')
   const [camara, setCamara] = useState(false)
   const [hoja, setHoja] = useState(null)
+  const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
   const [guardando, setGuardando] = useState(false)
 
@@ -33,7 +35,7 @@ export default function Contar() {
     const r = await rpc('invm_buscar', { p_codigo: c })
     if (r.error) return setAviso({ tipo: 'rojo', texto: r.error.message })
     setCamara(false)
-    if (!r.data) return setHoja({ nuevo: true, codigo: c, nombre: '', cantidad: '1', precio: '', archivo: null })
+    if (!r.data) return setPregunta({ codigo: c })
     const d = r.data
     setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego,
       cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null })
@@ -65,7 +67,7 @@ export default function Contar() {
     <p className="hint">{ctx.contados} productos contados · {ctx.con_foto} con foto{ctx.ciego ? ' · conteo a ciegas' : ''}</p>
     {aviso && <div className={`aviso ${aviso.tipo}`} role="status">{aviso.texto}</div>}
     <button className={`btn bloque ${camara ? 'rojo' : ''}`} style={{ minHeight: 68, fontSize: 20 }} onClick={() => setCamara(v => !v)}>{camara ? 'Apagar cámara' : '📷 Escanear código'}</button>
-    {camara && !hoja && <EscanerCamara onCodigo={abrir} onError={m => { setAviso({ tipo: 'rojo', texto: m }); setCamara(false) }} />}
+    {camara && !hoja && !pregunta && <EscanerCamara onCodigo={abrir} onError={m => { setAviso({ tipo: 'rojo', texto: m }); setCamara(false) }} />}
     <form onSubmit={e => { e.preventDefault(); const c = codigo; setCodigo(''); abrir(c) }} style={{ display: 'flex', gap: 8, marginTop: 10 }}>
       <input value={codigo} onChange={e => setCodigo(e.target.value)} placeholder="Código, SKU o lector" aria-label="Código del producto" />
       <button className="btn" type="submit" style={{ width: 110 }}>Buscar</button>
@@ -76,14 +78,26 @@ export default function Contar() {
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (
       <div className="lista-cap">{recientes.map(c => (
         <div key={c.id} className="card"><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}
-          <div className="sub">{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div>))}</div>)}
+          <div className="sub">{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · importe ${moneda(Number(c.cantidad) * Number(c.precio_observado))}` : ''}{c.hora ? ` · ${new Date(c.hora).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div>))}</div>)}
 
+    {pregunta && (
+      <div className="hoja" role="dialog" aria-modal="true" aria-label="Producto no encontrado" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div className="card" style={{ textAlign: 'center' }}>
+          <h2>El producto no existe</h2>
+          <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
+          <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
+          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
+          <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
+        </div>
+      </div>)}
     {hoja && <Hoja hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} />}
   </>)
 }
 
 function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
   const [vista, setVista] = useState(null)
+  const [leyendo, setLeyendo] = useState(null)   // progreso de lectura de la foto (0-100) o null
+  const [sug, setSug] = useState(null)
   useEffect(() => {
     let url = null
     if (hoja.archivo) { url = URL.createObjectURL(hoja.archivo); setVista(url) }
@@ -93,6 +107,27 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
   }, [hoja.archivo, hoja.fotoPath])
   const cambio = k => e => setHoja({ ...hoja, [k]: e.target.value })
   const paso = d => setHoja({ ...hoja, cantidad: String(Math.max(0, (Number(hoja.cantidad) || 0) + d)) })
+  // Foto de un producto NUEVO: se lee el texto en el teléfono (sin IA externa) y SUGIERE nombre y precio; lo escrito a mano nunca se pisa.
+  const deFoto = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    setHoja(h => ({ ...h, archivo: f }))
+    if (!hoja.nuevo) return
+    try {
+      setSug(null); setLeyendo(0)
+      const bmp = await createImageBitmap(f)
+      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
+      const r = await leerFotoProducto(c, { alAvanzar: setLeyendo })
+      setSug(r)
+      if (r.nombres[0]) setHoja(h => (!h.nombre.trim() || h.nombreAuto ? { ...h, nombre: r.nombres[0], nombreAuto: true } : h))
+      const p0 = r.precios?.[0]
+      if (p0) setHoja(h => (h.precio === '' || h.precioAuto ? { ...h, precio: String(p0.monto), precioAuto: true } : h))
+    } catch { setSug({ nombres: [], precios: [] }) }
+    finally { setLeyendo(null) }
+  }
+  const importe = Number(hoja.cantidad) > 0 && Number(hoja.precio) > 0 ? Number(hoja.cantidad) * Number(hoja.precio) : null
   const dif = !hoja.nuevo && hoja.precio !== '' && precioDifiere(hoja.precio, hoja.precioLista)
   return (
     <div className="hoja" role="dialog" aria-modal="true" aria-label="Captura de producto">
@@ -116,10 +151,14 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
       <input value={hoja.precio} onChange={cambio('precio')} inputMode="decimal" placeholder="$" aria-label="Precio visto" />
       {dif && <div className="aviso" style={{ marginTop: 6 }}>Es distinto al precio actual: queda como propuesta y Administración lo aprueba.</div>}
 
-      <label>Foto del producto</label>
+      {importe != null && <div className="aviso ok" style={{ marginTop: 8 }}>Importe: <b>{moneda(importe)}</b> ({hoja.cantidad} × {moneda(hoja.precio)})</div>}
+
+      <label>Foto del producto{hoja.nuevo ? ' (de ahí se leen los datos)' : ''}</label>
       {vista && <img src={vista} alt="Foto del producto" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#e5e5ea', marginBottom: 8 }} />}
       <label className="btn o bloque" style={{ cursor: 'pointer', margin: 0 }}>{vista ? 'Cambiar foto' : '📸 Tomar foto'}
-        <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) setHoja({ ...hoja, archivo: f }) }} /></label>
+        <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto} /></label>
+      {leyendo != null && <div className="aviso info" style={{ marginTop: 8 }}>Leyendo la foto… {leyendo}%</div>}
+      {hoja.nuevo && sug && <div className="hint" style={{ marginTop: 8 }}>{sug.nombres?.length ? <>Sugerencias de nombre: {sug.nombres.map(n => <button key={n} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0' }} onClick={() => setHoja(h => ({ ...h, nombre: n, nombreAuto: false }))}>{n}</button>)}</> : 'No se pudo leer el nombre: escríbelo a mano.'}</div>}
       <button className="btn bloque" disabled={guardando} onClick={onGuardar} style={{ marginTop: 20 }}>{guardando ? 'Guardando…' : 'Guardar'}</button>
     </div>
   )

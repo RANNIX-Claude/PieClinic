@@ -42,3 +42,8 @@ A las 7 sucursales se les manda una liga; cada empleado se registra, el administ
 
 ## App instalable
 El empleado usa la web app **Actualización de sucursales** en `/inv/` (misma base, entrada Vite propia `inventario-pwa/`): al abrirla en el celular ofrece «Instalar» (Android) o explica «Compartir → Agregar a pantalla de inicio» (iPhone) y queda un ícono en el escritorio del teléfono. Pestañas por usuario: **Contar** (escanear, piezas, precio visto, foto), **Venta** (nota + ticket) y, solo administrador/supervisor, **Avance**. Aprobar personas, precios y conteos sigue en el sistema de escritorio (`/app/inventario-movil/admin`).
+
+## Sucursal asignada y levantamiento (migraciones 342–343)
+- **Una cuenta por sucursal (7).** Administración asigna la sucursal al aprobar a la persona (o después, en la pestaña Personas); la cuenta cuenta solo ahí (`perfiles.inv_sede_id`). Sin sucursal asignada no puede contar.
+- **Producto que no existe:** al leer un código desconocido la PWA pregunta «¿Deseas agregarlo como producto nuevo?». Si sí: foto, lectura de la foto en el navegador (nombre y precio sugeridos, sin IA), precio, piezas e importe (piezas × precio); se guarda con la hora.
+- **Levantamiento (Administración/supervisión):** pestaña «Levantamiento» en `/app/inventario-movil/admin` (RPC `invm_levantamiento`): hora, sucursal, persona, producto (marca NUEVO), piezas, precio visto, importe, existencia del sistema y foto; filtro por sucursal, búsqueda y exportación a CSV.

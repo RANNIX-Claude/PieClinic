@@ -1,4 +1,4 @@
-// Prueba de comportamiento (PGlite, sin tocar Supabase) de las migraciones 336-337: inventario móvil por sucursal.
+// Prueba de comportamiento (PGlite, sin tocar Supabase) de las migraciones 336-337 y 342-343: inventario móvil por sucursal.
 //   node scripts/test-invm-local.mjs
 // Recorre: liga → alta pendiente → aprobación → conteo sin corte → captura con foto → precio observado → aprobación de precio → producto nuevo → avance → reporte de venta.
 import fs from "fs";
@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => parseInt(f, 10) <= 337);
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -28,12 +28,12 @@ await db.exec(`
 for (const f of archivos) { try { await db.exec(fs.readFileSync(path.join(dir, f), "utf8").replace(/create extension[^;]*;/gi, "")); } catch (e) { console.error("✗ migración", f, e.message); process.exit(1); } }
 
 const ORG = "11111111-1111-1111-1111-111111111111", A = "aaaaaaaa-0000-0000-0000-00000000000a", B = "bbbbbbbb-0000-0000-0000-00000000000b";
-const U = { admin: "00000000-0000-0000-0000-0000000000a1", inv: "00000000-0000-0000-0000-0000000000b1", inv2: "00000000-0000-0000-0000-0000000000b2" };
+const U = { admin: "00000000-0000-0000-0000-0000000000a1", inv: "00000000-0000-0000-0000-0000000000b1", inv2: "00000000-0000-0000-0000-0000000000b2", rec: "00000000-0000-0000-0000-0000000000c1" };
 await db.exec(`
-  insert into auth.users (id, email) values ('${U.admin}', 'a@x'), ('${U.inv}', 'i@x'), ('${U.inv2}', 'i2@x');
+  insert into auth.users (id, email) values ('${U.admin}', 'a@x'), ('${U.inv}', 'i@x'), ('${U.inv2}', 'i2@x'), ('${U.rec}', 'r@x');
   insert into piefirme.organizaciones (id, nombre, estado) values ('${ORG}', 'Org', 'activa');
   insert into piefirme.sedes (id, organizacion_id, clave, nombre) values ('${A}', '${ORG}', 'A', 'Sede A'), ('${B}', '${ORG}', 'B', 'Sede B');
-  insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes) values ('${U.admin}', '${ORG}', 'administrador', 'Dueño', '{}');
+  insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes) values ('${U.admin}', '${ORG}', 'administrador', 'Dueño', '{}'), ('${U.rec}', '${ORG}', 'recepcion', 'Recepción Prueba', '{}');
   insert into piefirme.productos (id, organizacion_id, sku, codigo_barras, nombre, categoria, tipo, iva_tipo, estado) values
     ('99999999-0000-0000-0000-000000000001', '${ORG}', 'SKU-1', '7501', 'Bastón', 'Ortopedia', 'venta', 'exento', 'activo');
 `);
@@ -110,6 +110,30 @@ await falla(U.inv, `select piefirme.invm_ventas_lista(null)`, "Administración",
 const vl = (await como(U.admin, `select piefirme.invm_ventas_lista('por_revisar') as r`)).rows[0].r;
 ok(vl.length === 1, "Administración ve la que está por revisar");
 await como(U.admin, `select piefirme.invm_venta_resolver('${vl[0].id}')`);
+
+console.log("Sucursal asignada");
+ok((await db.query(`select inv_sede_id from piefirme.perfiles where id = '${U.inv}'`)).rows[0].inv_sede_id === A, "el alta por liga fija la sucursal asignada");
+await falla(U.rec, `select piefirme.invm_contexto()`, "no te asigna la sucursal", "recepción con acceso a todas las sucursales NO cuenta sin asignación");
+await falla(U.rec, `select piefirme.invm_asignar_sede('${U.rec}', '${B}')`, "Administración", "un usuario no se asigna solo");
+await como(U.admin, `select piefirme.invm_asignar_sede('${U.rec}', '${B}')`);
+ok((await como(U.rec, `select piefirme.invm_contexto() as c`)).rows[0].c.sede === B, "tras asignarla cuenta en la sucursal asignada (B)");
+ok((await como(U.admin, `select jsonb_array_length(piefirme.invm_personal()) n`)).rows[0].n === 2, "invm_personal lista a los usuarios habilitables");
+ok((await como(U.admin, `select (piefirme.invm_avance()) as r`)).rows[0].r.find((x) => x.sede_id === B).personas_activas === 1, "el avance cuenta a la persona en B");
+await como(U.admin, `select piefirme.invm_asignar_sede('${U.rec}', null)`);
+await falla(U.rec, `select piefirme.invm_contexto()`, "no te asigna la sucursal", "al quitarla vuelve a no poder contar");
+await db.exec(`reset role; insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000d1', 'n@x'); insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes, activo) values ('00000000-0000-0000-0000-0000000000d1', '${ORG}', 'inventarista', 'Nuevo', '{}', false);`);
+await falla(U.admin, `select piefirme.invm_usuario_resolver('00000000-0000-0000-0000-0000000000d1', true)`, "elige la sucursal", "aprobar sin sucursal se rechaza");
+await como(U.admin, `select piefirme.invm_usuario_resolver('00000000-0000-0000-0000-0000000000d1', true, '${B}')`);
+ok((await como(U.admin, `select inv_sede_id, activo from piefirme.perfiles where id = '00000000-0000-0000-0000-0000000000d1'`)).rows[0].inv_sede_id === B, "aprobar con sucursal la asigna");
+
+console.log("Levantamiento");
+const lev = (await como(U.admin, `select piefirme.invm_levantamiento(null, 100) as r`)).rows[0].r;
+ok(lev.length === 2 && lev.every((x) => x.hora && x.persona === "Luis" === (x.persona === "Luis") ), "el administrador ve el levantamiento con hora");
+const l1 = lev.find((x) => x.producto === "Bastón");
+ok(l1.persona !== "—" && l1.cantidad === 4 && l1.importe === 1800 && l1.foto_path && !JSON.stringify(l1).includes("costo"), "trae quién, piezas, importe (4 × 450), foto y sin costos");
+ok(lev.find((x) => x.producto === "Crema nueva").nuevo === true, "marca los productos nuevos");
+await falla(U.inv, `select piefirme.invm_levantamiento(null, 10)`, "Administración", "el inventarista no ve el levantamiento");
+ok((await como(U.admin, `select jsonb_array_length(piefirme.invm_levantamiento('${B}', 10)) n`)).rows[0].n === 0, "filtra por sucursal");
 
 console.log("Desactivar");
 await como(U.admin, `select piefirme.invm_usuario_resolver('${U.inv}', false)`);

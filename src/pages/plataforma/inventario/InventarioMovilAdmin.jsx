@@ -15,7 +15,7 @@ import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { msgError } from './comun'
 
-const PESTAÑAS = [['avance', 'Avance'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['precios', 'Precios'], ['ventas', 'Ventas']]
+const PESTAÑAS = [['avance', 'Avance'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['precios', 'Precios'], ['ventas', 'Ventas']]
 const fechaCorta = v => (v ? new Date(v).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 
 function Barra({ pct, color = 'var(--primary, #1B3F7A)' }) {
@@ -28,17 +28,22 @@ export default function InventarioMovilAdmin() {
   const [tab, setTab] = useState('avance')
   const [avance, setAvance] = useState(null)
   const [personas, setPersonas] = useState([])
+  const [personal, setPersonal] = useState([])    // usuarios existentes que se pueden habilitar a contar
+  const [eleg, setEleg] = useState({})            // perfil_id → sucursal elegida en pantalla
   const [precios, setPrecios] = useState([])
   const [ventas, setVentas] = useState([])
   const [ligas, setLigas] = useState({})      // sede_id → { token, expira_en } (el token solo se ve al crearla)
   const [ciego, setCiego] = useState(false)
   const [sel, setSel] = useState([])
   const [ocupado, setOcupado] = useState(false)
+  const [lev, setLev] = useState([])
+  const [levSede, setLevSede] = useState('')
+  const [levQ, setLevQ] = useState('')
 
   const cargar = useCallback(async () => {
-    const [a, p, pr, v] = await Promise.all([rpc('invm_avance'), esAdmin ? rpc('invm_pendientes') : { data: [] }, rpc('invm_precios_lista', { p_estado: 'pendiente' }), rpc('invm_ventas_lista', { p_estado: null })])
+    const [a, p, pl, pr, v, lv] = await Promise.all([rpc('invm_avance'), esAdmin ? rpc('invm_pendientes') : { data: [] }, esAdmin ? rpc('invm_personal') : { data: [] }, rpc('invm_precios_lista', { p_estado: 'pendiente' }), rpc('invm_ventas_lista', { p_estado: null }), rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 })])
     if (a.error) toast.error(msgError(a.error))
-    setAvance(a.data ?? []); setPersonas(p.data ?? []); setPrecios(pr.data ?? []); setVentas(v.data ?? [])
+    setAvance(a.data ?? []); setPersonas(p.data ?? []); setPersonal(pl.data ?? []); setPrecios(pr.data ?? []); setVentas(v.data ?? []); setLev(lv.data ?? [])
   }, [esAdmin])
   useEffect(() => { cargar() }, [cargar])
 
@@ -57,6 +62,12 @@ export default function InventarioMovilAdmin() {
   const copiar = async t => { try { await navigator.clipboard.writeText(urlLiga(t)); toast.success('Liga copiada') } catch { toast.error('No se pudo copiar') } }
   const whatsapp = (sede, t) => window.open(`https://wa.me/?text=${encodeURIComponent(`Hola, para contar el inventario de ${sede} regístrate aquí: ${urlLiga(t)}`)}`, '_blank', 'noopener')
   const verFoto = async path => { const u = await urlFirmada(BUCKETS.invMovil, path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto') }
+  const levFiltrado = useMemo(() => { const q = levQ.trim().toLowerCase(); return lev.filter(x => (!levSede || x.sede_id === levSede) && (!q || [x.producto, x.sku, x.codigo, x.persona].some(t => (t ?? '').toLowerCase().includes(q)))) }, [lev, levSede, levQ])
+  const exportarLev = () => {
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const filas = [['Hora', 'Sucursal', 'Persona', 'Producto', 'SKU', 'Código', 'Piezas', 'Precio visto', 'Importe', 'Nuevo', 'Existencia sistema'], ...levFiltrado.map(x => [x.hora, x.sede, x.persona, x.producto, x.sku, x.codigo, x.cantidad, x.precio_observado, x.importe, x.nuevo ? 'sí' : 'no', x.existencia_sistema])]
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.map(f => f.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'levantamiento_inventario.csv'; a.click()
+  }
   const resolverPrecios = async aprobar => {
     if (!sel.length) return toast.error('Elige al menos un precio.')
     await correr(() => rpc('invm_precio_resolver', { p_ids: sel, p_aprobar: aprobar }), d => `${aprobar ? 'Aprobados' : 'Rechazados'}: ${d.resueltos}${d.con_error ? ` · con error: ${d.con_error}` : ''}`)
@@ -94,18 +105,41 @@ export default function InventarioMovilAdmin() {
         </div>
       </>)}
 
-      {tab === 'personas' && (
+      {tab === 'personas' && (<>
+        <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 4px 10px' }}>Cada cuenta cuenta SOLO en la sucursal que le asignes aquí (inventario inicial). Sin sucursal asignada no puede contar ni reportar ventas.</p>
         <div style={{ display: 'grid', gap: 8 }}>
-          {!personas.length ? <div className="card"><EmptyState title="Nadie se ha registrado" description="Manda las ligas desde la pestaña Ligas." /></div> : personas.map(p => (
+          {!personas.length ? <div className="card"><EmptyState title="Nadie se ha registrado" description="Manda las ligas desde la pestaña Ligas (una por sucursal)." /></div> : personas.map(p => {
+            const sedeElegida = eleg[p.id] ?? p.sede_id ?? ''
+            return (
             <div key={p.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <div><b>{p.nombre}</b> · {p.sede}<div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.email} · {p.telefono || 'sin teléfono'} · {p.activo ? 'activo' : 'pendiente'} · {fechaCorta(p.creado)}</div></div>
-              {esAdmin && <div style={{ display: 'flex', gap: 6 }}>
-                {!p.activo && <button className="btn" disabled={ocupado} onClick={() => correr(() => rpc('invm_usuario_resolver', { p_perfil: p.id, p_aprobar: true }), 'Aprobada')}><Check size={16} /> Aprobar</button>}
+              <div><b>{p.nombre}</b> · <span style={{ color: p.sede ? 'inherit' : 'var(--red)' }}>{p.sede ?? 'SIN SUCURSAL'}</span><div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.email} · {p.telefono || 'sin teléfono'} · {p.activo ? 'activo' : 'pendiente'} · {fechaCorta(p.creado)}</div></div>
+              {esAdmin && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select aria-label={`Sucursal de ${p.nombre}`} value={sedeElegida} onChange={e => setEleg({ ...eleg, [p.id]: e.target.value })}>
+                  <option value="">Elige sucursal…</option>{avance.map(f => <option key={f.sede_id} value={f.sede_id}>{f.sede}</option>)}
+                </select>
+                {!p.activo && <button className="btn" disabled={ocupado || !sedeElegida} onClick={() => correr(() => rpc('invm_usuario_resolver', { p_perfil: p.id, p_aprobar: true, p_sede: sedeElegida }), 'Aprobada y asignada')}><Check size={16} /> Aprobar</button>}
+                {p.activo && sedeElegida && sedeElegida !== p.sede_id && <button className="btn" disabled={ocupado} onClick={() => correr(() => rpc('invm_asignar_sede', { p_perfil: p.id, p_sede: sedeElegida }), 'Sucursal cambiada')}>Cambiar sucursal</button>}
                 <button className="btn ghost" disabled={ocupado} onClick={() => correr(() => rpc('invm_usuario_resolver', { p_perfil: p.id, p_aprobar: false }), p.activo ? 'Desactivada' : 'Rechazada')}><X size={16} /> {p.activo ? 'Desactivar' : 'Rechazar'}</button>
               </div>}
-            </div>))}
+            </div>) })}
         </div>
-      )}
+        {esAdmin && !!personal.length && <>
+          <h3 style={{ margin: '18px 4px 8px', fontSize: 15 }}>Habilitar a un usuario que ya tiene cuenta</h3>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {personal.map(u => { const sedeElegida = eleg[u.id] ?? u.sede_id ?? ''; return (
+              <div key={u.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div><b>{u.nombre}</b> · {u.rol}<div style={{ fontSize: 12, color: u.sede ? 'var(--muted)' : 'var(--red)' }}>{u.sede ? `Cuenta en: ${u.sede}` : 'Sin sucursal asignada: no puede contar'}</div></div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <select aria-label={`Sucursal de ${u.nombre}`} value={sedeElegida} onChange={e => setEleg({ ...eleg, [u.id]: e.target.value })}>
+                    <option value="">Elige sucursal…</option>{avance.map(f => <option key={f.sede_id} value={f.sede_id}>{f.sede}</option>)}
+                  </select>
+                  <button className="btn" disabled={ocupado || !sedeElegida || sedeElegida === u.sede_id} onClick={() => correr(() => rpc('invm_asignar_sede', { p_perfil: u.id, p_sede: sedeElegida }), 'Sucursal asignada')}>Asignar</button>
+                  {u.sede_id && <button className="btn ghost" disabled={ocupado} onClick={() => correr(() => rpc('invm_asignar_sede', { p_perfil: u.id, p_sede: null }), 'Asignación quitada')}>Quitar</button>}
+                </div>
+              </div>) })}
+          </div>
+        </>}
+      </>)}
 
       {tab === 'ligas' && (
         <div style={{ display: 'grid', gap: 8 }}>
@@ -143,6 +177,28 @@ export default function InventarioMovilAdmin() {
               <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>{moneda(p.precio)}</div><div style={{ fontSize: 12, color: 'var(--muted)' }}>antes {p.precio_vigente != null ? moneda(p.precio_vigente) : 'sin precio'}</div></div>
             </label>))}
         </div>
+      </>)}
+
+      {tab === 'levantamiento' && (<>
+        <div className="card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+          <select aria-label="Sucursal" value={levSede} onChange={e => setLevSede(e.target.value)}><option value="">Todas las sucursales</option>{avance.map(f => <option key={f.sede_id} value={f.sede_id}>{f.sede}</option>)}</select>
+          <input aria-label="Buscar" placeholder="Buscar producto, código o persona" value={levQ} onChange={e => setLevQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>{levFiltrado.length} capturas · {levFiltrado.reduce((t, x) => t + (Number(x.importe) || 0), 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span>
+          <button className="btn ghost" disabled={!levFiltrado.length} onClick={exportarLev}>Exportar CSV</button>
+        </div>
+        {!levFiltrado.length ? <div className="card"><EmptyState title="Sin capturas" description="Aquí aparece lo que las sucursales van levantando, con la hora en que se guardó." /></div> : (
+          <div className="card" style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <thead><tr style={{ textAlign: 'left' }}><th>Hora</th><th>Sucursal</th><th>Producto</th><th>Piezas</th><th>Precio visto</th><th>Importe</th><th>Sistema</th><th>Persona</th><th></th></tr></thead>
+              <tbody>{levFiltrado.map(x => (
+                <tr key={x.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)' }}>
+                  <td>{fechaCorta(x.hora)}</td><td>{x.sede}</td>
+                  <td>{x.producto}{x.nuevo && <b style={{ color: 'var(--bd-a-fg)', marginLeft: 6, fontSize: 11 }}>NUEVO</b>}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{x.sku || x.codigo || ''}</div></td>
+                  <td>{x.cantidad}</td><td>{x.precio_observado != null ? moneda(x.precio_observado) : '—'}</td><td>{x.importe != null ? moneda(x.importe) : '—'}</td><td>{x.existencia_sistema}</td><td>{x.persona}</td>
+                  <td>{x.foto_path && <button className="btn ghost" onClick={() => verFoto(x.foto_path)}>Foto</button>}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>)}
       </>)}
 
       {tab === 'ventas' && (
