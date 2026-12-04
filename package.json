@@ -5,8 +5,11 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build -c vite.config.aud.js && node scripts/build-portal.mjs",
+    "build": "vite build && vite build -c vite.config.aud.js && vite build -c vite.config.inv.js && node scripts/build-portal.mjs",
     "build:aud": "vite build -c vite.config.aud.js",
+    "build:inv": "vite build -c vite.config.inv.js",
+    "dev:inv": "vite -c vite.config.inv.js",
+    "preview:inv": "vite preview -c vite.config.inv.js --port 5177 --strictPort",
     "dev:aud": "vite -c vite.config.aud.js",
     "preview:aud": "vite preview -c vite.config.aud.js --port 5175 --strictPort",
     "migrate:qa": "node scripts/apply-migration.mjs qa",

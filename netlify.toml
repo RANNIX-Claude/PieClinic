@@ -47,3 +47,20 @@
   [headers.values]
     Cache-Control = "no-cache"
     Service-Worker-Allowed = "/aud/"
+
+# PWA «Actualización de sucursales» (inventario móvil): tercera entrada de Vite, base /inv/, build en dist/inv
+[[redirects]]
+  from = "/inv/*"
+  to = "/inv/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/inv"
+  to = "/inv/"
+  status = 301
+
+[[headers]]
+  for = "/inv/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/inv/"

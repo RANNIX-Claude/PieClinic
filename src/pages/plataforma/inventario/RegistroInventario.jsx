@@ -1,7 +1,6 @@
 // Pública (sin sesión): destino de la LIGA de una sucursal. La persona deja nombre, teléfono, correo y contraseña; la función servidor
 // `invm-registro` crea la cuenta INACTIVA y Administración la aprueba. El token de la liga es la credencial (no se guarda en el navegador).
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { MarcoAcceso, estiloEtiqueta, estiloInput } from '../../Login'
 
 export default function RegistroInventario() {
@@ -43,7 +42,7 @@ export default function RegistroInventario() {
         <div role="alert" style={{ background: 'var(--bd-a-bg)', color: 'var(--bd-a-fg)', borderRadius: 8, padding: '12px 14px', fontSize: 13 }}>El enlace está incompleto. Pide la liga de nuevo a Administración.</div>
       ) : listo ? (
         <div role="status" style={{ background: 'var(--bd-v-bg)', color: 'var(--green)', borderRadius: 8, padding: '12px 14px', fontSize: 13 }}>
-          Listo. Tu cuenta quedó <b>pendiente de aprobación</b>: Administración la revisa y te avisa. Después entra con tu correo y contraseña en <Link to="/login" style={{ fontWeight: 700 }}>Iniciar sesión</Link>.
+          Listo. Tu cuenta quedó <b>pendiente de aprobación</b>: Administración la revisa y te avisa. Después instala la app <b>Actualización de sucursales</b> abriendo <a href="/inv/" style={{ fontWeight: 700 }}>este enlace</a> en tu celular y entra con tu correo y contraseña.
         </div>
       ) : (
         <form onSubmit={enviar}>

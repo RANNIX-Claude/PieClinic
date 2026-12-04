@@ -1,0 +1,18 @@
+{
+  "id": "/inv/",
+  "name": "Actualización de sucursales — Pie Clinic",
+  "short_name": "Sucursales",
+  "description": "Cuenta el inventario de tu sucursal: escanea, toma la foto, captura piezas y precio",
+  "start_url": "/inv/",
+  "scope": "/inv/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F5F7",
+  "theme_color": "#1B3F7A",
+  "lang": "es-MX",
+  "icons": [
+    { "src": "/inv/icons/piefirme-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/inv/icons/piefirme-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/inv/icons/piefirme-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
