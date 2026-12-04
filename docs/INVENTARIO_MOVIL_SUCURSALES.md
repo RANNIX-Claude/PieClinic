@@ -39,3 +39,6 @@ A las 7 sucursales se les manda una liga; cada empleado se registra, el administ
 ## Qué se reutiliza y qué es nuevo
 - **Existe:** captura móvil con escaneo, OCR de caja, EAN interno, Code 128, aprobación de conteo, costos enmascarados, cola offline, PWA `/aud/` como modelo de puerta móvil.
 - **Nuevo:** invitaciones y alta con aprobación, rol `inventarista`, foto por producto, precio observado y aprobación masiva, tablero de avance por sucursal, borrador de producto nuevo, captura de nota+ticket por venta.
+
+## App instalable
+El empleado usa la web app **Actualización de sucursales** en `/inv/` (misma base, entrada Vite propia `inventario-pwa/`): al abrirla en el celular ofrece «Instalar» (Android) o explica «Compartir → Agregar a pantalla de inicio» (iPhone) y queda un ícono en el escritorio del teléfono. Pestañas por usuario: **Contar** (escanear, piezas, precio visto, foto), **Venta** (nota + ticket) y, solo administrador/supervisor, **Avance**. Aprobar personas, precios y conteos sigue en el sistema de escritorio (`/app/inventario-movil/admin`).
