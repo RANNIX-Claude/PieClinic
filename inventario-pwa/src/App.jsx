@@ -16,14 +16,54 @@ function useEnLinea() {
   useEffect(() => { const a = () => setV(true), b = () => setV(false); window.addEventListener('online', a); window.addEventListener('offline', b); return () => { window.removeEventListener('online', a); window.removeEventListener('offline', b) } }, [])
   return v
 }
+const esMovil = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
 function useInstalar() {
   const [evento, setEvento] = useState(null)
-  const [oculto, setOculto] = useState(() => localStorage.getItem('pf-inv-instalar-oculto') === '1')
-  useEffect(() => { const f = e => { e.preventDefault(); setEvento(e) }; window.addEventListener('beforeinstallprompt', f); return () => window.removeEventListener('beforeinstallprompt', f) }, [])
-  const ocultar = () => { localStorage.setItem('pf-inv-instalar-oculto', '1'); setOculto(true) }
-  const instalar = async () => { if (!evento) return; evento.prompt(); await evento.userChoice.catch(() => {}); setEvento(null) }
-  const mostrar = !instalada() && !oculto && (evento || esIOS())
-  return { mostrar, ios: esIOS() && !evento, instalar, ocultar }
+  const [listo, setListo] = useState(instalada())
+  // «Ahora no» vale solo para esta apertura: la próxima vez que abran la app vuelve a pedir que la instalen.
+  const [omitido, setOmitido] = useState(() => sessionStorage.getItem('pf-inv-instalar-omitido') === '1')
+  useEffect(() => {
+    const f = e => { e.preventDefault(); setEvento(e) }
+    const ok = () => { setListo(true); setEvento(null) }
+    window.addEventListener('beforeinstallprompt', f); window.addEventListener('appinstalled', ok)
+    return () => { window.removeEventListener('beforeinstallprompt', f); window.removeEventListener('appinstalled', ok) }
+  }, [])
+  const omitir = () => { sessionStorage.setItem('pf-inv-instalar-omitido', '1'); setOmitido(true) }
+  const instalar = async () => { if (!evento) return; evento.prompt(); const r = await evento.userChoice.catch(() => null); setEvento(null); if (r?.outcome === 'accepted') setListo(true) }
+  return { pedir: esMovil() && !listo && !omitido, hayEvento: !!evento, ios: esIOS(), instalar, omitir }
+}
+
+// Pantalla completa al abrir en el navegador del celular: pide instalar la app para que quede como ícono en el escritorio del teléfono.
+function PedirInstalar({ inst }) {
+  return (
+    <div className="app" style={{ justifyContent: 'center', padding: 22, textAlign: 'center' }} data-testid="pedir-instalar">
+      <img src="/inv/icons/piefirme-192.png" alt="" width="96" height="96" style={{ borderRadius: 22, margin: '0 auto' }} />
+      <h1 style={{ marginTop: 12 }}>Actualización de sucursales</h1>
+      <p style={{ fontSize: 16, margin: '6px 0 16px' }}>Instala la app en tu teléfono: quedará un <b>ícono en tu pantalla de inicio</b> y se abre como cualquier otra app.</p>
+      {inst.hayEvento && <button className="btn bloque" style={{ fontSize: 18, minHeight: 54 }} onClick={inst.instalar}>Instalar en mi teléfono</button>}
+      {!inst.hayEvento && inst.ios && (
+        <div className="card" style={{ textAlign: 'left', fontSize: 15 }}>
+          <b>En iPhone (Safari):</b>
+          <ol style={{ margin: '6px 0 0 18px', padding: 0, lineHeight: 1.6 }}>
+            <li>Toca el botón <b>Compartir</b> (el cuadro con la flecha ↑, abajo).</li>
+            <li>Baja y toca <b>«Agregar a pantalla de inicio»</b>.</li>
+            <li>Toca <b>Agregar</b>. Abre la app desde el ícono nuevo.</li>
+          </ol>
+          <small className="hint">Si abriste esta liga desde WhatsApp u otra app, ábrela en <b>Safari</b>: ahí sí aparece esa opción.</small>
+        </div>)}
+      {!inst.hayEvento && !inst.ios && (
+        <div className="card" style={{ textAlign: 'left', fontSize: 15 }}>
+          <b>En Android (Chrome):</b>
+          <ol style={{ margin: '6px 0 0 18px', padding: 0, lineHeight: 1.6 }}>
+            <li>Toca el menú <b>⋮</b> (arriba a la derecha).</li>
+            <li>Elige <b>«Instalar aplicación»</b> o <b>«Agregar a la pantalla de inicio»</b>.</li>
+            <li>Confirma. Abre la app desde el ícono nuevo.</li>
+          </ol>
+          <small className="hint">Si abriste esta liga desde WhatsApp, ábrela en <b>Chrome</b> (menú ⋮ → «Abrir en Chrome»).</small>
+        </div>)}
+      <button className="btn sm o" style={{ minHeight: 44, marginTop: 14 }} onClick={inst.omitir}>Continuar sin instalar</button>
+    </div>
+  )
 }
 
 function Acceso({ onListo, enLinea, pendiente }) {
@@ -64,6 +104,7 @@ export default function App() {
   }
   useEffect(() => { cargar() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (inst.pedir) return <PedirInstalar inst={inst} />
   if (estado.cargando) return <div className="app" style={{ justifyContent: 'center', textAlign: 'center' }}>Abriendo…</div>
   if (!estado.sesion) return <Acceso onListo={cargar} enLinea={enLinea} pendiente={estado.pendiente} />
 
@@ -80,12 +121,6 @@ export default function App() {
       {nueva && <div className="aviso info" style={{ margin: 0, borderRadius: 0 }}>Hay una versión nueva. <button className="btn sm" style={{ minHeight: 36 }} onClick={nueva}>Actualizar</button></div>}
       {!enLinea && <div className="aviso" style={{ margin: 0, borderRadius: 0 }}>Sin señal. Lo que guardes necesita conexión; vuelve a intentar cuando regrese.</div>}
       <main>
-        {inst.mostrar && (
-          <div className="instalar" data-testid="instalar">
-            {inst.ios ? <>Para tener esta app en tu pantalla: toca <b>Compartir</b> y luego <b>«Agregar a pantalla de inicio»</b>.</>
-              : <>Instala esta app en tu celular para abrirla como cualquier otra. <button className="btn sm" style={{ minHeight: 40, marginLeft: 6 }} onClick={inst.instalar}>Instalar</button></>}
-            <button className="btn sm o" style={{ minHeight: 36, marginLeft: 6 }} onClick={inst.ocultar}>Ahora no</button>
-          </div>)}
         {tab === 'contar' && <Contar />}
         {tab === 'venta' && <Venta />}
         {tab === 'avance' && revisa && <Avance />}
