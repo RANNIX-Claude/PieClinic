@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 350 || n === 351 || n === 352 || n === 353));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 350 || n === 351 || n === 352 || n === 353));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -132,8 +132,19 @@ ok(lev.length === 2 && lev.every((x) => x.hora && x.persona === "Luis" === (x.pe
 const l1 = lev.find((x) => x.producto === "Bastón");
 ok(l1.persona !== "—" && l1.cantidad === 4 && l1.importe === 1800 && l1.foto_path && !JSON.stringify(l1).includes("costo"), "trae quién, piezas, importe (4 × 450), foto y sin costos");
 ok(lev.find((x) => x.producto === "Crema nueva").nuevo === true, "marca los productos nuevos");
+ok(lev.every((x) => x.producto_id), "cada captura trae producto_id para el catálogo");
 await falla(U.inv, `select piefirme.invm_levantamiento(null, 10)`, "Administración", "el inventarista no ve el levantamiento");
 ok((await como(U.admin, `select jsonb_array_length(piefirme.invm_levantamiento('${B}', 10)) n`)).rows[0].n === 0, "filtra por sucursal");
+
+console.log("Alta de producto nuevo");
+const cap = (await como(U.admin, `select k.id, k.producto_id from piefirme.conteo_capturas k join piefirme.productos p on p.id = k.producto_id where p.nombre = 'Crema nueva'`)).rows[0];
+await falla(U.inv, `select piefirme.invm_alta_producto('${cap.id}', 150, 'Cremas')`, "Administración", "el inventarista no da de alta");
+await falla(U.admin, `select piefirme.invm_alta_producto('${cap.id}', 0, 'Cremas')`, "precio", "sin precio no se da de alta");
+await como(U.admin, `select piefirme.invm_alta_producto('${cap.id}', 150, 'Cremas')`);
+const alta = (await como(U.admin, `select p.estado, (select precio from piefirme.precios where producto_id = p.id order by created_at desc limit 1) pr, (select existencia from piefirme.inventario_sede where producto_id = p.id and sede_id = '${A}') ex from piefirme.productos p where p.id = '${cap.producto_id}'`)).rows[0];
+ok(alta.estado === "activo" && Number(alta.pr) === 150 && Number(alta.ex) === 6, "queda activo, con precio de lista y 6 piezas en SU sucursal");
+await como(U.admin, `select piefirme.invm_alta_producto('${cap.id}', 150, 'Cremas')`);
+ok(Number((await como(U.admin, `select existencia ex from piefirme.inventario_sede where producto_id = '${cap.producto_id}' and sede_id = '${A}'`)).rows[0].ex) === 6, "repetirlo no duplica la existencia");
 
 console.log("Alta por invitación");
 await falla(U.admin, `select piefirme.invitacion_crear('nuevo1@x.com', 'inventarista', '{}', 'Nuevo')`, "UNA sola", "inventarista sin sucursal no se invita");
