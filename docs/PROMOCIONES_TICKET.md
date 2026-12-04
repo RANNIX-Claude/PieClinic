@@ -3,7 +3,7 @@
 Idea tomada del módulo de promociones de IwolPark (campañas con vigencia, día, horario y cupo; se imprimen al pie y cuentan su impacto).
 
 ## Dónde se maneja
-- **Ventas › Promociones** (`/promociones`, solo administrador; `src/pages/comercial/Promociones.jsx`): lista para consultar (filtros Vigente / Programada / Agotada / Vencida / Apagada) y, al abrir una, todos sus parámetros: nombre, título, subtítulo, texto, código, **logotipo** de la marca, sucursal o todas, vigencia, días, horario, tope de impresiones y el interruptor **Habilitada**. Muestra una vista previa de cómo sale en el ticket.
+- **Sección PROMOCIONES del menú** (propia, entre ADMIN y UTILERÍAS; `/promociones`, solo administrador; `src/pages/comercial/Promociones.jsx`): lista para consultar (filtros Vigente / Programada / Agotada / Vencida / Apagada) y, al abrir una, todos sus parámetros: nombre, título, subtítulo, texto, código, **logotipo** de la marca, sucursal o todas, vigencia, días, horario, tope de impresiones y el interruptor **Habilitada**. Muestra una vista previa de cómo sale en el ticket.
 - **Parámetros de los dueños › Ticket: QR y espacio de corte** (`TicketQrPromociones.jsx`): por sucursal, la URL a la que lleva el QR (admite `{folio}` y `{token}`), la leyenda y las líneas en blanco al final (0–30, 6 por omisión) para liberar el corte.
 
 ## Reglas

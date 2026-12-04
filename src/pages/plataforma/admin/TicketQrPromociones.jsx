@@ -44,7 +44,7 @@ export default function TicketQrPromociones() {
   return (
     <div className="card" style={{ maxWidth: 560, marginTop: 16 }}>
       <h3 style={{ marginTop: 0 }}><QrCode size={16} style={{ verticalAlign: -3 }} /> Ticket: QR y espacio de corte</h3>
-      <div className="hint" style={{ marginBottom: 6 }}>Las promociones se crean y consultan en <Link to="/promociones">Ventas › Promociones</Link>.</div>
+      <div className="hint" style={{ marginBottom: 6 }}>Las promociones se crean y consultan en <Link to="/promociones">la sección Promociones</Link>.</div>
       <EstadoConsulta q={qs} />
       {(qs.data?.data ?? []).map(s => <SucursalQr key={s.id + (s.updated_at ?? '')} sede={s} onGuardado={() => qc.invalidateQueries({ queryKey: ['ticket-sedes-qr'] })} />)}
     </div>
