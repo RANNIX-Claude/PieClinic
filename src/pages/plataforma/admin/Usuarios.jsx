@@ -17,7 +17,13 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { useDatos, errMsg, invocar, EstadoConsulta } from './comun'
 
-const ROL_COLOR = { administrador: 'm', podologo: 'b', recepcion: 'v' }
+const ROL_COLOR = { administrador: 'm', podologo: 'b', recepcion: 'v', inventarista: 'a' }
+const ROLES_INVITABLES = [...ROLES_ASIGNABLES, 'inventarista']   // «inventarista» = solo cuenta inventario en UNA sucursal (app /inv/)
+
+function SedeUnica({ sedes, valor, onChange }) {
+  return <FormField label="Sucursal que va a contar" required as="select" value={valor[0] ?? ''} onChange={e => onChange(e.target.value ? [e.target.value] : [])} options={[{ value: '', label: 'Elige una sucursal…' }, ...sedes.map(s => ({ value: s.id, label: s.nombre }))]} />
+}
+const SelSedes = ({ rol, ...p }) => (rol === 'inventarista' ? <SedeUnica {...p} /> : <SelectorSedes {...p} />)
 
 function SelectorSedes({ sedes, valor, onChange }) {
   const todas = valor.length === 0
@@ -61,6 +67,7 @@ export default function Usuarios() {
 
   async function invitar() {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) return toast.error('Correo inválido')
+    if (form.rol === 'inventarista' && form.sedes.length !== 1) return toast.error('El inventarista necesita exactamente una sucursal.')
     const d = await accion('invitar', { email: form.email.trim().toLowerCase(), nombre: form.nombre.trim() || null, rol: form.rol, sedes: form.sedes }, 'Invitación creada')
     if (d) { setEnlace(d.enlace ?? null); if (!d.enlace) { setModal(null) } setForm({ email: '', nombre: '', rol: 'recepcion', sedes: [] }) }
   }
@@ -186,16 +193,16 @@ export default function Usuarios() {
           <>
             <FormField label="Correo" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} type="email" />
             <FormField label="Nombre (opcional)" value={form.nombre} onChange={e => setForm({ ...form, nombre: e.target.value })} />
-            <FormField label="Rol" as="select" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })} options={ROLES_ASIGNABLES.map(r => ({ value: r, label: ROLES[r] }))} />
-            <SelectorSedes sedes={sedes ?? []} valor={form.sedes} onChange={s => setForm({ ...form, sedes: s })} />
+            <FormField label="Rol" as="select" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })} options={ROLES_INVITABLES.map(r => ({ value: r, label: ROLES[r] }))} />
+            <SelSedes rol={form.rol} sedes={sedes ?? []} valor={form.sedes} onChange={s => setForm({ ...form, sedes: s })} />
           </>
         )}
       </Modal>
 
       <Modal open={!!modal?.editar} onClose={() => setModal(null)} title={`Editar · ${modal?.editar?.nombre ?? ''}`} size="sm"
         footer={<><button className="btn o" onClick={() => setModal(null)}>Cancelar</button><button className="btn" disabled={ocupado} onClick={() => cambiar(modal.editar)}>Guardar</button></>}>
-        <FormField label="Rol" as="select" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })} options={ROLES_ASIGNABLES.map(r => ({ value: r, label: ROLES[r] }))} />
-        <SelectorSedes sedes={sedes ?? []} valor={form.sedes} onChange={s => setForm({ ...form, sedes: s })} />
+        <FormField label="Rol" as="select" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })} options={ROLES_INVITABLES.map(r => ({ value: r, label: ROLES[r] }))} />
+        <SelSedes rol={form.rol} sedes={sedes ?? []} valor={form.sedes} onChange={s => setForm({ ...form, sedes: s })} />
         <div className="field">
           <label>Funciones habilitadas</label>
           {Object.entries(FUNCIONES).map(([k, etiqueta]) => (
