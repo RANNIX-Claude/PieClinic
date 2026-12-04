@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -134,6 +134,14 @@ ok(l1.persona !== "—" && l1.cantidad === 4 && l1.importe === 1800 && l1.foto_p
 ok(lev.find((x) => x.producto === "Crema nueva").nuevo === true, "marca los productos nuevos");
 await falla(U.inv, `select piefirme.invm_levantamiento(null, 10)`, "Administración", "el inventarista no ve el levantamiento");
 ok((await como(U.admin, `select jsonb_array_length(piefirme.invm_levantamiento('${B}', 10)) n`)).rows[0].n === 0, "filtra por sucursal");
+
+console.log("Alta por invitación");
+await falla(U.admin, `select piefirme.invitacion_crear('nuevo1@x.com', 'inventarista', '{}', 'Nuevo')`, "UNA sola", "inventarista sin sucursal no se invita");
+await falla(U.admin, `select piefirme.invitacion_crear('nuevo1@x.com', 'inventarista', array['${A}','${B}']::uuid[], 'Nuevo')`, "UNA sola", "inventarista con dos sucursales no se invita");
+const inv1 = (await como(U.admin, `select piefirme.invitacion_crear('nuevo1@x.com', 'inventarista', array['${B}']::uuid[], 'Nuevo') r`)).rows[0].r;
+await db.exec(`reset role; insert into auth.users (id) values ('cccccccc-0000-0000-0000-0000000000c1') on conflict do nothing;`);
+await db.query(`select piefirme.invitacion_consumir('${inv1.token}', 'cccccccc-0000-0000-0000-0000000000c1')`);
+ok((await db.query(`select inv_sede_id::text s from piefirme.perfiles where id = 'cccccccc-0000-0000-0000-0000000000c1'`)).rows[0].s === B, "al aceptar la invitación queda asignada su sucursal");
 
 console.log("Desactivar");
 await como(U.admin, `select piefirme.invm_usuario_resolver('${U.inv}', false)`);
