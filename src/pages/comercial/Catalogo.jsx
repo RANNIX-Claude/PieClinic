@@ -21,6 +21,7 @@ import FormField from '../../components/ui/FormField'
 import { nuevaVersionPrecio, situacionPrecio } from '../../lib/comercial/precios'
 import { useLeer, AvisoError, ejecutar, textoError } from './componentes/comun'
 import FichaProducto from '../plataforma/inventario/FichaProducto'
+import GaleriaProducto from '../plataforma/inventario/GaleriaProducto'
 import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusqueda'
 import EscanerCamara from '../../components/ui/EscanerCamara'
 import { ScanLine, X } from 'lucide-react'
@@ -258,6 +259,13 @@ function EditorItem({ kind, fila, sedes, categorias, onClose, onListo }) {
           </>)}
           <div className="grid2" style={{ marginTop: 8 }}><FormField label="Clave SAT" value={f.clave_sat ?? ''} onChange={e => set('clave_sat', e.target.value)} hint="Sugerencia a validar con el contador" /><FormField label="Unidad SAT" value={f.unidad_sat ?? ''} onChange={e => set('unidad_sat', e.target.value)} /></div>
           <FormField label="Estatus" as="select" value={f.estado} onChange={e => set('estado', e.target.value)} options={esServ ? [{ value: 'activo', label: 'Activo' }, { value: 'pausado', label: 'Pausado' }] : [{ value: 'activo', label: 'Activo' }, { value: 'sin_existencia', label: 'Sin existencia' }, { value: 'pausado', label: 'Pausado' }]} />
+          {!esServ && (
+            <div className="card" style={{ marginTop: 12 }}>
+              <h4 style={{ marginBottom: 6 }}>Imágenes del producto</h4>
+              {!id ? <div className="text-muted" style={{ fontSize: 13 }}>Guarda el producto para agregar su imagen principal y las adicionales.</div>
+                : <GaleriaProducto producto={{ id, nombre: f.nombre, imagen_path: fila?.imagen_path }} editable alto={220} onCambio={onListo} />}
+            </div>
+          )}
         </div>
         <div>
           <div className="card" style={{ marginBottom: 12 }}>

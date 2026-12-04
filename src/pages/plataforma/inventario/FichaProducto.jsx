@@ -1,4 +1,4 @@
-// Ficha de un producto (ventana): foto, códigos (SKU interno y código de barras dibujado), marca, línea, modelo, color, talla, presentación, precio de venta
+// Ficha de un producto (ventana): galería de imágenes (principal + adicionales; administración las agrega aquí mismo), códigos (SKU interno y código de barras dibujado), marca, línea, modelo, color, talla, presentación, precio de venta
 // y la EXISTENCIA EN CADA SUCURSAL (inventario_red: todas las sucursales ven cuánto hay en las demás, sin costos). El costo solo lo ven administración y supervisión.
 // Acciones: Editar y Borrar solo administración (catalogo.editar); el cajero y el podólogo la ven como consulta.
 // Borrar: si el producto nunca se usó (sin ventas, compras, traspasos ni conteos) se elimina; si ya tiene historia, no se puede borrar y se ofrece darlo de baja (pausar).
@@ -6,25 +6,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import JsBarcode from 'jsbarcode'
 import toast from 'react-hot-toast'
-import { Pencil, Trash2, Printer, ArrowRightLeft, FileText, Package } from 'lucide-react'
+import { Pencil, Trash2, Printer, ArrowRightLeft, FileText } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { rpc, borrar, actualizar } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
-import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
+import GaleriaProducto from './GaleriaProducto'
 import { codigoEtiqueta } from '../../../lib/plataforma/etiquetas'
 import Modal from '../../../components/ui/Modal'
 import StatusBadge from '../../../components/ui/StatusBadge'
-
-function Foto({ path }) {
-  const [url, setUrl] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    if (path) (async () => { const u = (await urlFirmada(BUCKETS.catalogo, path, 600)) ?? (await urlFirmada(BUCKETS.documentos, path, 600)); if (vivo) setUrl(u) })()
-    return () => { vivo = false }
-  }, [path])
-  if (!url) return <div style={{ width: 140, height: 140, borderRadius: 10, background: 'rgba(0,0,0,.06)', display: 'grid', placeItems: 'center', flex: 'none' }}><Package size={40} color="var(--muted)" /></div>
-  return <img src={url} alt="" style={{ width: 140, height: 140, objectFit: 'contain', borderRadius: 10, background: '#fff', border: '1px solid var(--border)', flex: 'none' }} />
-}
 
 function Barras({ p }) {
   const ref = useRef(null)
@@ -89,7 +78,7 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
         {puedeEditar && <button className="btn o" style={{ color: 'var(--danger, #b91c1c)' }} disabled={ocupado} onClick={eliminar}><Trash2 size={14} /> Borrar</button>}
       </div>}>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <Foto path={p.imagen_path} />
+        <div style={{ flex: '0 0 240px', maxWidth: '100%' }}><GaleriaProducto producto={p} editable={puedeEditar} alto={220} onCambio={onCambio} /></div>
         <div style={{ flex: '1 1 320px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <Dato k="SKU (ID interno)" v={<code>{p.sku}</code>} />
           <Dato k="Código de barras" v={p.codigo_barras ? <code>{p.codigo_barras}</code> : 'Sin código de fábrica'} />
