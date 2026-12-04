@@ -14,7 +14,7 @@ export async function registrarFirma({ blob, firmante, documento, canal = 'podol
   if (!String(firmante?.nombre ?? '').trim()) throw new Error('Escribe el nombre del firmante.')
   const { organizacionId } = contextoApi()
   const id = crypto.randomUUID()
-  const bucket = rol === 'recepcion' ? BUCKETS.documentos : BUCKETS.expedientes
+  const bucket = ['recepcion', 'operario', 'encargado'].includes(rol) ? BUCKETS.documentos : BUCKETS.expedientes
   const ruta = rutaStorage(organizacionId, 'firmas', `${id}.png`)
   const { error: eSub } = await supabase.storage.from(bucket).upload(ruta, blob, { contentType: 'image/png', upsert: false })
   if (eSub) throw eSub

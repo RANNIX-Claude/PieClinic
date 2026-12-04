@@ -44,7 +44,7 @@ export const TABS_MOVIL = {
 }
 
 /** Rol de navegación móvil: el superadministrador tiene su propia barra. */
-export const rolMovil = (rol, esRannix) => (esRannix && rol === 'administrador' ? 'superadmin' : rol)
+export const rolMovil = (rol, esRannix) => (esRannix && rol === 'administrador' ? 'superadmin' : rol === 'operario' || rol === 'encargado' ? 'recepcion' : rol)
 
 /** Mínimo de pestañas resolubles para respetar la barra del rol; si no, se cae a los primeros ítems del menú. */
 export const MIN_TABS = 3

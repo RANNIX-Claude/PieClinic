@@ -14,7 +14,7 @@ export function MarcoAcceso({ children, pie }) {
         <div style={{ width: '100%', maxWidth: 400, background: 'var(--white)', borderRadius: 16, boxShadow: '0 8px 32px rgba(90,64,128,.15)', padding: '34px 34px 28px' }}>
           <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Pie Firme" style={{ height: 84, display: 'block', margin: '0 auto 10px' }} />
           {children}
-          <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 11.5, marginTop: 18 }}>{pie ?? 'Podólogo · Recepción · Administrador · piefirme.rannix.com/app'}</div>
+          <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 11.5, marginTop: 18 }}>{pie ?? 'Podólogo · Operario · Administrador · piefirme.rannix.com/app'}</div>
           <div title="Versión liberada" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 11, marginTop: 6, letterSpacing: '.03em' }}>{VERSION}</div>
         </div>
       </div>
@@ -29,7 +29,7 @@ export const estiloInput = { display: 'block', width: '100%', marginBottom: 16, 
 const ACCESOS_PRUEBA = import.meta.env.VITE_ENTORNO !== 'prod'
 const CUENTAS = [
   { correo: 'm@g.com', rol: 'Administrador' },   // el Superadmin ya no se ofrece aquí: entra escribiendo su correo y contraseña
-  { correo: 'p@g.com', rol: 'Podólogo' }, { correo: 'r@g.com', rol: 'Recepción' }, { correo: 's@g.com', rol: 'Supervisor' },
+  { correo: 'p@g.com', rol: 'Podólogo' }, { correo: 'r@g.com', rol: 'Operario' }, { correo: 's@g.com', rol: 'Supervisor' },
 ]
 
 function IconoGoogle() {

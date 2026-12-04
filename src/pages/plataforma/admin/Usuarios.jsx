@@ -17,7 +17,7 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { useDatos, errMsg, invocar, EstadoConsulta } from './comun'
 
-const ROL_COLOR = { administrador: 'm', podologo: 'b', recepcion: 'v', inventarista: 'a' }
+const ROL_COLOR = { administrador: 'm', podologo: 'b', operario: 'v', encargado: 'v', inventarista: 'a' }
 const ROLES_INVITABLES = [...ROLES_ASIGNABLES, 'inventarista']   // «inventarista» = solo cuenta inventario en UNA sucursal (app /inv/)
 
 function SedeUnica({ sedes, valor, onChange }) {

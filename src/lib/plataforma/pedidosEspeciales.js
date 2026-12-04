@@ -55,7 +55,7 @@ export function separarPorProveedor(lineas, pctDe = () => null, pctOrg = PCT_ANT
 
 /** Acciones que puede ver el usuario en un pedido según su estado y rol (la base vuelve a comprobar todo). */
 export function accionesDisponibles({ estado, rol, esSolicitante = false, anticipoMonto = 1 }) {
-  const admin = rol === 'administrador', caja = admin || rol === 'recepcion'
+  const admin = rol === 'administrador', caja = admin || ['recepcion', 'operario', 'encargado'].includes(rol)
   const a = []
   switch (estado) {
     case 'solicitado':

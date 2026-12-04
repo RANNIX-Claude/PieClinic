@@ -5,7 +5,7 @@
 // Variables (solo servidor): SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
 import { json, identificar, leerCuerpo, rpc, rest, entorno, origenSitio } from './_lib/comun.js'
 
-const ROLES = ['administrador', 'podologo', 'recepcion', 'supervisor', 'inventarista']
+const ROLES = ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista']
 const FUNCIONES = ['caja', 'recepcion_mercancia', 'podologia', 'encargado']   // perfiles.funciones (073)
 
 export default async req => {

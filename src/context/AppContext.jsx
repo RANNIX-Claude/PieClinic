@@ -20,11 +20,11 @@ const ls = {
 function demoDesdeUrl() {
   if (!import.meta.env.DEV || SUPABASE_CONFIGURADO) return null
   const rol = new URLSearchParams(window.location.search).get('demo') || ls.get('pf.demo')
-  if (!['administrador', 'podologo', 'recepcion'].includes(rol)) return null
+  if (!['administrador', 'podologo', 'operario', 'encargado'].includes(rol)) return null
   ls.set('pf.demo', rol)
   return {
     user: { id: 'demo', email: `${rol}@demo.piefirme.test` },
-    perfil: { id: 'demo', rol, nombre: rol === 'podologo' ? 'Marco' : rol === 'recepcion' ? 'Ana' : 'Laura', apellidos: 'Demo', sedes: [], cedula: rol === 'podologo' ? '0000000' : null },
+    perfil: { id: 'demo', rol, nombre: rol === 'podologo' ? 'Marco' : rol === 'operario' ? 'Ana' : 'Laura', apellidos: 'Demo', sedes: [], cedula: rol === 'podologo' ? '0000000' : null },
     organizacion: { id: 'org-demo', nombre: 'Clínica Demo (datos sintéticos)', zona_horaria: 'America/Mexico_City', plan: 'por_clinica', estado: 'activa', parametros: {} },
     sedes: [{ id: 'sede-1', clave: 'CEN', nombre: 'Sede Centro', activa: true }, { id: 'sede-2', clave: 'SUR', nombre: 'Sede Sur', activa: true }],
   }

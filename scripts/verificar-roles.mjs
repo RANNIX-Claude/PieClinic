@@ -62,7 +62,7 @@ for (const c of CASOS) {
     else if (t === "usuarios") r = await q("PATCH", `perfiles?id=eq.${s.user.id}`, { rol: "administrador" });
     const aceptado = r.ok && (Array.isArray(r.data) ? r.data.length > 0 : !!r.data);
     if (aceptado && t === "gastos") await q("DELETE", `gastos?id=eq.${r.data[0].id}`);
-    if (aceptado && t === "usuarios") await q("PATCH", `perfiles?id=eq.${s.user.id}`, { rol: c.rol === "Podólogo" ? "podologo" : "recepcion" });
+    if (aceptado && t === "usuarios") await q("PATCH", `perfiles?id=eq.${s.user.id}`, { rol: c.rol === "Podólogo" ? "podologo" : "operario" });
     marca(!aceptado, `NO puede escribir en ${t === "usuarios" ? "su propio rol (escalar privilegios)" : t} (${aceptado ? "ACEPTADO" : r.ok ? "sin efecto: el RLS no deja ninguna fila" : "rechazado " + r.status})`);
   }
 }

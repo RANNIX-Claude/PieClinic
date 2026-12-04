@@ -23,7 +23,7 @@ export const USUARIOS = [
   { email: "a@g.com", nombre: "Superadmin", apellidos: "Prueba", rol: "administrador", superadmin: true, sedes: [] },
   { email: "m@g.com", nombre: "Administrador", apellidos: "Prueba", rol: "administrador", sedes: [] },
   { email: "p@g.com", nombre: "Podólogo", apellidos: "Prueba", rol: "podologo", cedula: "CED-PRUEBA-0001", sedes: [SEDE_CHALCO] },
-  { email: "r@g.com", nombre: "Recepción", apellidos: "Prueba", rol: "recepcion", sedes: [] },
+  { email: "r@g.com", nombre: "Operario", apellidos: "Prueba", rol: "operario", sedes: [] },
   { email: "s@g.com", nombre: "Supervisora", apellidos: "Prueba", rol: "supervisor", sedes: [] },   // cuarto rol (migración 073)
 ];
 
