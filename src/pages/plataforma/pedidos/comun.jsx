@@ -1,5 +1,5 @@
 // Utilidades compartidas de la pantalla Pedidos (pedidos especiales a proveedores a nombre de un cliente).
-// Lecturas de las vistas prp_pedidos_especiales / prp_pedido_lineas / prp_pedido_bitacora y escrituras SOLO por RPC (migración 321).
+// Lecturas de las vistas prp_pedidos_especiales / prp_pedido_lineas / prp_pedido_bitacora / prp_pedido_abonos y escrituras SOLO por RPC (migraciones 321 y 339).
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
@@ -16,7 +16,7 @@ export { textoError }
 
 /** Variante de color de cada estado del pedido. */
 export const VARIANTE_ESTADO = {
-  solicitado: 'n', anticipo_cobrado: 'b', autorizado: 'm', enviado_proveedor: 'b', aceptado: 'm', en_transito: 'a', recibido: 'v', entregado: 'v', en_espera: 'a', cancelado: 'n',
+  solicitado: 'n', aprobado: 'a', autorizado: 'm', enviado_proveedor: 'b', aceptado: 'm', en_transito: 'a', recibido: 'v', entregado: 'v', en_espera: 'a', cancelado: 'n',
 }
 export const EstadoPedido = ({ estado }) => <StatusBadge estado={estado} label={ESTADOS[estado] ?? estado} variante={VARIANTE_ESTADO[estado]} />
 export const Semaforo = ({ valor, dias }) => (valor ? <span className={`bd ${SEMAFORO[valor].variante}`}>{SEMAFORO[valor].texto}{dias > 0 ? ` · ${dias} d` : ''}</span> : null)
@@ -57,7 +57,7 @@ export const colsPedido = ({ verCostos = false, conCliente = true, conProveedor 
   { key: 'sede_nombre', label: 'Sucursal', filtro: true },
   { key: 'estado', label: 'Etapa', filtro: true, valor: p => ESTADOS[p.estado] ?? p.estado, render: p => <EstadoPedido estado={p.estado} /> },
   { key: 'total', label: 'Total', align: 'right', render: p => moneda(p.total), valor: p => Number(p.total) },
-  { key: 'anticipo_monto', label: 'Anticipo', align: 'right', render: p => moneda(p.anticipo_monto), valor: p => Number(p.anticipo_monto) },
+  { key: 'anticipo_monto', label: 'Abonado', align: 'right', render: p => moneda(p.anticipo_monto), valor: p => Number(p.anticipo_monto) },
   { key: 'saldo', label: 'Saldo', align: 'right', render: p => moneda(p.saldo), valor: p => Number(p.saldo) },
   { key: 'fecha_prometida', label: 'Prometida', render: p => fecha(p.fecha_acordada ?? p.fecha_prometida), valor: p => p.fecha_acordada ?? p.fecha_prometida },
   { key: 'semaforo', label: 'Retraso', valor: p => (p.semaforo ? SEMAFORO[p.semaforo].texto : ''), render: p => <Semaforo valor={p.semaforo} dias={p.dias_retraso} /> },

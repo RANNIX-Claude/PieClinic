@@ -4,6 +4,18 @@ Diseño acordado con el dueño: [`pedidos_especiales_diagrama.html`](pedidos_esp
 Pantalla **Pedidos** (`/pedidos`, grupo INVENTARIO del menú), pestaña **Pedidos** en Caja, pestaña **Pedidos** en la historia del cliente y pestañas
 **Pedidos especiales / Facturas recibidas / Pagos realizados** en el expediente del proveedor.
 
+## Flujo vigente (migraciones 338–339, dic-2026) — sustituye al flujo «anticipo primero»
+
+1. **Solicita la sucursal** (recepción, podología o administración) en `/pedidos/nuevo`: producto → concepto → talla → variante. El **precio sale de la tarifa** (`pedido_tarifas`, hoja de precios por parámetros, no un catálogo de productos); quien solicita no lo cambia. No hay cobro. «Caso especial»: descripción y monto abiertos.
+2. **Aprueba el propietario** (`pedido_aprobar`): fija el monto de las partidas abiertas, captura costos y puede fijar el anticipo mínimo (por omisión % del proveedor o parámetro, 50 %; el total si la tarifa «se liquida al 100 %»). Genera la orden de compra. Estado **aprobado**. Puede rechazar (en espera) con devolución o saldo a favor.
+3. **Caja cobra abonos** (`pedido_cobrar_abono`) escogiendo el pedido aprobado: cuantos abonos haga falta antes de entregar (nunca más que el saldo). El comprobante imprime total, abonado y pendiente (ej. $2,500 total, $1,000 abono, $1,500 pendiente). Al cubrir el mínimo el pedido pasa a **autorizado** y se puede enviar al proveedor.
+4. Enviado → aceptado → en tránsito → recibido → **entregado**: la entrega aplica todos los abonos como pago «anticipo» del ticket y cobra el saldo.
+Tarifas: `/pedidos/tarifas` (solo administrador), con historial de cambios de precio. Ticket y comprobantes en celular: se ven a pantalla completa dentro de la app (`imprimirHtml`).
+**Decisiones abiertas con el dueño:** cómo se define el monto mínimo del anticipo (hoy configurable); «toma de molde $2,000» (¿por pieza o por par?); precio de ortoplastia; «LIQ AL 100 %» se interpretó como pago completo antes de pedir; vista de solo lectura para supervisor.
+Pruebas: `node --test src/lib` y `scripts/test-pedidos-especiales-qa.mjs` (36 pruebas, QA). Aplicado a QA y a desarrollo (2026-12-04).
+
+> Lo que sigue describe el diseño original (320–324); donde hable de anticipo antes de autorizar rige el flujo vigente de arriba.
+
 ## Decisión de diseño: el pedido NO duplica compras
 
 El pedido es la capa de **seguimiento al cliente**; el dinero y el inventario siguen en lo que ya existía:

@@ -63,6 +63,43 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket ${esc(venta.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
 }
 
+/**
+ * Comprobante de ABONO de un pedido especial (zapatos, plantillas…): referencia el pedido, lo que se pidió, lo pagado y lo que queda pendiente.
+ * No es un ticket de venta (la venta se genera al entregar): sirve de constancia para el cliente.
+ */
+export function comprobanteAbonoHtml({ org, sede, pedido, lineas = [], abono, cajero, logo, copia }) {
+  const parametros = l => (l.caracteristicas ?? []).map(c => c.frase).filter(Boolean).join('; ')
+  const cuerpo = [
+    logo ? `<img class="logo" src="${esc(logo)}" alt="">` : '',
+    `<div class="c nom">${esc((org?.nombre ?? '').toUpperCase())}</div>`,
+    `<div class="c sm">${esc(sede?.nombre ?? pedido.sede_nombre ?? '')}</div>`,
+    sede?.direccion ? `<div class="c sm">${esc(sede.direccion)}</div>` : '',
+    sede?.telefono ? `<div class="c sm">Tel. ${esc(sede.telefono)}</div>` : '',
+    '<hr>',
+    `<div class="folio">ABONO ${esc(abono.folio ?? '')}</div>`,
+    '<div class="c sm b">PEDIDO ESPECIAL</div>',
+    `<div class="c sm">${esc(fechaHora(abono.pagado_en ?? new Date()))}</div>`,
+    `<div class="sm">Cajero: ${esc(cajero ?? '')}</div>`,
+    `<div class="sm">Cliente: ${esc(pedido.paciente_nombre ?? '')}</div>`,
+    `<div class="sm b">Pedido: ${esc(pedido.folio ?? '')}</div>`,
+    copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
+    '<hr>',
+    ...lineas.map(l => `${fila(`${Number(l.cantidad)} × ${l.descripcion ?? ''}`, moneda(l.importe).replace('$', ''))}${parametros(l) ? `<div class="det">${esc(parametros(l))}</div>` : ''}`),
+    '<hr>',
+    `<div class="f tot"><span>TOTAL</span><span>${moneda(pedido.total)}</span></div>`,
+    fila(`Este abono (${ETQ_METODO[abono.metodo] ?? abono.metodo})`, moneda(abono.monto), true),
+    fila('Total abonado', moneda(pedido.abonado ?? pedido.anticipo_monto)),
+    `<div class="f tot"><span>PENDIENTE</span><span>${moneda(pedido.pendiente ?? pedido.saldo)}</span></div>`,
+    '<hr>',
+    pedido.fecha_prometida ? `<div class="c sm">Entrega prometida: ${esc(String(pedido.fecha_prometida).slice(0, 10).split('-').reverse().join('/'))}</div>` : '',
+    '<div class="c sm">El saldo se paga al recoger su pedido.</div>',
+    '<div class="c sm">Este comprobante no es una factura.</div>',
+    '<div class="c b" style="margin-top:4px">¡Gracias por su preferencia!</div>',
+    ...Array.from({ length: espacioCorte(sede) }, () => '<div>&nbsp;</div>'),
+  ].join('')
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Abono ${esc(abono.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+}
+
 /** Vista previa de una campaña tal como sale al pie del ticket (para la pantalla de Promociones). */
 export const promoVistaPreviaHtml = p => `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${promoHtml(p)}</body></html>`
 
@@ -83,10 +120,38 @@ export function corteHtml({ org, sede, turno, resumen, contado, diferencia, just
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Corte de caja</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
 }
 
-/** Abre una ventana, escribe el HTML y lanza la impresión. Debe llamarse desde un clic (si no, el navegador bloquea la ventana). */
+/** ¿Pantalla de celular o tableta? Ahí las ventanas emergentes se bloquean o salen recortadas: el ticket se muestra dentro de la propia aplicación. */
+const esMovil = () => typeof window !== 'undefined' && (window.matchMedia?.('(max-width: 820px)').matches || window.matchMedia?.('(pointer: coarse)').matches)
+
+/** Vista del ticket a pantalla completa (responsiva): se ve completo, con zoom para ajustarlo al ancho, y de ahí se imprime o se comparte. */
+function verTicketEnPantalla(html) {
+  const viewport = '<meta name="viewport" content="width=device-width,initial-scale=1">'
+  const doc = html.replace('<head>', '<head>' + viewport).replace('</style>', '@media screen{html{background:#fff}body{width:72mm;max-width:100%;padding:10px 0 24px}}</style>')
+  const cont = document.createElement('div')
+  cont.setAttribute('role', 'dialog'); cont.setAttribute('aria-label', 'Ticket')
+  cont.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#e5e7eb;display:flex;flex-direction:column'
+  const barra = document.createElement('div')
+  barra.style.cssText = 'display:flex;gap:8px;padding:10px;background:#111827;justify-content:space-between;align-items:center'
+  const mkBtn = (txt, fondo) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.style.cssText = 'flex:1;min-height:44px;border:0;border-radius:8px;font:600 15px system-ui;color:#fff;background:' + fondo; return b }
+  const bCerrar = mkBtn('Cerrar', '#4b5563'), bImprimir = mkBtn('Imprimir / compartir', '#0f766e')
+  barra.append(bCerrar, bImprimir)
+  const marco = document.createElement('iframe')
+  marco.title = 'Ticket'; marco.srcdoc = doc
+  marco.style.cssText = 'flex:1;width:100%;border:0;background:#fff;max-width:420px;margin:0 auto'
+  cont.append(barra, marco); document.body.append(cont)
+  const cerrar = () => { cont.remove(); document.removeEventListener('keydown', alTeclear) }
+  const alTeclear = e => { if (e.key === 'Escape') cerrar() }
+  document.addEventListener('keydown', alTeclear)
+  bCerrar.onclick = cerrar
+  bImprimir.onclick = () => { try { marco.contentWindow.focus(); marco.contentWindow.print() } catch { window.print() } }
+  return true
+}
+
+/** Muestra el ticket: en celular o tableta, a pantalla completa dentro de la aplicación; en escritorio abre una ventana y lanza la impresión (debe llamarse desde un clic). */
 export function imprimirHtml(html) {
+  if (esMovil()) return verTicketEnPantalla(html)
   const w = window.open('', '_blank', 'width=380,height=640')
-  if (!w) return false
+  if (!w) return verTicketEnPantalla(html)
   w.document.open(); w.document.write(html); w.document.close()
   w.focus()
   const imgs = () => Promise.all([...w.document.images].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r }))))

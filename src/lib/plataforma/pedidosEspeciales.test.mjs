@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ETAPAS, TRANSICIONES, puedeTransitar, desglosarAnticipo, separarPorProveedor, accionesDisponibles, semaforo, inicialesCliente, sinCostos, puedeVerCostos, mensajeProveedor, importeLinea,
+  ETAPAS, TRANSICIONES, puedeTransitar, desglosarAnticipo, agruparPorProveedor, anticipoMinimo, situacionAbonos, motivoAbonoInvalido, accionesDisponibles, semaforo, inicialesCliente, sinCostos, puedeVerCostos, mensajeProveedor, importeLinea,
 } from './pedidosEspeciales.js'
 
 test('transiciones válidas: el camino feliz avanza una etapa a la vez', () => {
@@ -13,11 +13,12 @@ test('transiciones válidas: el camino feliz avanza una etapa a la vez', () => {
   }
   assert.equal(puedeTransitar('aceptado', 'recibido'), true)
   assert.equal(puedeTransitar('en_espera', 'solicitado'), true)
-  assert.equal(puedeTransitar('en_espera', 'anticipo_cobrado'), true)
+  assert.equal(puedeTransitar('solicitado', 'en_espera'), true, 'el propietario puede rechazar antes de aprobar')
+  assert.equal(puedeTransitar('en_espera', 'solicitado'), true)
 })
 
 test('transiciones inválidas: no se salta ninguna etapa ni se sale de un estado final', () => {
-  for (const [de, a] of [['solicitado', 'autorizado'], ['solicitado', 'entregado'], ['anticipo_cobrado', 'enviado_proveedor'], ['autorizado', 'recibido'], ['enviado_proveedor', 'recibido'],
+  for (const [de, a] of [['solicitado', 'autorizado'], ['solicitado', 'entregado'], ['solicitado', 'enviado_proveedor'], ['aprobado', 'enviado_proveedor'], ['aprobado', 'solicitado'], ['en_espera', 'aprobado'], ['autorizado', 'recibido'], ['enviado_proveedor', 'recibido'],
     ['en_transito', 'entregado'], ['recibido', 'cancelado'], ['recibido', 'en_espera'], ['entregado', 'solicitado'], ['cancelado', 'solicitado'], ['entregado', 'cancelado']]) {
     assert.equal(puedeTransitar(de, a), false, `${de} → ${a} no debe permitirse`)
   }
@@ -32,37 +33,56 @@ test('anticipo 50 % de $2,000 = $1,000 y saldo $1,000; otros porcentajes y topes
   assert.equal(desglosarAnticipo(2000, 0).saldo, 2000)
 })
 
-test('una nota con zapato y plantilla de proveedores distintos se separa en dos pedidos con un solo anticipo por cobrar', () => {
+test('una nota con zapato y plantilla de proveedores distintos se separa en dos pedidos; el dinero llega después de aprobar', () => {
   const lineas = [
     { proveedor_id: 'calzado', descripcion: 'Zapato', cantidad: 1, precio_unitario: 2000 },
     { proveedor_id: 'lab', descripcion: 'Plantilla', cantidad: 1, precio_unitario: 1000 },
     { proveedor_id: 'lab', descripcion: 'Realce', cantidad: 2, precio_unitario: 300 },
   ]
-  const r = separarPorProveedor(lineas, id => (id === 'lab' ? 30 : null))
+  const r = agruparPorProveedor(lineas)
   assert.equal(r.pedidos.length, 2)
   const cal = r.pedidos.find(p => p.proveedor_id === 'calzado'), lab = r.pedidos.find(p => p.proveedor_id === 'lab')
-  assert.equal(cal.total, 2000); assert.equal(cal.anticipo, 1000)
-  assert.equal(lab.total, 1600); assert.equal(lab.anticipo, 480); assert.equal(lab.lineas.length, 2)
-  assert.equal(r.total, 3600); assert.equal(r.anticipo, 1480); assert.equal(r.saldo, 2120)
+  assert.equal(cal.total, 2000); assert.equal(lab.total, 1600); assert.equal(lab.lineas.length, 2)
+  assert.equal(r.total, 3600)
   assert.equal(importeLinea(lineas[2]), 600)
 })
 
-test('acciones por etapa y rol: autoriza solo el propietario; recepción envía, registra y recibe; podología solo solicita', () => {
+test('anticipo mínimo: % del proveedor, monto fijado por el propietario o total si liquida al 100 %', () => {
+  assert.equal(anticipoMinimo({ total: 2500 }), 1250, '50 % por omisión')
+  assert.equal(anticipoMinimo({ total: 2500, pct: 40 }), 1000)
+  assert.equal(anticipoMinimo({ total: 2500, fijado: 1000 }), 1000, 'el propietario puede fijar otro')
+  assert.equal(anticipoMinimo({ total: 2500, fijado: 9999 }), 2500, 'nunca más que el total')
+  assert.equal(anticipoMinimo({ total: 2500, fijado: 0 }), 0)
+  assert.equal(anticipoMinimo({ total: 4600, pct: 30, fijado: 100, liquida100: true }), 4600, 'plantilla con receta / medidas especiales: se paga completo')
+})
+
+test('varios abonos antes de entregar: $2,500 con $1,000 y luego $500 deja $1,000 pendientes', () => {
+  assert.deepEqual(situacionAbonos({ total: 2500, abonado: 1000, minimo: 1250 }), { total: 2500, abonado: 1000, pendiente: 1500, minimo: 1250, faltaParaLiberar: 250, liberado: false, liquidado: false })
+  const s2 = situacionAbonos({ total: 2500, abonado: 1500, minimo: 1250 })
+  assert.equal(s2.liberado, true); assert.equal(s2.pendiente, 1000)
+  assert.equal(situacionAbonos({ total: 2500, abonado: 2500, minimo: 1250 }).liquidado, true)
+  assert.equal(motivoAbonoInvalido({ monto: 0, pendiente: 1500 }), 'Captura el monto del abono')
+  assert.match(motivoAbonoInvalido({ monto: 1600, pendiente: 1500 }), /supera/)
+  assert.equal(motivoAbonoInvalido({ monto: 1500, pendiente: 1500 }), null)
+})
+
+test('acciones por etapa y rol: aprueba solo el propietario; Caja abona; recepción envía, registra y recibe; podología solo solicita', () => {
   const a = (estado, rol, extra = {}) => accionesDisponibles({ estado, rol, ...extra })
-  assert.deepEqual(a('solicitado', 'recepcion'), ['cobrar_anticipo'])
-  assert.deepEqual(a('solicitado', 'recepcion', { esSolicitante: true }), ['cobrar_anticipo', 'cancelar'])
-  assert.deepEqual(a('solicitado', 'podologo', { esSolicitante: true }), ['cancelar'], 'el podólogo no cobra')
-  assert.deepEqual(a('anticipo_cobrado', 'recepcion'), [], 'recepción no autoriza')
-  assert.deepEqual(a('anticipo_cobrado', 'podologo'), [])
-  assert.deepEqual(a('anticipo_cobrado', 'administrador'), ['autorizar', 'rechazar', 'cancelar'])
-  assert.deepEqual(a('autorizado', 'recepcion'), ['enviar'])
-  assert.deepEqual(a('enviado_proveedor', 'recepcion'), ['registrar_aceptacion', 'proveedor_rechaza'])
-  assert.deepEqual(a('aceptado', 'recepcion'), ['registrar_transito', 'recibir'])
-  assert.deepEqual(a('en_transito', 'recepcion'), ['recibir'])
-  assert.deepEqual(a('recibido', 'recepcion'), ['entregar'])
+  assert.deepEqual(a('solicitado', 'recepcion'), [], 'recepción no aprueba ni cobra antes de la aprobación')
+  assert.deepEqual(a('solicitado', 'recepcion', { esSolicitante: true }), ['cancelar'])
+  assert.deepEqual(a('solicitado', 'podologo', { esSolicitante: true }), ['cancelar'])
+  assert.deepEqual(a('solicitado', 'administrador'), ['aprobar', 'rechazar', 'cancelar'])
+  assert.deepEqual(a('aprobado', 'recepcion'), ['abonar'])
+  assert.deepEqual(a('aprobado', 'podologo'), [])
+  assert.deepEqual(a('aprobado', 'administrador'), ['abonar', 'rechazar', 'cancelar'])
+  assert.deepEqual(a('autorizado', 'recepcion'), ['enviar', 'abonar'])
+  assert.deepEqual(a('autorizado', 'recepcion', { saldo: 0 }), ['enviar'], 'liquidado: ya no hay abonos')
+  assert.deepEqual(a('enviado_proveedor', 'recepcion'), ['registrar_aceptacion', 'proveedor_rechaza', 'abonar'])
+  assert.deepEqual(a('aceptado', 'recepcion'), ['registrar_transito', 'recibir', 'abonar'])
+  assert.deepEqual(a('en_transito', 'recepcion'), ['recibir', 'abonar'])
+  assert.deepEqual(a('recibido', 'recepcion'), ['entregar', 'abonar'])
   assert.deepEqual(a('recibido', 'podologo'), [])
   assert.deepEqual(a('entregado', 'administrador'), []); assert.deepEqual(a('cancelado', 'administrador'), [])
-  assert.deepEqual(a('solicitado', 'administrador', { anticipoMonto: 0 }), ['cancelar'], 'sin anticipo no hay nada que cobrar')
 })
 
 test('semáforo de retraso: rojo vencido, ámbar en ≤ 2 días, verde a tiempo; sin semáforo al cerrarse', () => {

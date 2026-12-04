@@ -4,11 +4,11 @@
 import { redondear } from '../comercial/dinero.js'
 
 export const ESTADOS = {
-  solicitado: 'Solicitado', anticipo_cobrado: 'Anticipo cobrado', autorizado: 'Autorizado', enviado_proveedor: 'Enviado al proveedor', aceptado: 'Aceptado por el proveedor',
+  solicitado: 'Por aprobar', aprobado: 'Aprobado · por abonar', autorizado: 'Abono cubierto · listo para pedir', enviado_proveedor: 'Enviado al proveedor', aceptado: 'Aceptado por el proveedor',
   en_transito: 'En tránsito', recibido: 'Recibido en la sucursal', entregado: 'Entregado', en_espera: 'En espera', cancelado: 'Cancelado',
 }
 /** Etapas del camino feliz, en orden (columnas del tablero). */
-export const ETAPAS = ['solicitado', 'anticipo_cobrado', 'autorizado', 'enviado_proveedor', 'aceptado', 'en_transito', 'recibido', 'entregado']
+export const ETAPAS = ['solicitado', 'aprobado', 'autorizado', 'enviado_proveedor', 'aceptado', 'en_transito', 'recibido', 'entregado']
 export const ETAPAS_TABLERO = [...ETAPAS.slice(0, 7), 'en_espera']
 export const FINALES = ['entregado', 'cancelado']
 export const TIPOS_ITEM = { zapato: 'Zapato', plantilla: 'Plantilla', aditamento: 'Aditamento', otro: 'Otro' }
@@ -17,14 +17,14 @@ export const CANALES = { whatsapp_simulado: 'WhatsApp (simulado)', copiado_manua
 export const AVISO_MENSAJERIA = 'Simulado: se copia al grupo de WhatsApp del proveedor.'
 
 export const TRANSICIONES = {
-  solicitado: ['anticipo_cobrado', 'cancelado'],
-  anticipo_cobrado: ['autorizado', 'en_espera', 'cancelado'],
+  solicitado: ['aprobado', 'en_espera', 'cancelado'],
+  aprobado: ['autorizado', 'en_espera', 'cancelado'],
   autorizado: ['enviado_proveedor', 'en_espera', 'cancelado'],
   enviado_proveedor: ['aceptado', 'en_espera', 'cancelado'],
   aceptado: ['en_transito', 'recibido', 'en_espera', 'cancelado'],
   en_transito: ['recibido', 'en_espera', 'cancelado'],
   recibido: ['entregado'],
-  en_espera: ['solicitado', 'anticipo_cobrado', 'cancelado'],
+  en_espera: ['solicitado', 'cancelado'],
   entregado: [], cancelado: [],
 }
 export const puedeTransitar = (de, a) => (TRANSICIONES[de] ?? []).includes(a)
@@ -38,36 +38,51 @@ export function desglosarAnticipo(total, pct = PCT_ANTICIPO_DEFECTO) {
 }
 export const importeLinea = l => redondear((Number(l.cantidad) || 0) * (Number(l.precio_unitario) || 0))
 
-/**
- * Una nota con varias partidas se separa en UN pedido por proveedor. pctDe(proveedorId) da el % del proveedor (o null → el de la organización).
- * Devuelve [{ proveedor_id, lineas, total, pct, anticipo, saldo }] y los totales de la nota (un solo anticipo por cobrar).
- */
-export function separarPorProveedor(lineas, pctDe = () => null, pctOrg = PCT_ANTICIPO_DEFECTO) {
+/** Una nota con varias partidas se separa en UN pedido por proveedor. Devuelve [{ proveedor_id, lineas, total }] y el total de la nota (sin anticipo: el pago llega después de la aprobación). */
+export function agruparPorProveedor(lineas) {
   const grupos = new Map()
   for (const l of lineas) { if (!grupos.has(l.proveedor_id)) grupos.set(l.proveedor_id, []); grupos.get(l.proveedor_id).push(l) }
-  const pedidos = [...grupos].map(([proveedor_id, ls]) => {
-    const total = redondear(ls.reduce((s, l) => s + importeLinea(l), 0))
-    return { proveedor_id, lineas: ls, ...desglosarAnticipo(total, pctDe(proveedor_id) ?? pctOrg) }
-  })
-  const suma = k => redondear(pedidos.reduce((s, p) => s + p[k], 0))
-  return { pedidos, total: suma('total'), anticipo: suma('anticipo'), saldo: suma('saldo') }
+  const pedidos = [...grupos].map(([proveedor_id, ls]) => ({ proveedor_id, lineas: ls, total: redondear(ls.reduce((s, l) => s + importeLinea(l), 0)) }))
+  return { pedidos, total: redondear(pedidos.reduce((s, p) => s + p.total, 0)) }
+}
+
+/** Anticipo mínimo que libera el pedido al proveedor: el total si el producto «liquida al 100 %»; el indicado por el propietario; o el % del proveedor/parámetro. */
+export function anticipoMinimo({ total, pct = PCT_ANTICIPO_DEFECTO, liquida100 = false, fijado = null }) {
+  const t = redondear(Number(total) || 0)
+  if (liquida100) return t
+  if (fijado != null && fijado !== '') return Math.min(t, Math.max(0, redondear(Number(fijado) || 0)))
+  return desglosarAnticipo(t, pct).anticipo
+}
+
+/** Situación de un pedido tras un abono: lo abonado, lo que falta y si ya cubre el mínimo para pedirlo al proveedor. */
+export function situacionAbonos({ total, abonado = 0, minimo = 0 }) {
+  const t = redondear(Number(total) || 0), a = redondear(Number(abonado) || 0), m = redondear(Number(minimo) || 0)
+  return { total: t, abonado: a, pendiente: redondear(Math.max(t - a, 0)), minimo: m, faltaParaLiberar: redondear(Math.max(m - a, 0)), liberado: a >= m - 0.004, liquidado: a >= t - 0.004 }
+}
+/** ¿Se puede registrar este abono? Devuelve el motivo del rechazo o null. */
+export function motivoAbonoInvalido({ monto, pendiente }) {
+  const m = Number(monto)
+  if (!(m > 0)) return 'Captura el monto del abono'
+  if (m > Number(pendiente) + 0.004) return `El abono supera lo que falta por pagar (${pendiente})`
+  return null
 }
 
 /** Acciones que puede ver el usuario en un pedido según su estado y rol (la base vuelve a comprobar todo). */
-export function accionesDisponibles({ estado, rol, esSolicitante = false, anticipoMonto = 1 }) {
+export function accionesDisponibles({ estado, rol, esSolicitante = false, saldo = 1 }) {
   const admin = rol === 'administrador', caja = admin || rol === 'recepcion'
+  const abonar = caja && Number(saldo) > 0
   const a = []
   switch (estado) {
     case 'solicitado':
-      if (caja && anticipoMonto > 0) a.push('cobrar_anticipo')
+      if (admin) a.push('aprobar', 'rechazar')
       if (admin || esSolicitante) a.push('cancelar')
       break
-    case 'anticipo_cobrado': if (admin) a.push('autorizar', 'rechazar', 'cancelar'); break
-    case 'autorizado': if (caja) a.push('enviar'); if (admin) a.push('cancelar'); break
-    case 'enviado_proveedor': if (caja) a.push('registrar_aceptacion', 'proveedor_rechaza'); if (admin) a.push('cancelar'); break
-    case 'aceptado': if (caja) a.push('registrar_transito', 'recibir'); if (admin) a.push('cancelar'); break
-    case 'en_transito': if (caja) a.push('recibir'); if (admin) a.push('cancelar'); break
-    case 'recibido': if (caja) a.push('entregar'); break
+    case 'aprobado': if (abonar) a.push('abonar'); if (admin) a.push('rechazar', 'cancelar'); break
+    case 'autorizado': if (caja) a.push('enviar'); if (abonar) a.push('abonar'); if (admin) a.push('cancelar'); break
+    case 'enviado_proveedor': if (caja) a.push('registrar_aceptacion', 'proveedor_rechaza'); if (abonar) a.push('abonar'); if (admin) a.push('cancelar'); break
+    case 'aceptado': if (caja) a.push('registrar_transito', 'recibir'); if (abonar) a.push('abonar'); if (admin) a.push('cancelar'); break
+    case 'en_transito': if (caja) a.push('recibir'); if (abonar) a.push('abonar'); if (admin) a.push('cancelar'); break
+    case 'recibido': if (caja) a.push('entregar'); if (abonar) a.push('abonar'); break
     case 'en_espera': if (caja) a.push('reanudar'); if (admin) a.push('cancelar'); break
     default: break
   }
