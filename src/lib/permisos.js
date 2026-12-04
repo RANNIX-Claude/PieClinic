@@ -76,6 +76,7 @@ export const CAPACIDADES = {
   'facturas.cancelar':        cap([A], true),
   'catalogo.ver':             cap([A, P, R]),
   'catalogo.editar':          cap([A], true),
+  'productos.importar':       cap([A], true),               // Importar productos por Excel (altas, cambios y precios de venta): solo propietario y Superadministrador
   // Inventario (4.3)
   'inventario.ver':           cap([A, P, R]),
   'inventario.operar':        cap([A, R], true),

@@ -6,6 +6,7 @@ export default {
     { label: 'Líneas de producto', path: '/productos/lineas', icon: 'Layers', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Etiquetas de productos', path: '/productos/etiquetas', icon: 'Printer', roles: ['administrador', 'recepcion'] },
     { label: 'Códigos de productos', path: '/catalogo/codigos-productos', icon: 'ScanBarcode', roles: ['administrador', 'recepcion'] },
+    { label: 'Importar productos', path: '/productos/importar', icon: 'Upload', roles: ['administrador'] },
     { label: 'Productos provisionales', path: '/productos-provisionales', icon: 'PackageSearch', roles: ['administrador'] },
   ],
 }
