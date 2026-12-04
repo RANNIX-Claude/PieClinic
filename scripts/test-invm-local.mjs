@@ -1,0 +1,119 @@
+// Prueba de comportamiento (PGlite, sin tocar Supabase) de las migraciones 336-337: inventario móvil por sucursal.
+//   node scripts/test-invm-local.mjs
+// Recorre: liga → alta pendiente → aprobación → conteo sin corte → captura con foto → precio observado → aprobación de precio → producto nuevo → avance → reporte de venta.
+import fs from "fs";
+import path from "path";
+import { PGlite } from "@electric-sql/pglite";
+import { ROOT } from "./lib/env.mjs";
+
+const dir = path.join(ROOT, "migraciones");
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => parseInt(f, 10) <= 337);
+const db = new PGlite();
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create schema auth;
+  create table auth.users (id uuid primary key default gen_random_uuid(), instance_id uuid, aud text, role text, email text, encrypted_password text, email_confirmed_at timestamptz, confirmation_token text, recovery_token text, email_change_token_new text, email_change text, raw_app_meta_data jsonb, raw_user_meta_data jsonb, created_at timestamptz, updated_at timestamptz);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'anon') $$;
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean default false);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
+  grant usage on schema public, auth, storage to anon, authenticated;
+  create schema if not exists extensions;
+  create function extensions.digest(text,text) returns bytea language sql as $$ select decode(md5($1),'hex') $$;
+  create function extensions.digest(bytea,text) returns bytea language sql as $$ select decode(md5($1),'hex') $$;
+`);
+for (const f of archivos) { try { await db.exec(fs.readFileSync(path.join(dir, f), "utf8").replace(/create extension[^;]*;/gi, "")); } catch (e) { console.error("✗ migración", f, e.message); process.exit(1); } }
+
+const ORG = "11111111-1111-1111-1111-111111111111", A = "aaaaaaaa-0000-0000-0000-00000000000a", B = "bbbbbbbb-0000-0000-0000-00000000000b";
+const U = { admin: "00000000-0000-0000-0000-0000000000a1", inv: "00000000-0000-0000-0000-0000000000b1", inv2: "00000000-0000-0000-0000-0000000000b2" };
+await db.exec(`
+  insert into auth.users (id, email) values ('${U.admin}', 'a@x'), ('${U.inv}', 'i@x'), ('${U.inv2}', 'i2@x');
+  insert into piefirme.organizaciones (id, nombre, estado) values ('${ORG}', 'Org', 'activa');
+  insert into piefirme.sedes (id, organizacion_id, clave, nombre) values ('${A}', '${ORG}', 'A', 'Sede A'), ('${B}', '${ORG}', 'B', 'Sede B');
+  insert into piefirme.perfiles (id, organizacion_id, rol, nombre, sedes) values ('${U.admin}', '${ORG}', 'administrador', 'Dueño', '{}');
+  insert into piefirme.productos (id, organizacion_id, sku, codigo_barras, nombre, categoria, tipo, iva_tipo, estado) values
+    ('99999999-0000-0000-0000-000000000001', '${ORG}', 'SKU-1', '7501', 'Bastón', 'Ortopedia', 'venta', 'exento', 'activo');
+`);
+
+let fallos = 0;
+const como = async (uid, sql) => { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ""}', false); ${uid ? "set role authenticated;" : ""}`); return db.query(sql); };
+const ok = (c, m) => { console.log(`  ${c ? "✓" : "✗"} ${m}`); if (!c) fallos++; };
+const falla = async (uid, sql, frag, m) => { try { await como(uid, sql); ok(false, `${m} (no falló)`); } catch (e) { ok(!frag || e.message.includes(frag), `${m} → ${e.message.slice(0, 80)}`); } };
+const P = "99999999-0000-0000-0000-000000000001";
+
+console.log("Ligas y alta");
+const liga = (await como(U.admin, `select piefirme.invm_liga_crear('${A}', 7) as r`)).rows[0].r;
+ok(liga.token?.length > 40, "Administración genera la liga de Sede A");
+const t2 = (await como(U.admin, `select piefirme.invm_liga_crear('${A}', 7) as r`)).rows[0].r;
+ok((await como(U.admin, `select count(*)::int n from piefirme.inv_ligas where estado = 'activa' and sede_id = '${A}'`)).rows[0].n === 1, "una sola liga viva por sucursal (la anterior se revoca)");
+await db.exec(`reset role;`);
+await falla(null, `select piefirme.invm_liga_consumir('${liga.token}', '${U.inv}', 'Luis', '55', 'i@x')`, null, "la liga revocada no sirve");
+ok(((await db.query(`select piefirme.invm_liga_ver('${t2.token}') as r`)).rows[0].r?.sede) === "Sede A", "invm_liga_ver devuelve solo el nombre de la sucursal");
+await db.query(`select piefirme.invm_liga_consumir('${t2.token}', '${U.inv}', 'Luis', '5512345678', 'i@x')`);
+const per = (await db.query(`select rol::text rol, activo, sedes from piefirme.perfiles where id = '${U.inv}'`)).rows[0];
+ok(per.rol === "inventarista" && per.activo === false && per.sedes[0] === A, "queda inventarista INACTIVO y ligado a su sucursal");
+await falla(U.inv, `select piefirme.invm_contexto()`, "no puede capturar", "pendiente: no puede capturar");
+await falla(U.inv, `select piefirme.invm_liga_crear('${A}')`, "Administración", "el inventarista no genera ligas");
+await falla(U.inv, `select piefirme.invm_pendientes()`, "Administración", "el inventarista no ve solicitudes");
+ok((await como(U.admin, `select jsonb_array_length(piefirme.invm_pendientes()) n`)).rows[0].n === 1, "Administración ve la solicitud");
+await como(U.admin, `select piefirme.invm_usuario_resolver('${U.inv}', true)`);
+
+console.log("Conteo sin corte");
+await falla(U.inv, `select piefirme.invm_contexto()`, "todavía no abre", "sin conteo abierto no cuenta");
+const arr = (await como(U.admin, `select piefirme.invm_arrancar(false) as r`)).rows[0].r;
+ok(arr.abiertos === 2, "abre el conteo de las 2 sucursales");
+ok((await como(U.admin, `select count(*)::int n from piefirme.conteos_fisicos where corte_en is not null`)).rows[0].n === 0, "sin corte de ventas");
+const ctx = (await como(U.inv, `select piefirme.invm_contexto() as c`)).rows[0].c;
+ok(ctx.sede === A && ctx.zona && ctx.ciego === false, "el inventarista ve su sucursal y su zona");
+
+console.log("Captura");
+const b = (await como(U.inv, `select piefirme.invm_buscar('7501') as r`)).rows[0].r;
+ok(b?.id === P && !("costo" in b) && !JSON.stringify(b).includes("costo"), "encuentra el producto y no expone costos");
+ok((await como(U.inv, `select piefirme.invm_buscar('NOEXISTE') as r`)).rows[0].r === null, "código desconocido → null");
+await falla(U.inv, `select piefirme.invm_guardar('${P}', -1, null, null)`, "cero o más", "no acepta cantidad negativa");
+await falla(U.inv, `select piefirme.invm_guardar('${P}', 3, null, '${ORG.replace(/1/g, "2")}/x/y.jpg')`, "ruta de foto", "no acepta foto de otra clínica");
+const g = (await como(U.inv, `select piefirme.invm_guardar('${P}', 4, 450, '${ORG}/${A}/productos/f1.jpg') as r`)).rows[0].r;
+ok(g.ok && g.precio_en_revision === true, "guarda 4 pzas, foto y precio en revisión (no hay precio vigente)");
+ok((await como(U.admin, `select cantidad::int c from piefirme.conteo_capturas where producto_id = '${P}'`)).rows[0].c === 4, "la captura quedó en el conteo");
+ok((await como(U.admin, `select count(*)::int n from piefirme.inv_precios_observados where estado = 'pendiente'`)).rows[0].n === 1, "precio observado pendiente");
+ok((await como(U.inv, `select count(*)::int n from piefirme.inv_precios_observados`)).rows[0].n === 0, "el inventarista no lee la tabla de precios (RLS: cero filas)");
+ok((await como(U.inv, `select count(*)::int n from piefirme.conteo_capturas`)).rows[0].n === 0, "ni las capturas directo (solo por funciones)");
+await falla(U.inv, `select piefirme.invm_precio_resolver(array[gen_random_uuid()], true)`, "Administración", "el inventarista no aprueba precios");
+const lista = (await como(U.admin, `select piefirme.invm_precios_lista('pendiente') as r`)).rows[0].r;
+const rs = (await como(U.admin, `select piefirme.invm_precio_resolver(array['${lista[0].id}']::uuid[], true) as r`)).rows[0].r;
+ok(rs.resueltos === 1 && rs.con_error === 0, "Administración aprueba el precio");
+ok((await como(U.admin, `select precio::int p from piefirme.precios where producto_id = '${P}' and item_tipo = 'producto' order by vigente_desde desc limit 1`)).rows[0].p === 450, "el precio quedó en el histórico de precios");
+
+console.log("Producto nuevo y avance");
+await falla(U.inv, `select piefirme.invm_producto_nuevo('7501', 'Dup', 1, null, null)`, "ya existe", "no duplica un código existente");
+const n = (await como(U.inv, `select piefirme.invm_producto_nuevo('INT-1', 'Crema nueva', 6, 120, '${ORG}/${A}/productos/f2.jpg') as r`)).rows[0].r;
+ok(n.estado === "provisional", "producto nuevo queda provisional");
+const av = (await como(U.admin, `select piefirme.invm_avance() as r`)).rows[0].r;
+const fa = av.find((x) => x.sede_id === A);
+ok(fa.contados === 2 && fa.con_foto === 2 && fa.nuevos === 1 && fa.precios_pendientes === 1 && fa.personas_activas === 1, "avance de Sede A: 2 contados, 2 con foto, 1 nuevo, 1 precio pendiente, 1 persona");
+ok(av.find((x) => x.sede_id === B).contados === 0, "Sede B sin capturas");
+const mis = (await como(U.inv, `select piefirme.invm_mis_capturas(30) as r`)).rows[0].r;
+ok(mis.length === 2, "el inventarista ve lo que contó");
+
+console.log("A ciegas");
+await como(U.admin, `select piefirme.invm_arrancar(true)`);
+ok((await como(U.inv, `select piefirme.invm_buscar('7501') as r`)).rows[0].r.existencia_sistema === null, "a ciegas no muestra la existencia registrada");
+
+console.log("Ventas");
+const v1 = (await como(U.inv, `select piefirme.invm_venta_reportar('A-001', 800, 800, '${ORG}/${A}/ventas/n.jpg', '${ORG}/${A}/ventas/t.jpg', null) as r`)).rows[0].r;
+const v2 = (await como(U.inv, `select piefirme.invm_venta_reportar('A-002', 800, 750, '${ORG}/${A}/ventas/n2.jpg', '${ORG}/${A}/ventas/t2.jpg', 'no cuadra') as r`)).rows[0].r;
+ok(v1.estado === "reportado" && v2.estado === "por_revisar", "cuadra → reportado; no cuadra → por revisar");
+await falla(U.inv, `select piefirme.invm_ventas_lista(null)`, "Administración", "el inventarista no lee las ventas reportadas");
+const vl = (await como(U.admin, `select piefirme.invm_ventas_lista('por_revisar') as r`)).rows[0].r;
+ok(vl.length === 1, "Administración ve la que está por revisar");
+await como(U.admin, `select piefirme.invm_venta_resolver('${vl[0].id}')`);
+
+console.log("Desactivar");
+await como(U.admin, `select piefirme.invm_usuario_resolver('${U.inv}', false)`);
+await falla(U.inv, `select piefirme.invm_contexto()`, "no puede capturar", "desactivado ya no entra");
+
+console.log(fallos ? `\n${fallos} FALLO(S)` : "\nTodo en verde");
+process.exit(fallos ? 1 : 0);

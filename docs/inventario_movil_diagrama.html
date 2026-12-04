@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventario móvil por sucursal — Pie Clinic</title>
+<style>
+body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f5f7fa;color:#1b2430}
+header{padding:20px 28px;background:#1B3F7A;color:#fff}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:22px}
+h2{font-size:16px;margin:28px 0 10px;color:#1B3F7A}
+.card{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:14px}
+svg{width:100%;height:auto;display:block}
+.t{font-size:13px;fill:#1b2430}.s{font-size:11px;fill:#52607a}.h{font-size:13px;font-weight:600;fill:#fff}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #dde3ec;padding:7px 9px;text-align:left;vertical-align:top}th{background:#eaf0f8}
+.q li{margin:5px 0;font-size:14px}
+</style></head><body>
+<header><h1>Actualización de inventarios por móvil — 7 sucursales</h1><p>Liga → alta → fotos y captura en paralelo → aprobación → ventas con nota + ticket</p></header>
+<main>
+
+<h2>1. Flujo general</h2>
+<div class="card">
+<svg viewBox="0 0 1100 470" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Arial">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#52607a"/></marker></defs>
+
+<!-- carril admin -->
+<rect x="10" y="10" width="1080" height="110" rx="8" fill="#eaf0f8"/><text x="22" y="30" class="s">ADMINISTRADOR (central)</text>
+<rect x="30" y="42" width="190" height="62" rx="8" fill="#1B3F7A"/><text x="125" y="66" text-anchor="middle" class="h">0. Prepara</text><text x="125" y="84" text-anchor="middle" fill="#fff" font-size="11">código corto · catálogo · 7 ligas</text>
+<rect x="400" y="42" width="190" height="62" rx="8" fill="#1B3F7A"/><text x="495" y="66" text-anchor="middle" class="h">Aprueba usuarios</text><text x="495" y="84" text-anchor="middle" fill="#fff" font-size="11">rol inventarista · solo su sede</text>
+<rect x="760" y="42" width="190" height="62" rx="8" fill="#F07A1A"/><text x="855" y="66" text-anchor="middle" class="h">4. Revisa y aprueba</text><text x="855" y="84" text-anchor="middle" fill="#fff" font-size="11">avance · diferencias · precios</text>
+
+<!-- carril sucursales -->
+<rect x="10" y="135" width="1080" height="190" rx="8" fill="#fdf3e9"/><text x="22" y="155" class="s">SUCURSALES (7 en paralelo, ~2 días)</text>
+<rect x="30" y="170" width="190" height="62" rx="8" fill="#fff" stroke="#F07A1A" stroke-width="2"/><text x="125" y="194" text-anchor="middle" class="t">1. Abre la liga</text><text x="125" y="212" text-anchor="middle" class="s">nombre · teléfono · PIN</text>
+<rect x="260" y="170" width="190" height="62" rx="8" fill="#fff" stroke="#F07A1A" stroke-width="2"/><text x="355" y="194" text-anchor="middle" class="t">2. Foto por producto</text><text x="355" y="212" text-anchor="middle" class="s">cámara · cola offline</text>
+<rect x="480" y="170" width="190" height="62" rx="8" fill="#fff" stroke="#F07A1A" stroke-width="2"/><text x="575" y="194" text-anchor="middle" class="t">3. Captura</text><text x="575" y="212" text-anchor="middle" class="s">existencia · precio visto · foto</text>
+<rect x="710" y="170" width="190" height="62" rx="8" fill="#fff" stroke="#F07A1A" stroke-width="2" stroke-dasharray="5 4"/><text x="805" y="194" text-anchor="middle" class="t">¿No existe?</text><text x="805" y="212" text-anchor="middle" class="s">Producto nuevo (borrador)</text>
+<rect x="930" y="170" width="140" height="62" rx="8" fill="#fff" stroke="#52607a"/><text x="1000" y="194" text-anchor="middle" class="t">Enviar</text><text x="1000" y="212" text-anchor="middle" class="s">queda “por aprobar”</text>
+<text x="30" y="262" class="s">Cada registro guarda: sucursal · usuario · hora · foto. El empleado nunca ve costos.</text>
+<text x="30" y="282" class="s">Segunda pasada recomendada: conteo a ciegas (sin mostrar la existencia registrada).</text>
+
+<!-- carril sistema -->
+<rect x="10" y="340" width="1080" height="120" rx="8" fill="#eef7ee"/><text x="22" y="360" class="s">SISTEMA / OPERACIÓN DIARIA</text>
+<rect x="30" y="372" width="250" height="68" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="2"/><text x="155" y="396" text-anchor="middle" class="t">Inventario real + precios nuevos</text><text x="155" y="414" text-anchor="middle" class="s">entran al aprobar (todo o por sucursal)</text>
+<rect x="340" y="372" width="330" height="68" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="2"/><text x="505" y="396" text-anchor="middle" class="t">5. Venta: foto de la nota a mano + ticket</text><text x="505" y="414" text-anchor="middle" class="s">se manda el par → liga al folio → descuenta existencia</text>
+<rect x="730" y="372" width="330" height="68" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="2"/><text x="895" y="396" text-anchor="middle" class="t">Si nota ≠ ticket</text><text x="895" y="414" text-anchor="middle" class="s">marca para revisión; no se bloquea la venta</text>
+
+<!-- flechas -->
+<path d="M220 73H400" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M125 104V170" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M220 201H260" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M450 201H480" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M670 201H710" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M900 201H930" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M1000 170V120Q1000 110 950 80L950 73" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M855 104V135" stroke="none"/>
+<path d="M760 90H640" stroke="none"/>
+<path d="M855 104C855 330 300 300 155 372" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M280 406H340" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M670 406H730" stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M495 104V170" stroke="#52607a" stroke-width="2" stroke-dasharray="4 4" fill="none" marker-end="url(#a)"/>
+</svg>
+</div>
+
+<h2>2. Calendario sugerido</h2>
+<div class="card"><table>
+<tr><th>Día</th><th>Actividad</th></tr>
+<tr><td>0</td><td>Administración prepara (código corto, catálogo congelado) y manda las 7 ligas por WhatsApp. Empleados se registran; se aprueban.</td></tr>
+<tr><td>1</td><td>Fotos y captura por sucursal, en paralelo. Tablero de avance en vivo.</td></tr>
+<tr><td>2</td><td>Termina captura, productos nuevos, recuentos pedidos por diferencias grandes.</td></tr>
+<tr><td>3</td><td>Administración revisa y aprueba: entra inventario real y precios nuevos a las 7 sucursales a la vez.</td></tr>
+<tr><td>4 en adelante</td><td>Cada venta se reporta con nota + ticket; el inventario se mueve con lo que se vende.</td></tr>
+</table></div>
+
+<h2>3. Estados de un registro de conteo</h2>
+<div class="card">
+<svg viewBox="0 0 1000 90" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Arial">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#52607a"/></marker></defs>
+<g font-size="13" text-anchor="middle">
+<rect x="10" y="20" width="140" height="44" rx="22" fill="#eaf0f8" stroke="#1B3F7A"/><text x="80" y="47">Pendiente</text>
+<rect x="210" y="20" width="140" height="44" rx="22" fill="#eaf0f8" stroke="#1B3F7A"/><text x="280" y="47">Capturado</text>
+<rect x="410" y="20" width="140" height="44" rx="22" fill="#fdf3e9" stroke="#F07A1A"/><text x="480" y="47">Por aprobar</text>
+<rect x="610" y="20" width="140" height="44" rx="22" fill="#eef7ee" stroke="#2e7d32"/><text x="680" y="47">Aprobado</text>
+<rect x="810" y="20" width="170" height="44" rx="22" fill="#fdecec" stroke="#c62828"/><text x="895" y="47">Recontar</text></g>
+<g stroke="#52607a" stroke-width="2" fill="none" marker-end="url(#b)"><path d="M150 42H210"/><path d="M350 42H410"/><path d="M550 42H610"/><path d="M750 42H810"/></g>
+</svg>
+</div>
+
+<h2>4. Por decidir</h2>
+<div class="card"><ol class="q">
+<li><b>Precios:</b> hoy solo administración los fija. ¿El empleado captura “precio observado” y administración aprueba, o vale directo?</li>
+<li><b>Liga:</b> una por sucursal (más fácil de mandar) o una por persona.</li>
+<li><b>Aprobación de usuarios:</b> administrador o responsable de sucursal.</li>
+<li><b>Fotos:</b> una por producto o también del anaquel completo.</li>
+<li><b>Ventas:</b> el “ticket duplicado” ¿es foto del ticket impreso, o la venta ya se captura en caja y la nota es respaldo?</li>
+<li><b>Ambiente:</b> se construye en QA; el despliegue a las 7 sucursales reales requiere llevarlo a desarrollo.</li>
+</ol></div>
+</main></body></html>

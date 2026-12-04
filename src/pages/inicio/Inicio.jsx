@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Navigate } from 'react-router-dom'
 import { CalendarDays, Users, Receipt, TrendingUp, PackageX, Bell } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { usePermiso } from '../../lib/permisos'
@@ -35,6 +36,7 @@ function InicioRannix() {
 export default function Inicio() {
   const { rol, isMobile } = useApp()
   if (rol === 'rannix') return <InicioRannix />
+  if (rol === 'inventarista') return <Navigate to="/inventario-movil" replace />
   return isMobile ? <InicioMovil /> : <InicioClinica />
 }
 

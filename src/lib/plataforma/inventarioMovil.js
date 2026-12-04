@@ -1,0 +1,86 @@
+// Reglas puras del inventario móvil por sucursal (docs/INVENTARIO_MOVIL_SUCURSALES.md). Sin red ni React: se prueban con node --test.
+
+/** Porcentaje 0-100 (entero) con tope; sin catálogo devuelve 0. */
+export const porcentaje = (parte, total) => {
+  const t = Number(total) || 0
+  if (t <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round(((Number(parte) || 0) / t) * 100)))
+}
+
+/** Resumen de una sucursal a partir de una fila de invm_avance. */
+export function resumenSucursal(f) {
+  const catalogo = Number(f?.catalogo) || 0
+  const contados = Number(f?.contados) || 0
+  const conFoto = Number(f?.con_foto) || 0
+  const sinConteo = !f?.conteo_id
+  const aprobado = f?.estado === 'autorizado'
+  return {
+    sinConteo, aprobado,
+    pctContado: porcentaje(contados, catalogo),
+    pctFoto: porcentaje(conFoto, contados),
+    sinFoto: Math.max(0, contados - conFoto),
+    faltan: Math.max(0, catalogo - contados),
+    nuevos: Number(f?.nuevos) || 0,
+    preciosPendientes: Number(f?.precios_pendientes) || 0,
+    personasPendientes: Number(f?.personas_pendientes) || 0,
+    personasActivas: Number(f?.personas_activas) || 0,
+    // Listo para aprobar: hay conteo abierto, ≥ 95 % contado, sin foto ≤ 5 % y nada de precios o personas por resolver.
+    listo: !sinConteo && !aprobado && porcentaje(contados, catalogo) >= 95 && porcentaje(contados - conFoto, contados) <= 5 && (Number(f?.precios_pendientes) || 0) === 0,
+  }
+}
+
+/** Totales del grupo de sucursales. */
+export function totalesAvance(filas) {
+  const r = (filas ?? []).map(resumenSucursal)
+  const abiertas = (filas ?? []).filter(f => f.conteo_id && f.estado !== 'autorizado')
+  const cat = abiertas.reduce((a, f) => a + (Number(f.catalogo) || 0), 0)
+  const con = abiertas.reduce((a, f) => a + (Number(f.contados) || 0), 0)
+  return {
+    sucursales: r.length,
+    aprobadas: r.filter(x => x.aprobado).length,
+    listas: r.filter(x => x.listo).length,
+    pctGeneral: porcentaje(con, cat),
+    nuevos: r.reduce((a, x) => a + x.nuevos, 0),
+    preciosPendientes: r.reduce((a, x) => a + x.preciosPendientes, 0),
+    personasPendientes: r.reduce((a, x) => a + x.personasPendientes, 0),
+  }
+}
+
+/** Lectura del código a partir de lo escrito/escaneado (limpia espacios y saltos). */
+export const limpiarCodigo = t => String(t ?? '').replace(/[\s\u0000-\u001f]+/g, '').trim()
+
+/** Validación de la captura de un producto. Devuelve un mensaje de error o null. */
+export function validarCaptura({ cantidad, precio, foto, exigirFoto = true }) {
+  if (cantidad === '' || cantidad == null || Number.isNaN(Number(cantidad))) return 'Escribe cuántas piezas hay.'
+  if (Number(cantidad) < 0) return 'La cantidad no puede ser negativa.'
+  if (!Number.isInteger(Number(cantidad)) && Number(cantidad) * 1000 % 1 !== 0) return 'Cantidad inválida.'
+  if (precio !== '' && precio != null && !(Number(precio) > 0)) return 'El precio debe ser mayor que cero.'
+  if (exigirFoto && !foto) return 'Falta la foto del producto.'
+  return null
+}
+
+/** ¿El precio observado difiere del vigente lo suficiente para marcarlo? (> 0.5 % o sin precio vigente) */
+export function precioDifiere(observado, vigente) {
+  const o = Number(observado), v = Number(vigente)
+  if (!(o > 0)) return false
+  if (!(v > 0)) return true
+  return Math.abs(o - v) / v > 0.005
+}
+
+/** Compara el monto de la nota a mano con el del ticket. 'cuadra' | 'diferencia' | 'incompleto'. */
+export function compararNotaTicket({ montoNota, montoTicket, notaFoto, ticketFoto }) {
+  if (!notaFoto || !ticketFoto) return 'incompleto'
+  if (montoNota === '' || montoTicket === '' || montoNota == null || montoTicket == null) return 'incompleto'
+  return Math.abs(Number(montoNota) - Number(montoTicket)) < 0.005 ? 'cuadra' : 'diferencia'
+}
+
+/** Ruta de la foto dentro del bucket: <org>/<sede>/<carpeta>/<archivo>. */
+export function rutaFoto(org, sede, carpeta, nombre) {
+  const limpio = String(nombre ?? '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'foto'
+  return [org, sede, carpeta, limpio].join('/')
+}
+
+/** Enlace que se manda por WhatsApp. */
+export const enlaceRegistro = (origen, token) => `${String(origen).replace(/\/+$/, '')}/app/registro-inventario?liga=${encodeURIComponent(token)}`
+
+export const ESTADO_VENTA = { reportado: 'Reportado', por_revisar: 'Por revisar', conciliado: 'Conciliado' }

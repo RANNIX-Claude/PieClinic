@@ -8,5 +8,7 @@ import admin from '../pages/plataforma/admin/rutas.jsx'
 export default [
   ...inventario, ...equipo, ...admin,
   // pública (sin sesión): enlace de invitación de usuario / alta de clínica
+  // pública (sin sesión): liga de una sucursal para registrarse como inventarista (la cuenta queda pendiente de aprobación)
+  { path: '/registro-inventario', element: lazy(() => import('../pages/plataforma/inventario/RegistroInventario.jsx')), publica: true, titulo: 'Registro de inventario' },
   { path: '/aceptar-invitacion', element: lazy(() => import('../pages/plataforma/admin/AceptarInvitacion.jsx')), publica: true, titulo: 'Aceptar invitación' },
 ]

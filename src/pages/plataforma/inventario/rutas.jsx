@@ -20,6 +20,10 @@ export default [
   { path: '/proveedores/:id', element: lazy(() => import('./ExpedienteProveedor.jsx')), roles: rolesCon('proveedores.ver'), titulo: 'Expediente de proveedor', cap: 'proveedores.ver' },
   { path: '/mermas-conteos', element: lazy(() => import('./MermasConteos.jsx')), roles: rolesCon('inventario.operar'), titulo: 'Mermas y conteos', cap: 'inventario.operar' },
   { path: '/conteo-inicial', element: lazy(() => import('./ConteoInicial.jsx')), roles: rolesCon('conteo.operar'), titulo: 'Conteo inicial', cap: 'conteo.operar' },
+  // Inventario móvil por sucursal (docs/INVENTARIO_MOVIL_SUCURSALES.md): captura del inventarista y revisión de Administración
+  { path: '/inventario-movil', element: lazy(() => import('./InventarioMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Contar inventario' },
+  { path: '/inventario-movil/venta', element: lazy(() => import('./ReporteVentaMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Reportar venta' },
+  { path: '/inventario-movil/admin', element: lazy(() => import('./InventarioMovilAdmin.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario móvil · revisión' },
   { path: '/productos-provisionales', element: lazy(() => import('./ProductosProvisionales.jsx')), roles: rolesCon('conteo.provisionales'), titulo: 'Productos provisionales', cap: 'conteo.provisionales' },
   { path: '/catalogo/codigos', element: lazy(() => import('./HojaCodigos.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Códigos de servicios', cap: 'catalogo.ver' },
   { path: '/catalogo/codigos-productos', element: lazy(() => import('./CodigosProductos.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Códigos de productos', cap: 'catalogo.ver' },
