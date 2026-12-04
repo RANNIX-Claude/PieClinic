@@ -17,8 +17,10 @@ import { leerCfdi } from '../../../lib/plataforma/compraCfdi'
 import { cruzarConcepto } from '../../../lib/plataforma/compraCruce'
 import { leerTextoFactura, leerTablaCompra, lineasDePdf } from '../../../lib/plataforma/compraTexto'
 import { limpiarRejilla } from '../../../lib/plataforma/limpiarRejilla'
+import { buscarDuplicados, filtroCandidatos } from '../../../lib/plataforma/compraDuplicada'
+import { fecha as fmtFecha, fechaHora } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
-import { useProductos, useProveedores, SelectorProducto, useAccion } from './comun'
+import { useProductos, useProveedores, SelectorProducto, useAccion, qty } from './comun'
 
 const VIA = { clave: ['Código', 'var(--ok, #15803d)'], nombre: ['Nombre', 'var(--ok, #15803d)'], sugerido: ['Sugerido', '#b45309'], manual: ['Elegido', 'var(--accent)'] }
 const r2 = n => Math.round(n * 100) / 100
@@ -65,6 +67,24 @@ export default function CargarCompras() {
   const [archivo, setArchivo] = useState(null)        // File original
   const [fuente, setFuente] = useState(null)          // xml | pdf | imagen | excel | manual
   const [doc, setDoc] = useState(null)                // { uuid, fecha, serie, folio, subtotal, iva, total, emisor, errores, advertencias }
+  // ¿Ya se cargó esta factura? Se revisa al leerla y cada vez que cambian UUID, serie, folio, fecha, montos o proveedor.
+  const [duplicados, setDuplicados] = useState([])
+  const avisoDup = useRef('')
+  useEffect(() => {
+    let vivo = true
+    const filtro = filtroCandidatos(doc)
+    if (!doc || !filtro) { setDuplicados([]); return }
+    supabase.from('prp_compras_documentos').select('id,sede_nombre,proveedor_id,proveedor_nombre,rfc_emisor,fecha,serie,folio,uuid_fiscal,subtotal,total,created_at,renglones,piezas')
+      .or(filtro).limit(50).then(({ data, error }) => {
+        if (!vivo || error) return
+        const d = buscarDuplicados(doc, data ?? [], prov || null)
+        setDuplicados(d)
+        const clave = d.map(x => x.registro.id).join(',')
+        if (d.length && avisoDup.current !== clave) { avisoDup.current = clave; toast.error(d[0].bloquea ? 'Esta factura YA se cargó (mismo UUID): no se puede volver a cargar.' : 'Ojo: esta factura parece que ya se cargó. Revisa antes de registrarla.', { duration: 6000 }) }
+      })
+    return () => { vivo = false }
+  }, [doc?.uuid, doc?.serie, doc?.folio, doc?.fecha, doc?.total, doc?.subtotal, doc?.emisor?.rfc, prov])  // eslint-disable-line react-hooks/exhaustive-deps
+  const bloqueaDup = duplicados.some(x => x.bloquea)
   const [lineas, setLineas] = useState([])            // [{ k, clave, descripcion, cantidad, costo, producto_id, via }]
   const [leyendo, setLeyendo] = useState('')
   const [modoLectura, setModoLectura] = useState('')
@@ -149,6 +169,11 @@ export default function CargarCompras() {
   const registrar = async () => {
     if (!sede) return toast.error('Elige la sucursal donde entra la mercancía')
     if (!doc?.fecha) return toast.error('Falta la fecha de la compra')
+    if (bloqueaDup) return toast.error('Esta factura ya se cargó (mismo UUID fiscal). Si la compra anterior está mal, corrígela desde el reporte de compras.')
+    if (duplicados.length) {
+      const x = duplicados[0], r0 = x.registro
+      if (!window.confirm(`OJO: esta factura parece que YA SE CARGÓ.\n\nCompra registrada el ${fechaHora(r0.created_at)} en ${r0.sede_nombre ?? 'otra sucursal'}: ${[r0.serie, r0.folio].filter(Boolean).join('-') || 'sin folio'} · ${moneda(r0.total)}.\nCoincide en: ${x.motivos.join('; ')}.${duplicados.length > 1 ? `\n(y ${duplicados.length - 1} compra(s) más parecida(s))` : ''}\n\nSi la registras otra vez, la mercancía se sumará DOS veces al inventario.\n¿Deseas cargarla de nuevo?`)) return
+    }
     if (!tot.validas.length) return toast.error('No hay renglones ligados a un producto con cantidad y precio')
     if (tot.sugeridos && !window.confirm(`${tot.sugeridos} renglón(es) se ligaron por parecido del nombre. ¿Ya los revisaste?`)) return
     if (tot.sinLigar && !window.confirm(`${tot.sinLigar} renglón(es) sin producto NO entrarán al inventario. ¿Continuar?`)) return
@@ -214,6 +239,20 @@ export default function CargarCompras() {
             <label>IVA<input value={doc.iva ?? ''} onChange={e => setDoc({ ...doc, iva: num(e.target.value) })} /></label>
             <label>Total<input value={doc.total ?? ''} onChange={e => setDoc({ ...doc, total: num(e.target.value) })} /></label>
           </div>
+          {duplicados.length > 0 && (
+            <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, border: `2px solid ${bloqueaDup ? 'var(--danger, #b91c1c)' : '#d97706'}`, background: bloqueaDup ? 'rgba(185,28,28,.06)' : 'rgba(217,119,6,.08)' }}>
+              <div style={{ fontWeight: 700, color: bloqueaDup ? 'var(--danger, #b91c1c)' : '#b45309' }}>
+                {bloqueaDup ? '✖ Esta factura YA SE CARGÓ: no se puede volver a cargar (la mercancía se sumaría dos veces al inventario).' : '⚠ Esta factura parece que YA SE CARGÓ. Revisa antes de registrarla: si la cargas de nuevo, se te pedirá confirmar.'}
+              </div>
+              {duplicados.slice(0, 5).map(({ registro: r0, motivos }) => (
+                <div key={r0.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, marginTop: 6 }}>
+                  <span>Cargada el <b>{fechaHora(r0.created_at)}</b> en <b>{r0.sede_nombre}</b> · factura {[r0.serie, r0.folio].filter(Boolean).join('-') || 's/folio'} del {fmtFecha(r0.fecha)} · {r0.proveedor_nombre ?? ''} · <b>{moneda(r0.total)}</b> · {r0.renglones} renglones, {qty(r0.piezas)} pzas</span>
+                  <span style={{ color: 'var(--muted)' }}>Coincide en: {motivos.join('; ')}</span>
+                  <button className="btn o sm" onClick={() => nav(`/compras/reporte?doc=${r0.id}`)}><FileText size={12} /> Ver compra</button>
+                </div>
+              ))}
+            </div>
+          )}
           {err.map((x, i) => <div key={`e${i}`} style={{ color: 'var(--danger, #b91c1c)', fontSize: 13, marginTop: 6 }}>✖ {x}</div>)}
           {adv.map((x, i) => <div key={`a${i}`} style={{ color: '#b45309', fontSize: 13, marginTop: 4 }}>⚠ {x}</div>)}
         </div>
@@ -246,7 +285,7 @@ export default function CargarCompras() {
               {doc.subtotal != null && Math.abs(doc.subtotal - tot.subtotal) > 0.05 && <span style={{ color: '#b45309' }}> (la factura dice {moneda(doc.subtotal)})</span>}
               {tot.sinLigar > 0 && <span style={{ color: 'var(--danger, #b91c1c)' }}> · {tot.sinLigar} sin ligar</span>}
             </div>
-            <button className="btn" disabled={ocupado || !tot.validas.length || err.length > 0 && fuente === 'xml'} onClick={registrar}><Save size={14} /> Registrar compra y sumar al inventario</button>
+            <button className="btn" disabled={ocupado || bloqueaDup || !tot.validas.length || err.length > 0 && fuente === 'xml'} onClick={registrar}><Save size={14} /> Registrar compra y sumar al inventario</button>
           </div>
         </div>
       )}
