@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { promocionAplica, promocionesDelTicket, urlDelQr, espacioCorte, urlValida } from './promocionesTicket.js'
+import { estadoPromocion, promocionAplica, promocionesDelTicket, urlDelQr, espacioCorte, urlValida } from './promocionesTicket.js'
 
 const base = { activa: true, imprimir_en_ticket: true, sede_id: null, fecha_inicio: '2026-12-01', fecha_fin: '2026-12-31', dias_semana: [], hora_inicio: '00:00:00', hora_fin: '23:59:00', tope_impresiones: null, impresiones: 0 }
 const jue = new Date(2026, 11, 3, 10, 30)   // jueves 3-dic-2026
@@ -37,4 +37,13 @@ test('URL del QR', () => {
 
 test('espacio de corte', () => {
   assert.equal(espacioCorte({}), 6); assert.equal(espacioCorte({ ticket_espacio_corte: 0 }), 0); assert.equal(espacioCorte({ ticket_espacio_corte: 12 }), 12); assert.equal(espacioCorte({ ticket_espacio_corte: 99 }), 6)
+})
+
+test('estado de la campaña', () => {
+  assert.equal(estadoPromocion(base, jue), 'vigente')
+  assert.equal(estadoPromocion({ ...base, activa: false }, jue), 'apagada')
+  assert.equal(estadoPromocion({ ...base, imprimir_en_ticket: false }, jue), 'apagada')
+  assert.equal(estadoPromocion({ ...base, fecha_inicio: '2026-12-10' }, jue), 'programada')
+  assert.equal(estadoPromocion({ ...base, fecha_fin: '2026-12-02' }, jue), 'vencida')
+  assert.equal(estadoPromocion({ ...base, tope_impresiones: 3, impresiones: 3 }, jue), 'agotada')
 })

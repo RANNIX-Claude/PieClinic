@@ -40,3 +40,13 @@ export function espacioCorte(sede) {
 }
 
 export const urlValida = u => u === '' || u == null || /^https?:\/\/\S+$/i.test(String(u).trim())
+
+/** Estado de la campaña para la lista: apagada (no habilitada) · agotada (llegó a su tope) · programada (aún no inicia) · vencida · vigente. */
+export function estadoPromocion(p, ahora = new Date()) {
+  if (!p.activa || !p.imprimir_en_ticket) return 'apagada'
+  const hoy = aFecha(ahora)
+  if (hoy < String(p.fecha_inicio).slice(0, 10)) return 'programada'
+  if (hoy > String(p.fecha_fin).slice(0, 10)) return 'vencida'
+  if (p.tope_impresiones && Number(p.impresiones ?? 0) >= Number(p.tope_impresiones)) return 'agotada'
+  return 'vigente'
+}

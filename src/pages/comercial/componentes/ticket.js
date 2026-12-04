@@ -63,6 +63,9 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket ${esc(venta.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
 }
 
+/** Vista previa de una campaña tal como sale al pie del ticket (para la pantalla de Promociones). */
+export const promoVistaPreviaHtml = p => `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${promoHtml(p)}</body></html>`
+
 /** HTML del corte de caja del turno. */
 export function corteHtml({ org, sede, turno, resumen, contado, diferencia, justificacion }) {
   const r = resumen
