@@ -1,8 +1,8 @@
 // Catálogo y precios (mockup 19): servicios y productos, tipos de precio (fijo / desde / por unidad / a valorar / gratis),
 // vigencia con HISTÓRICO (el precio nunca se sobrescribe: cada cambio es una versión nueva), precio por sede e importación.
 // Lee prp_servicios, prp_productos, prp_precios_historial, prp_inventario; escribe servicios, productos y precios.
-import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Plus, Eye, Pencil, Trash2, History } from 'lucide-react'
@@ -26,6 +26,7 @@ import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusque
 import EscanerCamara from '../../components/ui/EscanerCamara'
 import { ScanLine, X } from 'lucide-react'
 import { rpc } from '../../lib/api'
+import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
 
 const TIPOS_PRECIO = [['fijo', 'Fijo'], ['desde', 'Desde'], ['por_unidad', 'Por unidad'], ['a_valorar', 'A valorar'], ['gratis', 'Gratis']]
@@ -37,7 +38,7 @@ const CATEGORIAS = ['Quiropodia', 'Ungueal', 'Pie en riesgo', 'Biomecánica', 'D
 export default function Catalogo({ modo }) {
   const [sp, setSp] = useSearchParams()
   const marcaFiltro = sp.get('marca') || ''
-  const { sedes } = useApp()
+  const { sedes, sedeActivaId, sedeActiva } = useApp()
   const qc = useQueryClient()
   const puedeEditar = usePermiso('catalogo.editar')
   const verCostos = usePermiso('inventario.ver_costos')   // recepción ve el precio de venta; costo y margen solo dueños y supervisor
@@ -70,6 +71,12 @@ export default function Catalogo({ modo }) {
   const prod = useLeer('cat-prod', 'prp_productos', { sedeCol: false, orden: { columna: 'sku' }, limite: 5000 })
   const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', limite: 5000 })
   const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 })
+  // Levantamiento de las sucursales (inventario móvil): lo capturado por producto, aún sin aprobar. Solo lo ven quienes ven costos (administrador, supervisor).
+  const [lev, setLev] = useState([])
+  useEffect(() => { if (verCostos) rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 }).then(r => setLev(r.data ?? [])) }, [verCostos, prod.filas])
+  const levPorProd = useMemo(() => { const m = {}; for (const x of lev) (m[x.producto_id] ??= []).push(x); return m }, [lev])
+  // Precio de venta de la sucursal activa (precio propio vigente; si no tiene, el de lista).
+  const precioSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const h of hp.filas) if (h.item_tipo === 'producto' && h.situacion === 'vigente' && h.sede_id === sedeActivaId) m[h.item_id] = Number(h.precio); return m }, [hp.filas, sedeActivaId])
   const existencia = useMemo(() => { const m = {}; for (const i of inv.filas) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas])
 
   const programados = hp.filas.filter(p => p.situacion === 'programado').length
@@ -101,10 +108,14 @@ export default function Catalogo({ modo }) {
   const colProd = columnasVisibles([
     { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color', filtro: true }, { key: 'talla', label: 'Talla', filtro: true },
     { key: 'categoria', label: 'Línea', filtro: true }, { key: 'marca', label: 'Marca' },
-    { key: 'precio_lista', label: 'Precio venta', align: 'right', render: p => moneda(p.precio_lista), valor: p => Number(p.precio_lista ?? 0) }, colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
+    { key: 'precio_lista', label: sedeActiva ? `Precio venta · ${sedeActiva.nombre}` : 'Precio venta', align: 'right', render: p => {
+      const v = precioSede[p.id] ?? p.precio_lista
+      const visto = levPorProd[p.id]?.find(x => x.precio_observado != null)
+      return !(Number(v) > 0) && visto ? <span title="Precio que vio el inventarista; falta aprobarlo" style={{ fontStyle: 'italic', color: 'var(--muted)' }}>≈ {moneda(visto.precio_observado)} (visto)</span> : <>{moneda(v)}{precioSede[p.id] != null && <small style={{ color: 'var(--muted)' }}> propio</small>}</>
+    }, valor: p => Number(precioSede[p.id] ?? p.precio_lista ?? 0) }, colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
     colCosto({ key: 'margen_pct', label: 'Margen', align: 'right', render: p => (p.margen_pct == null ? '—' : `${Math.round(p.margen_pct)} %`), valor: p => Number(p.margen_pct ?? 0) }),
     { key: 'iva_tipo', label: 'IVA', render: p => IVA.find(i => i[0] === p.iva_tipo)?.[1] },
-    { key: 'existencia', label: 'Existencia', align: 'right', render: p => (existencia[p.id] ?? (inv.error ? '—' : 0)), valor: p => existencia[p.id] ?? 0 },
+    { key: 'existencia', label: 'Existencia', align: 'right', render: p => { const pend = p.estado === 'provisional' ? (levPorProd[p.id] ?? []).reduce((t, x) => t + Number(x.cantidad), 0) : 0; return <>{existencia[p.id] ?? (inv.error ? '—' : 0)}{pend > 0 && <small title={`Capturado en ${levPorProd[p.id].map(x => x.sede).join(', ')}; entra al inventario al aprobar el conteo`} style={{ color: 'var(--bd-a-fg, #b45309)' }}> (+{pend} por aprobar)</small>}</> }, valor: p => existencia[p.id] ?? 0 },
     { key: 'precio_por_sede', label: 'Precio por sede', render: p => (p.precio_por_sede ? 'Sí' : 'No') },
     { key: 'estado', label: 'Estatus', render: p => <StatusBadge estado={p.estado} />, filtro: true },
     { key: 'acc', label: '', sortable: false, exportar: false, render: p => (
@@ -162,7 +173,7 @@ export default function Catalogo({ modo }) {
             { key: 'situacion', label: 'Situación', render: p => <StatusBadge estado={p.situacion} variante={p.situacion === 'vigente' ? 'v' : p.situacion === 'programado' ? 'a' : 'n'} />, filtro: true }]} /></>)}
         {tab === 'importar' && <ImportarPrecios servicios={serv.filas} productos={prod.filas} onListo={refrescar} />}
       </div>
-      {edit && <EditorItem kind={edit.kind} fila={edit.fila} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar() }} />}
+      {edit && <EditorItem kind={edit.kind} fila={edit.fila} lev={edit.kind === 'producto' ? levPorProd[edit.fila?.id] : null} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar() }} />}
       {hist && <Historial item={hist} onClose={() => setHist(null)} />}
       {ficha && <FichaProducto producto={ficha} borrarAlAbrir={!!ficha._borrar} onClose={() => setFicha(null)} onEditar={p => { setFicha(null); setEdit({ kind: 'producto', fila: p }) }} onCambio={refrescar} />}
     </div>
@@ -182,7 +193,7 @@ function Historial({ item, onClose }) {
 }
 
 // ── Editor de servicio / producto ────────────────────────────────────────────────────────────────────
-function EditorItem({ kind, fila, sedes, categorias, onClose, onListo }) {
+function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
   const esServ = kind === 'servicio'
   const tabla = esServ ? 'servicios' : 'productos'
   const [id, setId] = useState(fila?.id ?? null)
@@ -190,7 +201,7 @@ function EditorItem({ kind, fila, sedes, categorias, onClose, onListo }) {
     ? { codigo: '', nombre: '', categoria: 'Quiropodia', tipo_precio: 'fijo', duracion_min: 30, iva_tipo: 'exento', requiere_seguimiento: false, requiere_consentimiento: false, admite_videoconsulta: false, admite_domicilio: false, visible_portal: false, estado: 'activo', aliasTxt: '', curaciones: '', intervalo: '' }
     : { sku: '', nombre: '', categoria: 'Cuidado en casa', tipo: 'venta', iva_tipo: '16', estado: 'activo', visible_portal: false, maneja_lote: false, maneja_caducidad: false })
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
-  const [precio, setPrecio] = useState({ monto: '', desde: hoyISO(), motivo: 'Ajuste', sede: '' })
+  const [precio, setPrecio] = useState(() => { const visto = lev?.find(x => x.precio_observado != null); return { monto: visto ? String(visto.precio_observado) : '', desde: hoyISO(), motivo: visto ? 'Alta inicial' : 'Ajuste', sede: '' } })   // con levantamiento: precio visto sugerido
   const [guardando, setGuardando] = useState(false)
   const precios = useLeer('precios-item', 'precios', { sedeCol: false, filtros: esServ ? { servicio_id: id } : { producto_id: id }, orden: { columna: 'vigente_desde', asc: false }, limite: 200 }, !!id)
   const vigenteLista = precios.filas.find(p => !p.sede_id && situacionPrecio(p) === 'vigente')
@@ -212,6 +223,16 @@ function EditorItem({ kind, fila, sedes, categorias, onClose, onListo }) {
     onListo()
   }
 
+  async function altaDesdeLevantamiento(x) {
+    const monto = Number(precio.monto)
+    if (!(monto > 0)) return toast.error('Captura primero el precio de venta (con IVA incluido).')
+    if (!f.categoria || f.categoria === 'Por clasificar') return toast.error('Elige la Línea / categoría del producto antes de darlo de alta.')
+    setGuardando(true)
+    const r = await rpc('invm_alta_producto', { p_captura: x.id, p_precio: monto, p_categoria: f.categoria, p_nombre: f.nombre })
+    setGuardando(false)
+    if (r.error) return toast.error(textoError(r.error))
+    toast.success(`Dado de alta: ${Number(x.cantidad)} pzas en ${x.sede}`); onListo(); onClose()
+  }
   const guardarPrecio = async (programado) => {
     if (!id) return toast.error('Guarda primero el servicio o producto')
     if (precio.monto === '' || !(Number(precio.monto) >= 0)) return toast.error('Captura el precio (con IVA incluido)')
@@ -268,6 +289,17 @@ function EditorItem({ kind, fila, sedes, categorias, onClose, onListo }) {
           )}
         </div>
         <div>
+          {!!lev?.length && (
+            <div className="card" style={{ marginBottom: 12, borderLeft: '4px solid #F07A1A' }}>
+              <h4 style={{ marginBottom: 6 }}>Levantamiento de sucursal · por aprobar</h4>
+              {lev.map(x => (
+                <div key={x.id} style={{ fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '4px 0' }}>
+                  <span><b>{x.sede}</b> · {Number(x.cantidad)} pzas{x.precio_observado != null ? ` × ${moneda(x.precio_observado)} = ${moneda(x.importe)}` : ''} · {x.persona} · {new Date(x.hora).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                  {fila?.estado === 'provisional' && <button className="btn sm" disabled={guardando} onClick={() => altaDesdeLevantamiento(x)}>Dar de alta en {x.sede}</button>}
+                  {x.foto_path && <button className="btn o sm" onClick={async () => { const u = await urlFirmada(BUCKETS.invMovil, x.foto_path, 300); if (u) window.open(u, '_blank', 'noopener') }}>Ver foto</button>}
+                </div>))}
+              <div className="hint" style={{ fontSize: 12, marginTop: 6 }}>Con «Dar de alta» el producto queda activo con el precio que captures abajo (sugerido: lo que vio el inventarista) y sus piezas entran al inventario de esa sucursal, así ya se puede vender en Caja. Pon antes la <b>Línea/categoría</b> a la izquierda. Después no cambia nada al aprobar el conteo en <Link to="/conteo-inicial">Conteo inicial</Link>.</div>
+            </div>)}
           <div className="card" style={{ marginBottom: 12 }}>
             <h4 style={{ marginBottom: 6 }}>Precio (IVA incluido)</h4>
             {!id ? <div className="text-muted" style={{ fontSize: 13 }}>Guarda el {esServ ? 'servicio' : 'producto'} para definir su precio.</div> : (<>
