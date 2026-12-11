@@ -60,8 +60,8 @@ function BotonTicketTraspaso({ tr, lineas, mapa, personas }) {
 const ESTADOS = { solicitado: 'Solicitado', borrador: 'Borrador', enviado: 'Enviado (en tránsito)', recibido_completo: 'Recibido completo', recibido_con_diferencias: 'Recibido con diferencias', cancelado: 'Cancelado' }
 
 export default function Traspasos() {
-  const { sedes } = useApp()
-  const puedeOperar = usePermiso('inventario.operar')
+  const { sedes, rol } = useApp()
+  const puedeOperar = usePermiso('inventario.operar') && rol !== 'operario'   // solo la encargada de la sucursal (y Administración) opera traspasos
   const verCostos = usePermiso('inventario.ver_costos')
   const [editor, setEditor] = useState(null)   // { id|null }
   const [detalle, setDetalle] = useState(null) // id
@@ -90,6 +90,8 @@ export default function Traspasos() {
       <PageHeader titulo="Traspasos entre sucursales" subtitulo="Al enviar se descuenta del origen a costo promedio; al recibir se suma al destino y las diferencias generan una reclamación"
         acciones={<><button className="btn o" onClick={() => { setErrCam(''); setCamara(c => !c) }}>{camara ? <><CameraOff size={14} /> Cerrar cámara</> : <><ScanLine size={14} /> Escanear vale</>}</button>{puedeOperar && <button className="btn" onClick={() => setEditor({ id: null })}><Plus size={14} /> Nuevo traspaso</button>}</>} />
       {camara && <div className="card" style={{ marginBottom: 12 }}><div style={{ fontSize: 13 }}>Apunta al QR del vale que viene en el paquete: se abre el traspaso para recibirlo.</div><EscanerCamara onError={m => { setErrCam(m); setCamara(false) }} onCodigo={txt => { const folio = folioDeCodigo(txt); const hit = t.filas.find(f => (f.folio ?? '').toUpperCase() === folio); if (hit) { setCamara(false); setDetalle(hit.id) } else toast.error(`No encontré el traspaso ${folio} entre los de tus sucursales`) }} />{errCam && <div style={{ color: 'var(--red)', fontSize: 13 }}>{errCam}</div>}</div>}
+      {(rol === 'administrador' || rol === 'supervisor') && <MonitoreoTraspasos filas={t.filas} onAbrir={setDetalle} />}
+      {rol === 'operario' && <div className="card" style={{ marginBottom: 12, fontSize: 13 }}>Los traspasos los atiende la encargada de la sucursal. Aquí no verás traspasos.</div>}
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
         <KPICard title="Solicitudes por atender" value={k.solic} subtitle="otra sucursal pidió producto" icon={Inbox} color="var(--accent2)" loading={t.cargando} />
         <KPICard title="Borradores" value={k.borr} icon={FileEdit} loading={t.cargando} />
@@ -215,9 +217,12 @@ function Detalle({ id, sedes, onClose, onEditar }) {
   const { confirmar, dialogo } = useConfirmacion()
   const puedeOperar = usePermiso('inventario.operar')
   const esAdmin = usePermiso('inventario.autorizar')
+  const { rol } = useApp()
+  const puedeResolver = puedeOperar && rol !== 'operario'
   const t = useLectura('tr-det', 'prp_traspasos', { sedeCol: false, filtros: { id } })
   const l = useLectura('tr-det-lineas', 'prp_traspaso_lineas', { sedeCol: false, filtros: { traspaso_id: id } })
   const [recibiendo, setRecibiendo] = useState(false)
+  const [resolviendo, setResolviendo] = useState(null)   // partida con diferencia por formalizar
   const tr = t.filas[0]
   const personas = usePersonasTraspaso(id, `${tr?.estado}|${tr?.enviado_en}|${tr?.recibido_en}`)
   if (!tr) return <Modal open onClose={onClose} title="Traspaso">{t.cargando ? <LoadingSpinner /> : <div style={{ color: 'var(--muted)' }}>{msgError(t.error) ?? 'No se encontró el traspaso.'}</div>}</Modal>
@@ -257,17 +262,22 @@ function Detalle({ id, sedes, onClose, onEditar }) {
           { key: 'cantidad_enviada', label: 'Enviada', align: 'right', render: x => qty(x.cantidad_enviada) },
           { key: 'cantidad_recibida', label: 'Recibida', align: 'right', render: x => (x.cantidad_recibida == null ? '—' : qty(x.cantidad_recibida)) },
           { key: 'diferencia', label: 'Diferencia', align: 'right', render: x => (num(x.diferencia) ? <b style={{ color: 'var(--red)' }}>−{qty(x.diferencia)}</b> : '—') },
-          { key: 'motivo_diferencia', label: 'Motivo' }, colCosto({ key: 'valor', label: 'Valor', align: 'right', render: x => moneda(x.valor) }),
+          { key: 'motivo_diferencia', label: 'Motivo' },
+          { key: 'pendiente_diferencia', label: 'Por resolver', align: 'right', render: x => (num(x.pendiente_diferencia) > 0 ? <b style={{ color: 'var(--red)' }}>{qty(x.pendiente_diferencia)}</b> : num(x.diferencia) > 0 ? <span className="bd g">resuelta</span> : '—') },
+          ...(tr.estado === 'recibido_con_diferencias' && puedeResolver ? [{ key: 'acc', label: '', render: x => (num(x.pendiente_diferencia) > 0 ? <button className="btn o sm" onClick={e => { e.stopPropagation(); setResolviendo(x) }}>Resolver</button> : null) }] : []),
+          colCosto({ key: 'valor', label: 'Valor', align: 'right', render: x => moneda(x.valor) }),
         ], verCostos)} vacio={{ title: 'Sin partidas' }} />
       {['enviado', 'recibido_completo', 'recibido_con_diferencias'].includes(tr.estado) && <RespaldosTraspaso tr={tr} puedeSubir={puedeOperar} />}
-      {tr.estado === 'recibido_con_diferencias' && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Las diferencias quedaron como reclamación pendiente en Mermas y conteos (no vuelven a descontar inventario, P-080).</div>}
+      {tr.estado === 'recibido_con_diferencias' && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>{num(tr.diferencias_abiertas) > 0 ? <>Quedan <b>{num(tr.diferencias_abiertas)}</b> partida(s) con diferencia por formalizar: «Resolver» → llegó después (entra al destino), regresa al origen (vuelve a quien envió) o pérdida (solo Administración).</> : 'Todas las diferencias están resueltas.'}</div>}
+      {resolviendo && <ResolverDiferencia tr={tr} linea={resolviendo} producto={mapa[resolviendo.producto_id]} esAdmin={esAdmin} correr={correr} ocupado={ocupado} onClose={() => { setResolviendo(null); t.refrescar?.(); l.refrescar?.() }} />}
       {recibiendo && <Recepcion tr={tr} lineas={l.filas} mapa={mapa} onClose={() => { setRecibiendo(false) }} correr={correr} ocupado={ocupado} />}
     </Modal>
   )
 }
 
 function Recepcion({ tr, lineas, mapa, onClose, correr, ocupado }) {
-  const [v, setV] = useState(() => Object.fromEntries(lineas.map(l => [l.id, { cant: num(l.cantidad_enviada), motivo: '' }])))
+  const [v, setV] = useState(() => Object.fromEntries(lineas.map(l => [l.id, { cant: num(l.cantidad_enviada), motivo: '', ok: false }])))
+  const todasPalomeadas = lineas.every(l => v[l.id]?.ok)
   const hayDif = lineas.some(l => num(v[l.id]?.cant) < num(l.cantidad_enviada))
   const invalido = lineas.some(l => num(v[l.id]?.cant) > num(l.cantidad_enviada) || num(v[l.id]?.cant) < 0 || (num(v[l.id]?.cant) < num(l.cantidad_enviada) && !v[l.id]?.motivo?.trim()))
   const confirmar = async () => {
@@ -277,15 +287,63 @@ function Recepcion({ tr, lineas, mapa, onClose, correr, ocupado }) {
   }
   return (
     <Modal open onClose={onClose} title={`Recepción en destino · ${tr.folio}`} size="wide"
-      footer={<><button className="btn o" onClick={onClose}>Cancelar</button><button className="btn" disabled={ocupado || invalido} onClick={confirmar}>{hayDif ? 'Confirmar y reportar diferencia' : 'Confirmar recepción'}</button></>}>
+      footer={<><button className="btn o" onClick={onClose}>Cancelar</button><button className="btn" disabled={ocupado || invalido || !todasPalomeadas} onClick={confirmar}>{hayDif ? 'Confirmar y reportar diferencia' : 'Confirmar recepción'}</button></>}>
       <div className="tabla-wrap"><table>
-        <thead><tr><th>Producto</th><th style={{ textAlign: 'right' }}>Enviado</th><th style={{ textAlign: 'right' }}>Recibido</th><th style={{ textAlign: 'right' }}>Diferencia</th><th>Motivo (faltante, dañado…)</th></tr></thead>
+        <thead><tr><th title="Palomea cada partida cuando la tengas en la mano"><input type="checkbox" aria-label="Palomear todas" checked={todasPalomeadas} onChange={e => setV(x => Object.fromEntries(Object.entries(x).map(([k, y]) => [k, { ...y, ok: e.target.checked }])))} /></th><th>Producto</th><th style={{ textAlign: 'right' }}>Enviado</th><th style={{ textAlign: 'right' }}>Recibido</th><th style={{ textAlign: 'right' }}>Diferencia</th><th>Motivo (faltante, dañado…)</th></tr></thead>
         <tbody>{lineas.map(l => { const d = num(v[l.id]?.cant) - num(l.cantidad_enviada); return (
-          <tr key={l.id}><td>{mapa[l.producto_id]?.nombre}</td><td style={{ textAlign: 'right' }}>{qty(l.cantidad_enviada)}</td>
+          <tr key={l.id}><td><input type="checkbox" aria-label={`Palomear ${mapa[l.producto_id]?.nombre ?? ''}`} checked={!!v[l.id]?.ok} onChange={e => setV(x => ({ ...x, [l.id]: { ...x[l.id], ok: e.target.checked } }))} /></td><td>{mapa[l.producto_id]?.nombre}</td><td style={{ textAlign: 'right' }}>{qty(l.cantidad_enviada)}</td>
             <td style={{ textAlign: 'right' }}><input type="number" min="0" max={l.cantidad_enviada} step="any" style={{ width: 90 }} value={v[l.id].cant} onChange={e => setV(x => ({ ...x, [l.id]: { ...x[l.id], cant: e.target.value } }))} /></td>
             <td style={{ textAlign: 'right', color: d < 0 ? 'var(--red)' : undefined, fontWeight: 700 }}>{d ? qty(d) : '0'}</td>
             <td><input disabled={d >= 0} value={v[l.id].motivo} onChange={e => setV(x => ({ ...x, [l.id]: { ...x[l.id], motivo: e.target.value } }))} placeholder={d < 0 ? 'Obligatorio' : ''} /></td></tr>) })}</tbody></table></div>
-      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>No se puede recibir más de lo enviado. Cada diferencia crea una reclamación (merma tipo «reclamación de traspaso») que Administración resuelve.</div>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Palomea cada partida (con lo que SÍ tienes en la mano) para poder confirmar. No se puede recibir más de lo enviado: si llegó menos, escribe el motivo y la diferencia queda formal; después se resuelve en el detalle (llegó después, regresa al origen o pérdida).</div>
     </Modal>
+  )
+}
+
+/** Formaliza la diferencia de una partida: llegó después / regresa al origen / pérdida (solo Administración). */
+function ResolverDiferencia({ tr, linea, producto, esAdmin, correr, ocupado, onClose }) {
+  const pend = num(linea.pendiente_diferencia)
+  const [res, setRes] = useState('llego_despues')
+  const [cant, setCant] = useState(pend)
+  const [nota, setNota] = useState('')
+  const invalido = !(num(cant) > 0 && num(cant) <= pend) || !nota.trim()
+  const guardar = async () => {
+    const ok = await correr(() => rpc('traspaso_resolver_diferencia', { p_linea: linea.id, p_resolucion: res, p_cantidad: num(cant), p_nota: nota.trim() }), 'Diferencia resuelta')
+    if (ok) onClose()
+  }
+  const dest = res === 'llego_despues' ? `entra a ${tr.sede_destino}` : res === 'regresa_origen' ? `vuelve a ${tr.sede_origen}` : 'no mueve inventario (ya había salido del origen)'
+  return (
+    <Modal open onClose={onClose} title={`Resolver diferencia · ${producto?.nombre ?? ''}`}
+      footer={<><button className="btn o" onClick={onClose}>Cancelar</button><button className="btn" disabled={ocupado || invalido} onClick={guardar}>Registrar resolución</button></>}>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>Enviadas {qty(linea.cantidad_enviada)} · recibidas {qty(linea.cantidad_recibida)} · <b>por resolver {qty(pend)}</b></div>
+      <FormField label="¿Qué pasó con lo que faltó?" as="select" value={res} onChange={e => setRes(e.target.value)}
+        options={[{ value: 'llego_despues', label: 'Llegó después (entra a la sucursal que recibe)' }, { value: 'regresa_origen', label: 'Regresa a la sucursal que envió' }, ...(esAdmin ? [{ value: 'perdida', label: 'Se perdió o dañó (pérdida)' }] : [])]} />
+      <FormField label="Cantidad" type="number" min="0" max={pend} step="any" value={cant} onChange={e => setCant(e.target.value)} />
+      <FormField label="Nota (obligatoria)" as="textarea" value={nota} onChange={e => setNota(e.target.value)} placeholder="Qué pasó, quién lo trajo, dónde se encontró…" />
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>Efecto: {dest}. Queda registrado con tu nombre y no se puede editar.</div>
+    </Modal>
+  )
+}
+
+/** Monitoreo para propietarios y supervisión: lo que está atorado, con antigüedad. */
+function MonitoreoTraspasos({ filas, onAbrir }) {
+  const dias = d => (d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 0)
+  const alertas = []
+  for (const f of filas) {
+    if (f.estado === 'solicitado' && dias(f.solicitado_en ?? f.created_at) >= 1) alertas.push({ f, tipo: 'Solicitud sin atender', d: dias(f.solicitado_en ?? f.created_at) })
+    if (f.estado === 'borrador' && dias(f.created_at) >= 1) alertas.push({ f, tipo: 'Atendido sin enviar', d: dias(f.created_at) })
+    if (f.estado === 'enviado' && dias(f.enviado_en) >= 2) alertas.push({ f, tipo: 'En tránsito sin recibir', d: dias(f.enviado_en) })
+    if (f.estado === 'enviado' && num(f.vales_envio) === 0) alertas.push({ f, tipo: 'Enviado sin vale firmado', d: dias(f.enviado_en) })
+    if (f.estado === 'recibido_con_diferencias' && num(f.diferencias_abiertas) > 0) alertas.push({ f, tipo: 'Diferencia sin resolver', d: dias(f.recibido_en) })
+  }
+  if (!alertas.length) return <div className="card" style={{ marginBottom: 12, fontSize: 13 }}>Monitoreo: ningún traspaso atorado.</div>
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <h4 style={{ marginBottom: 6 }}>Monitoreo · {alertas.length} por atender</h4>
+      <div className="tabla-wrap"><table>
+        <thead><tr><th>Folio</th><th>Origen → Destino</th><th>Situación</th><th style={{ textAlign: 'right' }}>Días</th></tr></thead>
+        <tbody>{alertas.map((a, i) => <tr key={i} style={{ cursor: 'pointer' }} onClick={() => onAbrir(a.f.id)}><td><b>{a.f.folio}</b></td><td>{a.f.sede_origen} → {a.f.sede_destino}</td><td>{a.tipo}</td><td style={{ textAlign: 'right' }}>{a.d}</td></tr>)}</tbody>
+      </table></div>
+    </div>
   )
 }
