@@ -15,6 +15,7 @@ import { useLectura, msgError } from './comun'
 
 const sinAcentos = t => (t ?? '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const num = v => Number(v ?? 0)
+const CTL = { border: '1px solid #d1d5db', borderRadius: 8, padding: '8px 10px', background: '#fff' }
 const ESTADO = { borrador: 'Por aplicar', capturado: 'Por aplicar', autorizado: 'Aplicado' }
 
 export default function InventarioInicial() {
@@ -119,10 +120,10 @@ export default function InventarioInicial() {
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: '1 1 240px' }}>
           <Search size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-          <input aria-label="Buscar producto" placeholder="Buscar producto, SKU, código o línea…" value={texto} onChange={e => setTexto(e.target.value)} style={{ paddingLeft: 32, width: '100%' }} />
+          <input aria-label="Buscar producto" placeholder="Buscar producto, SKU, código o línea…" value={texto} onChange={e => setTexto(e.target.value)} style={{ ...CTL, padding: '8px 10px 8px 32px', width: '100%' }} />
         </div>
-        <select value={sede} onChange={e => setSede(e.target.value)} aria-label="Sucursal"><option value="">Todas las sucursales</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
-        <select value={vista} onChange={e => setVista(e.target.value)} aria-label="Vista"><option value="sucursal">Detalle por sucursal</option><option value="producto">Consolidado por producto</option></select>
+        <select style={CTL} value={sede} onChange={e => setSede(e.target.value)} aria-label="Sucursal"><option value="">Todas las sucursales</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+        <select style={CTL} value={vista} onChange={e => setVista(e.target.value)} aria-label="Vista"><option value="sucursal">Detalle por sucursal</option><option value="producto">Consolidado por producto</option></select>
       </div>
 
       <div className="card" style={{ overflowX: 'auto', marginBottom: 12 }}>

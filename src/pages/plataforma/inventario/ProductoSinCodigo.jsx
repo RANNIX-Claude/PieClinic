@@ -49,16 +49,16 @@ export default function ProductoSinCodigo() {
       <PageHeader titulo="Alta de producto sin código de barras" subtitulo="Para mercancía artesanal que no trae código. El sistema le asigna un código interno que se imprime en una etiqueta; después se lee igual que cualquier código en caja, traspasos y conteos." />
 
       <form className="card" onSubmit={guardar} style={{ marginBottom: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, alignItems: 'end' }}>
-        <label style={{ gridColumn: '1 / -1' }}>Nombre del producto *<input required value={f.nombre} onChange={set('nombre')} placeholder="Ej. Calcetín tejido a mano" /></label>
-        <label>Línea *<input required list="lineas-prod" value={f.categoria} onChange={set('categoria')} placeholder="Elige o escribe" /><datalist id="lineas-prod">{lineas.map(l => <option key={l} value={l} />)}</datalist></label>
-        <label>Marca / proveedor<input value={f.marca} onChange={set('marca')} /></label>
-        <label>Modelo<input value={f.modelo} onChange={set('modelo')} /></label>
-        <label>Color<input value={f.color} onChange={set('color')} /></label>
-        <label>Talla<input value={f.talla} onChange={set('talla')} /></label>
-        <label>Costo (opcional)<input type="number" min="0" step="0.01" value={f.costo} onChange={set('costo')} /></label>
-        <label>Precio de venta *<input required type="number" min="0.01" step="0.01" value={f.precio} onChange={set('precio')} /></label>
-        <label>IVA<select value={f.iva} onChange={set('iva')}><option value="16">16 %</option><option value="exento">Exento</option><option value="tasa0">Tasa 0</option></select></label>
-        <label style={{ gridColumn: '1 / -1' }}>Descripción<input value={f.descripcion} onChange={set('descripcion')} /></label>
+        <div className="field" style={{ gridColumn: '1 / -1' }}><label>Nombre del producto *</label><input required value={f.nombre} onChange={set('nombre')} placeholder="Ej. Calcetín tejido a mano" /></div>
+        <div className="field"><label>Línea *</label><input required list="lineas-prod" value={f.categoria} onChange={set('categoria')} placeholder="Elige o escribe" /><datalist id="lineas-prod">{lineas.map(l => <option key={l} value={l} />)}</datalist></div>
+        <div className="field"><label>Marca / proveedor</label><input value={f.marca} onChange={set('marca')} /></div>
+        <div className="field"><label>Modelo</label><input value={f.modelo} onChange={set('modelo')} /></div>
+        <div className="field"><label>Color</label><input value={f.color} onChange={set('color')} /></div>
+        <div className="field"><label>Talla</label><input value={f.talla} onChange={set('talla')} /></div>
+        <div className="field"><label>Costo (opcional)</label><input type="number" min="0" step="0.01" value={f.costo} onChange={set('costo')} /></div>
+        <div className="field"><label>Precio de venta *</label><input required type="number" min="0.01" step="0.01" value={f.precio} onChange={set('precio')} /></div>
+        <div className="field"><label>IVA</label><select value={f.iva} onChange={set('iva')}><option value="16">16 %</option><option value="exento">Exento</option><option value="tasa0">Tasa 0</option></select></div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}><label>Descripción</label><input value={f.descripcion} onChange={set('descripcion')} /></div>
         <div><button className="btn" type="submit" disabled={ocupado}><Plus size={14} /> Dar de alta y asignar código</button></div>
       </form>
 
@@ -70,7 +70,7 @@ export default function ProductoSinCodigo() {
             <thead><tr><th>Producto</th><th>Código interno</th><th style={{ width: 120 }}>Etiquetas</th></tr></thead>
             <tbody>{hechos.map((h, i) => (
               <tr key={h.id}><td>{h.nombre}</td><td><code>{h.codigo_barras}</code></td>
-                <td><input type="number" min="0" max="500" value={h.n} onChange={e => setHechos(x => x.map((y, j) => (j === i ? { ...y, n: e.target.value } : y)))} style={{ width: 90 }} /></td></tr>))}</tbody>
+                <td><input style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "6px 8px", width: 90 }} type="number" min="0" max="500" value={h.n} onChange={e => setHechos(x => x.map((y, j) => (j === i ? { ...y, n: e.target.value } : y)))}/></td></tr>))}</tbody>
           </table>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 }}>
             <button className="btn" onClick={imprimir}><Printer size={14} /> Lanzar a impresión ({total} etiquetas)</button>
