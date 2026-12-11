@@ -1,16 +1,20 @@
 // Contar: escanear (o teclear) el código → hoja con piezas contadas, precio visto en el anaquel (queda como PROPUESTA) y FOTO obligatoria → Guardar.
 // Producto que no existe → «Producto nuevo» (provisional). Todo va por las funciones invm_* (sin costos, solo tu sucursal). A ciegas si Administración lo pidió.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../../../src/lib/api.js'
 import { urlFirmada, BUCKETS } from '../../../src/lib/urlFirmada.js'
 import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.js'
 import { limpiarCodigo, validarCaptura, precioDifiere } from '../../../src/lib/plataforma/inventarioMovil.js'
 import { leerFotoProducto, combinarLecturas } from '../../../src/lib/ocrProducto.js'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
+import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
+import { guardarKV, leerKV, descargarCatalogo, catalogoVencido, infoCatalogo, buscarLocal, encolar, listaCola, descartar, sincronizar, alCambiarCola } from '../sinConexion.js'
+import BandaSinConexion from './BandaSinConexion.jsx'
 
 const moneda = n => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }))
 
 const transitorio = m => /HTTP 5\d\d|Failed to fetch|NetworkError|Load failed|network|timeout|tiempo/i.test(String(m || ''))
+const fallaDeRed = e => esErrorDeRed(e?.message) || /Falló la conexión/i.test(String(e?.message ?? ''))
 const mensajeAmable = m => (transitorio(m) ? 'Falló la conexión con el servidor. Revisa tu señal y vuelve a intentar; no se perdió lo capturado.' : m)
 // Reintenta (hasta 3 veces) cuando el fallo es de red o del servidor; funciona con funciones que devuelven {error} o que lanzan.
 async function conReintento(fn) {
@@ -26,7 +30,10 @@ async function conReintento(fn) {
 export default function Contar() {
   const [ctx, setCtx] = useState(null)
   const [errCtx, setErrCtx] = useState(null)
-  const [recientes, setRecientes] = useState([])
+  const [servidor, setServidor] = useState([])   // lo último que contaste, según el servidor
+  const [cola, setCola] = useState([])           // capturas guardadas en el celular que aún no se envían
+  const recientes = useMemo(() => recientesConPendientes(servidor, cola), [servidor, cola])
+  const ctxRef = useRef(null)
   const [codigo, setCodigo] = useState('')
   const [camara, setCamara] = useState(false)
   const [hoja, setHoja] = useState(null)
@@ -36,21 +43,51 @@ export default function Contar() {
   const [guardando, setGuardando] = useState(false)
 
   const cargar = useCallback(async () => {
+    const sinSenal = async () => { const g = await leerKV('ctx'); if (g) { setCtx(g); ctxRef.current = g; setErrCtx(null); setServidor((await leerKV('recientes')) ?? []); return true } return false }
+    if (navigator.onLine === false && await sinSenal()) return
     const c = await rpc('invm_contexto')
-    if (c.error) { setErrCtx(c.error.message); return }
-    setCtx(c.data); setErrCtx(null)
-    setRecientes((await rpc('invm_mis_capturas', { p_limite: 30 })).data ?? [])
+    if (c.error) { if (esErrorDeRed(c.error.message) && await sinSenal()) return; setErrCtx(c.error.message); return }
+    setCtx(c.data); ctxRef.current = c.data; guardarKV('ctx', c.data); setErrCtx(null)
+    const rc = (await rpc('invm_mis_capturas', { p_limite: 30 })).data ?? []
+    setServidor(rc); guardarKV('recientes', rc)
+    if (await catalogoVencido()) descargarCatalogo()   // el catálogo para trabajar sin señal se renueva solo
   }, [])
   useEffect(() => { cargar() }, [cargar])
+  const refrescarCola = useCallback(async () => setCola(await listaCola()), [])
+  const enviar = useCallback(async () => {
+    if (navigator.onLine === false || !ctxRef.current) return null
+    const r = await sincronizar(ctxRef.current)
+    if (r.enviadas) { setAviso({ tipo: 'ok', texto: `Se enviaron ${r.enviadas} captura${r.enviadas === 1 ? '' : 's'} que estaban guardadas en el celular.` }); cargar() }
+    return r
+  }, [cargar])
+  useEffect(() => {
+    refrescarCola(); const off = alCambiarCola(refrescarCola)
+    const alVolver = () => { enviar(); cargar() }
+    window.addEventListener('online', alVolver)
+    const t = setInterval(enviar, 30000); const primero = setTimeout(enviar, 2500)
+    return () => { off(); window.removeEventListener('online', alVolver); clearInterval(t); clearTimeout(primero) }
+  }, [refrescarCola, enviar, cargar])
 
   const abrir = async texto => {
     const c = limpiarCodigo(texto); if (!c || hoja) return
     setAviso(null)
-    const r = await rpc('invm_buscar', { p_codigo: c })
-    if (r.error) return setAviso({ tipo: 'rojo', texto: r.error.message })
+    if (cola.some(q => q.tipo === 'nuevo' && q.params.p_codigo === c)) { setCamara(false); return setAviso({ tipo: 'info', texto: 'Ese producto ya lo capturaste como nuevo y está guardado en el celular: se enviará solo con la señal.' }) }
+    let d = null, sinSenal = navigator.onLine === false
+    if (!sinSenal) {
+      const r = await rpc('invm_buscar', { p_codigo: c })
+      if (r.error) { if (esErrorDeRed(r.error.message)) sinSenal = true; else return setAviso({ tipo: 'rojo', texto: r.error.message }) } else d = r.data
+    }
+    if (sinSenal) {   // sin señal: se reconoce con el catálogo guardado en el celular
+      setCamara(false)
+      if (!(await infoCatalogo())) return setAviso({ tipo: 'rojo', texto: 'Sin señal y este celular aún no tiene el catálogo. Conéctate una vez para bajarlo.' })
+      const l = await buscarLocal(c)
+      if (!l) return setPregunta({ codigo: c, sinSenal: true })
+      const prev = cola.find(q => q.tipo === 'guardar' && q.producto === l.i)
+      return setHoja({ nuevo: false, codigo: c, id: l.i, nombre: l.n, precioLista: l.p, existenciaSistema: null, ciego: true, sinSenal: true,
+        cantidad: prev ? String(prev.cantidad) : '1', precio: prev?.precio != null ? String(prev.precio) : '', fotoPath: prev?.params?.p_foto_path ?? null, archivo: prev?.foto ?? null })
+    }
     setCamara(false)
-    if (!r.data) return setPregunta({ codigo: c })
-    const d = r.data
+    if (!d) return setPregunta({ codigo: c })
     setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego,
       cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null })
   }
@@ -61,17 +98,29 @@ export default function Contar() {
     setBusqueda(null); setPregunta(null); setAviso({ tipo: 'ok', texto: `Código ligado a «${p.nombre}».` })
     await abrir(codigo)
   }
+  // Guarda la captura en el celular (sin señal o con la señal caída): se envía sola al volver la conexión.
+  const aCola = async (h, precio) => {
+    const cantidad = Number(h.cantidad)
+    if (h.nuevo) await encolar({ tipo: 'nuevo', nombre: h.nombre.trim(), cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras,
+      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null } })
+    else {
+      for (const q of cola) if (q.tipo === 'guardar' && q.producto === h.id && !q.error) await descartar(q.id)   // la última captura del producto reemplaza a la anterior
+      await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null } })
+    }
+    setAviso({ tipo: 'ok', texto: 'Guardado en tu celular. Se enviará solo cuando haya señal.' }); setHoja(null)
+  }
   const guardar = async () => {
     const h = hoja
     const err = validarCaptura({ cantidad: h.cantidad, precio: h.precio, foto: h.archivo || h.fotoPath }) || (h.nuevo && !h.nombre.trim() ? 'Escribe el nombre del producto.' : null) || (h.nuevo && !(h.archivoAtras || h.fotoAtrasPath) ? 'Toma también la foto de atrás del producto (etiqueta con talla, color y precio).' : null)
     if (err) return setAviso({ tipo: 'rojo', texto: err })
     setGuardando(true); setAviso(null)
+    const precio = h.precio === '' ? null : Number(h.precio)
     try {
+      if (navigator.onLine === false) { await aCola(h, precio); setGuardando(false); return }
       let ruta = h.fotoPath ?? null
-      if (h.archivo) ruta = await conReintento(() => subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }))
+      if (h.archivo) { ruta = await conReintento(() => subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })); if (ruta?.error) throw new Error(ruta.error.message) }
       let rutaAtras = h.fotoAtrasPath ?? null
-      if (h.nuevo && h.archivoAtras) rutaAtras = await conReintento(() => subirFotoMovil(h.archivoAtras, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }))
-      const precio = h.precio === '' ? null : Number(h.precio)
+      if (h.nuevo && h.archivoAtras) { rutaAtras = await conReintento(() => subirFotoMovil(h.archivoAtras, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })); if (rutaAtras?.error) throw new Error(rutaAtras.error.message) }
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
@@ -80,7 +129,10 @@ export default function Contar() {
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       setAviso({ tipo: 'ok', texto: h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.' })
       setHoja(null); await cargar()
-    } catch (e) { setAviso({ tipo: 'rojo', texto: e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.' }) }
+    } catch (e) {
+      if (fallaDeRed(e)) { try { await aCola(h, precio) } catch { setAviso({ tipo: 'rojo', texto: 'No se pudo guardar ni en el celular. Revisa el espacio del teléfono.' }) } }
+      else setAviso({ tipo: 'rojo', texto: e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.' })
+    }
     setGuardando(false)
   }
 
@@ -90,6 +142,7 @@ export default function Contar() {
   return (<>
     <h2>{ctx.sede_nombre}</h2>
     <p className="hint">{ctx.contados} productos contados · {ctx.con_foto} con foto{ctx.ciego ? ' · conteo a ciegas' : ''}</p>
+    <BandaSinConexion cola={cola} onEnviar={async () => { const r = await enviar(); await refrescarCola(); return r }} onDescartar={async id => { await descartar(id) }} />
     {aviso && <div className={`aviso ${aviso.tipo}`} role="status">{aviso.texto}</div>}
     <button className={`btn bloque ${camara ? 'rojo' : ''}`} style={{ minHeight: 68, fontSize: 20 }} onClick={() => setCamara(v => !v)}>{camara ? 'Apagar cámara' : '📷 Escanear código'}</button>
     {camara && !hoja && !pregunta && <EscanerCamara onCodigo={abrir} onError={m => { setAviso({ tipo: 'rojo', texto: m }); setCamara(false) }} />}
@@ -102,7 +155,7 @@ export default function Contar() {
     <h3 style={{ marginTop: 18 }}>Lo último que contaste</h3>
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (
       <div className="lista-cap">{recientes.map(c => (
-        <div key={c.id} className="card"><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}
+        <div key={c.id} className="card"><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}{c.pendiente && <span className="chip" style={{ marginLeft: 6 }}>por enviar</span>}
           <div className="sub">{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · importe ${moneda(Number(c.cantidad) * Number(c.precio_observado))}` : ''}{c.hora ? ` · ${new Date(c.hora).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div>))}</div>)}
 
     {pregunta && (
@@ -112,7 +165,7 @@ export default function Contar() {
           <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
           <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
           <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
-          <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setBusqueda({ codigo: pregunta.codigo, texto: '', lista: null })}>🔎 Ya existe: buscarlo por nombre</button>
+          {pregunta.sinSenal ? <p className="hint">Sin señal no se puede buscar por nombre. Si es un producto de la tienda, intenta con otro código o espera la señal.</p> : <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setBusqueda({ codigo: pregunta.codigo, texto: '', lista: null })}>🔎 Ya existe: buscarlo por nombre</button>}
           <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
         </div>
       </div>)}
@@ -204,7 +257,7 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
               <div style={{ marginTop: 8 }}><label>Modelo <span className="hint">(opcional)</span></label><input value={hoja.modelo ?? ''} onChange={e => setHoja({ ...hoja, modelo: e.target.value, modeloAuto: false })} placeholder="RK-200…" aria-label="Modelo" /></div>
               <div style={{ marginTop: 8 }}><label>Descripción completa <span className="hint">(se llena de las fotos; corrígela)</span></label><textarea value={hoja.descripcion ?? ''} onChange={e => setHoja({ ...hoja, descripcion: e.target.value, descripcionAuto: false })} rows={3} style={{ width: '100%' }} aria-label="Descripción" /></div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{['CH', 'M', 'G', 'XG', 'Única'].map(t => <button key={t} type="button" className={`btn sm ${hoja.talla === t ? '' : 'o'}`} style={{ minHeight: 40 }} onClick={() => setHoja(h => ({ ...h, talla: h.talla === t ? '' : t, tallaAuto: false }))}>{t}</button>)}</div></>
-            : <><h2>{hoja.nombre}</h2><div className="sub">{hoja.ciego ? 'Cuenta a ciegas: no se muestra lo registrado.' : `En el sistema: ${Number(hoja.existenciaSistema ?? 0)} pzas`} · Precio actual: {hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</div></>}
+            : <><h2>{hoja.nombre}</h2><div className="sub">{hoja.sinSenal ? 'Sin señal: se guarda en tu celular y se envía solo.' : hoja.ciego ? 'Cuenta a ciegas: no se muestra lo registrado.' : `En el sistema: ${Number(hoja.existenciaSistema ?? 0)} pzas`} · Precio actual: {hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</div></>}
         </div>
         <button className="btn sm o" onClick={onCerrar} aria-label="Cerrar" style={{ marginLeft: 8 }}>✕</button>
       </div>
