@@ -26,6 +26,7 @@ import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusque
 import EscanerCamara from '../../components/ui/EscanerCamara'
 import { ScanLine, X } from 'lucide-react'
 import { rpc } from '../../lib/api'
+import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
 
@@ -193,6 +194,26 @@ function Historial({ item, onClose }) {
 }
 
 // ── Editor de servicio / producto ────────────────────────────────────────────────────────────────────
+// Copia la foto capturada en el celular (bucket de inventario móvil) a la galería del producto como imagen principal.
+// Es de cortesía: si algo falla, el alta ya quedó hecha y solo se avisa.
+async function copiarFotoALaGaleria(x) {
+  try {
+    const prod = x.producto_id ?? x.producto?.id
+    if (!x.foto_path || !prod) return false
+    const org = String(x.foto_path).split('/')[0]
+    const ya = await supabase.from('producto_imagenes').select('id').eq('producto_id', prod).limit(1)
+    if (ya.data?.length) return false   // ya tiene galería: no se le pisa
+    const d = await supabase.storage.from(BUCKETS.invMovil).download(x.foto_path)
+    if (d.error) throw d.error
+    const path = `${org}/productos/${prod}/movil-${Date.now()}.jpg`
+    const up = await supabase.storage.from(BUCKETS.catalogo).upload(path, d.data, { contentType: d.data.type || 'image/jpeg', upsert: false })
+    if (up.error) throw up.error
+    const r = await insertar('producto_imagenes', { producto_id: prod, path, orden: 0, principal: true })
+    if (r.error) { await supabase.storage.from(BUCKETS.catalogo).remove([path]); throw r.error }
+    return true
+  } catch (e) { toast('Dado de alta, pero no se pudo copiar la foto a la galería: súbela en «Imágenes del producto».'); return false }
+}
+
 function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
   const esServ = kind === 'servicio'
   const tabla = esServ ? 'servicios' : 'productos'
@@ -231,7 +252,8 @@ function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
     const r = await rpc('invm_alta_producto', { p_captura: x.id, p_precio: monto, p_categoria: f.categoria, p_nombre: f.nombre })
     setGuardando(false)
     if (r.error) return toast.error(textoError(r.error))
-    toast.success(`Dado de alta: ${Number(x.cantidad)} pzas en ${x.sede}`); onListo(); onClose()
+    const foto = await copiarFotoALaGaleria(x)
+    toast.success(`Dado de alta: ${Number(x.cantidad)} pzas en ${x.sede}` + (foto ? ' · la foto quedó como imagen principal' : '')); onListo(); onClose()
   }
   const guardarPrecio = async (programado) => {
     if (!id) return toast.error('Guarda primero el servicio o producto')
