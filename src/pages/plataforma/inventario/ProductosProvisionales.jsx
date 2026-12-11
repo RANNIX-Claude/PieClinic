@@ -10,6 +10,8 @@ import DataTable from '../../../components/ui/DataTable'
 import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
 import { useLectura, useProductos, useAccion, msgError, SelectorProducto, qty, num } from './comun'
+// La foto de un producto provisional viene de la captura de inventario móvil (bucket de inventario móvil) o de un conteo en pantalla (comprobantes).
+const firmarFotoProvisional = async (path, seg) => (await urlFirmada(BUCKETS.invMovil, path, seg)) || (await urlFirmada(BUCKETS.comprobantes, path, seg))
 
 const fecha = v => (v ? new Date(v).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 
@@ -25,7 +27,7 @@ export default function ProductosProvisionales() {
     { key: 'conteo_folio', label: 'Conteo', filtro: true },
     { key: 'creado_por_nombre', label: 'Lo capturó' },
     { key: 'provisional_en', label: 'Cuándo', render: f => fecha(f.provisional_en) },
-    { key: 'foto', label: 'Etiqueta', sortable: false, exportar: false, render: f => f.provisional_foto_path ? <button className="btn o sm" onClick={async e => { e.stopPropagation(); const u = await urlFirmada(BUCKETS.comprobantes, f.provisional_foto_path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto.') }}><Eye size={12} /> Ver</button> : '—' },
+    { key: 'foto', label: 'Etiqueta', sortable: false, exportar: false, render: f => f.provisional_foto_path ? <button className="btn o sm" onClick={async e => { e.stopPropagation(); const u = await firmarFotoProvisional(f.provisional_foto_path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto.') }}><Eye size={12} /> Ver</button> : '—' },
     { key: 'acc', label: '', sortable: false, exportar: false, render: f => <button className="btn sm" onClick={e => { e.stopPropagation(); setSel(f) }}>Completar</button> },
   ]
   return (
@@ -46,7 +48,7 @@ function Completar({ prov, productos, categorias, onClose }) {
   const [foto, setFoto] = useState(null)
   // si el precio de venta ya se puso al contarlo, llega precargado
   useEffect(() => { let vivo = true; leer('prp_productos', { sedeCol: false, filtros: { id: prov.id }, columnas: 'id,precio_lista', limite: 1 }).then(r => { const p = r.data?.[0]?.precio_lista; if (vivo && p != null) setF(x => (x.precio === '' ? { ...x, precio: String(Number(p)) } : x)) }); return () => { vivo = false } }, [prov.id])
-  useEffect(() => { let vivo = true; if (prov.provisional_foto_path) urlFirmada(BUCKETS.comprobantes, prov.provisional_foto_path, 600).then(u => vivo && setFoto(u)); return () => { vivo = false } }, [prov.provisional_foto_path])
+  useEffect(() => { let vivo = true; if (prov.provisional_foto_path) firmarFotoProvisional(prov.provisional_foto_path, 600).then(u => vivo && setFoto(u)); return () => { vivo = false } }, [prov.provisional_foto_path])
   const listo = modo === 'duplicado' ? !!dup : f.nombre.trim() && f.categoria && num(f.precio) > 0
   const guardar = async () => {
     const r = await correr(() => rpc('producto_provisional_completar', { p_producto: prov.id, p_nombre: f.nombre, p_marca: f.marca, p_categoria: f.categoria, p_costo: num(f.costo), p_precio: num(f.precio), p_duplicado_de: modo === 'duplicado' ? dup : null }),
