@@ -93,6 +93,7 @@ export async function leerFotoProducto(imagen, { alAvanzar } = {}) {
   try {
     const { data } = await worker.recognize(imagen)
     const lineas = (data.lines ?? []).map(l => ({ text: l.text, confidence: l.confidence, altura: (l.bbox?.y1 ?? 0) - (l.bbox?.y0 ?? 0) }))
-    return { nombres: nombresSugeridos(lineas), codigos: codigosDeTexto(data.text), precios: preciosDeTexto(data.text), texto: data.text ?? '' }
+    const legibles = lineas.map(l => String(l.text ?? '').replace(/[|_~=<>{}[\]\\*#@]/g, ' ').replace(/\s+/g, ' ').trim()).filter(t => t.length >= 3 && t.length <= 80 && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(t)).slice(0, 12)
+    return { nombres: nombresSugeridos(lineas), lineas: legibles, codigos: codigosDeTexto(data.text), precios: preciosDeTexto(data.text), texto: data.text ?? '' }
   } finally { await worker.terminate().catch(() => {}) }
 }
