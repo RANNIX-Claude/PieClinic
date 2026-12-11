@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 362 || n === 350 || n === 351 || n === 352 || n === 353));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 362 || n === 363 || n === 350 || n === 351 || n === 352 || n === 353));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -148,6 +148,13 @@ ok(df.fa?.endsWith("f10b.jpg") && df.modelo === "RK-200" && df.d.includes("neopr
 const lv2 = (await como(U.admin, `select piefirme.invm_levantamiento(null, 500) r`)).rows[0].r.find(x => x.codigo === "INT-2FOTOS");
 ok(lv2 && lv2.foto_atras_path && lv2.modelo === "RK-200" && lv2.color === "Beige", "el levantamiento trae foto de atrás, modelo, talla y color");
 await falla(U.inv, `select piefirme.invm_producto_nuevo('INT-2F-MAL', 'X producto', 1, 10, '${ORG}/${A}/productos/a.jpg', null, null, 'otra-org/${A}/productos/b.jpg')`, "ruta", "la foto de atrás de otra organización se rechaza");
+
+console.log("Catálogo para trabajar sin conexión");
+const cat = (await como(U.inv, `select piefirme.invm_catalogo() r`)).rows[0].r;
+ok(Array.isArray(cat.productos) && cat.productos.length > 0 && cat.productos[0].i && "n" in cat.productos[0], "el inventarista baja el catálogo compacto");
+ok(!JSON.stringify(cat).includes("costo"), "el catálogo no trae costos");
+ok(cat.productos.some(x => x.c === "INT-2FOTOS" || x.s === "PROV-INT-2FOTOS"), "incluye también los productos provisionales");
+await falla(U.rec, `select piefirme.invm_catalogo()`, "", "quien no es inventarista no baja el catálogo")
 
 console.log("Buscar por nombre y ligar código");
 const bn = (await como(U.inv, `select piefirme.invm_buscar_nombre('bastón', 10) r`)).rows[0].r;
