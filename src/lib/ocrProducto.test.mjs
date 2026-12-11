@@ -53,3 +53,11 @@ test('codigosDeTexto también reconoce códigos alfanuméricos de proveedor', ()
   assert.ok(r.includes('SC-675'))
   assert.ok(!r.includes('COLLARÍN'))
 })
+
+test('nombresSugeridos prefiere el renglón en español cuando el empaque trae inglés y español', () => {
+  const r = nombresSugeridos([
+    { text: 'MAGNETIC SHOULDER SUPPORT', confidence: 92, altura: 44 },
+    { text: 'SOPORTE PARA HOMBRO CON MAGNETICO', confidence: 88, altura: 30 },
+  ])
+  assert.match(r[0], /soporte para hombro/i)
+})

@@ -69,11 +69,16 @@ export function preciosDeTexto(texto) {
  * Gana el texto más grande y más seguro, que en un empaque casi siempre es la marca o el nombre del producto.
  * Devuelve hasta 3 opciones: la mejor línea, la mejor línea con su vecina inmediata (nombre en dos renglones) y la siguiente mejor.
  */
+// Idioma probable de un renglón del empaque: el nombre del producto se sugiere en ESPAÑOL (muchos empaques traen el texto en inglés y en español).
+const PAL_ES = /\b(para|con|de|del|la|el|los|las|sin|por|soporte|hombro|hombros|rodilla|rodillera|tobillo|tobillera|mu[ñn]eca|mu[ñn]equera|codo|codera|espalda|faja|magn[eé]tic[oa]s?|crema|plantillas?|calcetines|zapatos?|pie|pies|u[ñn]as?|dolor|alivio|cuidado|talla|ajustable|elastic[oa]|ortopedic[oa])\b/gi
+const PAL_EN = /\b(the|for|with|and|support|shoulder|knee|ankle|wrist|elbow|back|brace|cream|insoles?|socks?|shoes?|foot|feet|pain|care|relief|magnetic|professional|advanced|core|quality|adjustable|size)\b/gi
+export const esEspanol = t => { const es = (String(t).match(PAL_ES) ?? []).length + (/[áéíóúñ¿¡]/i.test(t) ? 1 : 0), en = (String(t).match(PAL_EN) ?? []).length; return es > en ? 1 : en > es ? -1 : 0 }
+
 export function nombresSugeridos(lineas, { max = 3 } = {}) {
   const buenas = (lineas ?? [])
     .map((l, i) => ({ i, texto: String(l.text ?? '').replace(/[|_~=<>{}[\]\\*#@]/g, ' ').replace(/\s+/g, ' ').trim(), conf: Number(l.confidence ?? 0), altura: Number(l.altura ?? 0) }))
     .filter(l => l.texto.length >= 4 && l.texto.length <= 60 && soloLetras(l.texto) / l.texto.length >= 0.6 && l.conf >= 55 && !RUIDO.test(l.texto))
-    .map(l => ({ ...l, puntos: (l.altura || 10) * (l.conf / 100) * (soloLetras(l.texto) / l.texto.length) }))
+    .map(l => ({ ...l, puntos: (l.altura || 10) * (l.conf / 100) * (soloLetras(l.texto) / l.texto.length) * (esEspanol(l.texto) > 0 ? 3 : esEspanol(l.texto) < 0 ? 0.35 : 1) }))
     .sort((a, b) => b.puntos - a.puntos)
   const salida = []
   const poner = t => { const n = acomodarMayusculas(t); if (n && !salida.includes(n)) salida.push(n) }

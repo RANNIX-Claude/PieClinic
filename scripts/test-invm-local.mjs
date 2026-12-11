@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 350 || n === 351 || n === 352 || n === 353));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 350 || n === 351 || n === 352 || n === 353));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -140,6 +140,15 @@ console.log("Talla y color del producto nuevo");
 await como(U.inv, `select piefirme.invm_producto_nuevo('INT-TALLA', 'Soporte hombro magnético', 1, 900, '${ORG}/${A}/productos/f9.jpg', 'M', 'Negro')`);
 const tl = (await como(U.admin, `select talla, color from piefirme.productos where sku = 'PROV-INT-TALLA'`)).rows[0];
 ok(tl.talla === "M" && tl.color === "Negro", "guarda talla y color del producto nuevo");
+
+console.log("Buscar por nombre y ligar código");
+const bn = (await como(U.inv, `select piefirme.invm_buscar_nombre('bastón', 10) r`)).rows[0].r;
+ok(bn.length >= 1 && bn[0].nombre && !JSON.stringify(bn).includes("costo"), "busca por nombre y no trae costos");
+const pid = bn[0].id;
+await como(U.inv, `select piefirme.invm_ligar_codigo('${pid}', 'EAN-LIGADO-1')`);
+ok((await como(U.inv, `select piefirme.invm_buscar('EAN-LIGADO-1') r`)).rows[0].r?.id === pid || JSON.stringify((await como(U.inv, `select piefirme.invm_buscar('EAN-LIGADO-1') r`)).rows[0].r).includes(pid), "el código ligado ya encuentra el producto");
+await falla(U.inv, `select piefirme.invm_ligar_codigo('${(await como(U.admin, `select id from piefirme.productos where nombre = 'Crema nueva'`)).rows[0].id}', 'EAN-LIGADO-1')`, "otro producto", "un código no se liga a dos productos");
+ok((await como(U.inv, `select piefirme.invm_buscar_nombre('ba', 10) r`)).rows[0].r.length === 0, "con menos de 3 letras no busca");
 
 console.log("Alta de producto nuevo");
 const cap = (await como(U.admin, `select k.id, k.producto_id from piefirme.conteo_capturas k join piefirme.productos p on p.id = k.producto_id where p.nombre = 'Crema nueva'`)).rows[0];
