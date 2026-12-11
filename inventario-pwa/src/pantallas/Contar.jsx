@@ -30,6 +30,7 @@ export default function Contar() {
   const [codigo, setCodigo] = useState('')
   const [camara, setCamara] = useState(false)
   const [hoja, setHoja] = useState(null)
+  const [busqueda, setBusqueda] = useState(null)   // búsqueda por nombre para ligar el código escaneado a un producto existente
   const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
   const [guardando, setGuardando] = useState(false)
@@ -52,6 +53,13 @@ export default function Contar() {
     const d = r.data
     setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego,
       cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null })
+  }
+  const ligar = async p => {
+    const codigo = busqueda.codigo
+    const r = await conReintento(() => rpc('invm_ligar_codigo', { p_producto: p.id, p_codigo: codigo }))
+    if (r.error) return setBusqueda(b => ({ ...b, error: mensajeAmable(r.error.message) }))
+    setBusqueda(null); setPregunta(null); setAviso({ tipo: 'ok', texto: `Código ligado a «${p.nombre}».` })
+    await abrir(codigo)
   }
   const guardar = async () => {
     const h = hoja
@@ -102,7 +110,26 @@ export default function Contar() {
           <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
           <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
           <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
+          <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setBusqueda({ codigo: pregunta.codigo, texto: '', lista: null })}>🔎 Ya existe: buscarlo por nombre</button>
           <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
+        </div>
+      </div>)}
+    {busqueda && (
+      <div className="hoja" role="dialog" aria-modal="true" aria-label="Buscar producto por nombre">
+        <div className="card">
+          <h2>Buscar por nombre</h2>
+          <p className="hint">Al elegirlo se le agrega el código <b>{busqueda.codigo}</b> y sigues con el conteo.</p>
+          <form onSubmit={async e => { e.preventDefault(); const r = await rpc('invm_buscar_nombre', { p_texto: busqueda.texto, p_limite: 15 }); setBusqueda(b => ({ ...b, lista: r.error ? [] : r.data ?? [], error: r.error?.message })) }} style={{ display: 'flex', gap: 8 }}>
+            <input autoFocus value={busqueda.texto} onChange={e => setBusqueda(b => ({ ...b, texto: e.target.value }))} placeholder="Nombre, marca o ID (3 letras o más)" aria-label="Nombre del producto" />
+            <button className="btn" type="submit" style={{ width: 100 }} disabled={busqueda.texto.trim().length < 3}>Buscar</button>
+          </form>
+          {busqueda.error && <div className="aviso rojo" role="alert">{busqueda.error}</div>}
+          {busqueda.lista && !busqueda.lista.length && <p className="hint">No hay coincidencias. Prueba otra palabra o agrégalo como producto nuevo.</p>}
+          {(busqueda.lista ?? []).map(p => (
+            <button key={p.id} type="button" className="btn o bloque" style={{ textAlign: 'left', marginTop: 8, height: 'auto', padding: '10px 12px' }} onClick={() => ligar(p)}>
+              <b>{p.nombre}</b><div className="hint" style={{ margin: 0 }}>{[p.sku, p.marca, p.talla && `talla ${p.talla}`, p.color].filter(Boolean).join(' · ')}{p.tiene_codigo ? ' · ya tiene otro código' : ''}</div>
+            </button>))}
+          <button className="btn o bloque" style={{ marginTop: 12 }} onClick={() => setBusqueda(null)}>Cancelar</button>
         </div>
       </div>)}
     {hoja && <Hoja hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} />}
