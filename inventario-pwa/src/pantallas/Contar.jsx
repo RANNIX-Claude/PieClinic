@@ -10,6 +10,19 @@ import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 
 const moneda = n => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }))
 
+const transitorio = m => /HTTP 5\d\d|Failed to fetch|NetworkError|Load failed|network|timeout|tiempo/i.test(String(m || ''))
+const mensajeAmable = m => (transitorio(m) ? 'Falló la conexión con el servidor. Revisa tu señal y vuelve a intentar; no se perdió lo capturado.' : m)
+// Reintenta (hasta 3 veces) cuando el fallo es de red o del servidor; funciona con funciones que devuelven {error} o que lanzan.
+async function conReintento(fn) {
+  let ultimo
+  for (let i = 0; i < 3; i++) {
+    try { const r = await fn(); if (!(r && r.error && transitorio(r.error.message))) return r; ultimo = r } catch (e) { if (!transitorio(e.message)) throw e; ultimo = { error: { message: e.message } } }
+    await new Promise(ok => setTimeout(ok, 1200 * (i + 1)))
+  }
+  if (ultimo?.error) return ultimo
+  throw new Error('Falló la conexión')
+}
+
 export default function Contar() {
   const [ctx, setCtx] = useState(null)
   const [errCtx, setErrCtx] = useState(null)
@@ -47,12 +60,14 @@ export default function Contar() {
     setGuardando(true); setAviso(null)
     try {
       let ruta = h.fotoPath ?? null
-      if (h.archivo) ruta = await subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })
+      if (h.archivo) ruta = await conReintento(() => subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }))
       const precio = h.precio === '' ? null : Number(h.precio)
+      // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
+      let reintentos = 0
       const r = h.nuevo
-        ? await rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta })
-        : await rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta })
-      if (r.error) throw new Error(r.error.message)
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null }) })
+        : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta }))
+      if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       setAviso({ tipo: 'ok', texto: h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.' })
       setHoja(null); await cargar()
     } catch (e) { setAviso({ tipo: 'rojo', texto: e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.' }) }
@@ -72,7 +87,7 @@ export default function Contar() {
       <input value={codigo} onChange={e => setCodigo(e.target.value)} placeholder="Código, SKU o lector" aria-label="Código del producto" />
       <button className="btn" type="submit" style={{ width: 110 }}>Buscar</button>
     </form>
-    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
+    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
 
     <h3 style={{ marginTop: 18 }}>Lo último que contaste</h3>
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (
@@ -86,7 +101,7 @@ export default function Contar() {
           <h2>El producto no existe</h2>
           <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
           <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
-          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
+          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
           <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
         </div>
       </div>)}
@@ -134,7 +149,12 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
       <div className="fila sp" style={{ alignItems: 'flex-start' }}>
         <div style={{ flex: 1 }}>
           {hoja.nuevo
-            ? <><span className="chip a">PRODUCTO NUEVO · {hoja.codigo}</span><input value={hoja.nombre} onChange={cambio('nombre')} placeholder="Nombre del producto" aria-label="Nombre del producto" style={{ marginTop: 8 }} /></>
+            ? <><span className="chip a">PRODUCTO NUEVO · {hoja.codigo}</span><textarea value={hoja.nombre} onChange={e => setHoja({ ...hoja, nombre: e.target.value, nombreAuto: false })} rows={3} placeholder="Nombre completo del producto" aria-label="Nombre del producto" style={{ marginTop: 8, width: '100%', fontSize: 18, lineHeight: 1.3, resize: 'vertical' }} />
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <div style={{ flex: 1 }}><label>Talla <span className="hint">(opcional)</span></label><input value={hoja.talla ?? ''} onChange={cambio('talla')} placeholder="CH, M, G, 27…" aria-label="Talla" /></div>
+                <div style={{ flex: 1 }}><label>Color <span className="hint">(opcional)</span></label><input value={hoja.color ?? ''} onChange={cambio('color')} placeholder="Negro…" aria-label="Color" /></div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{['CH', 'M', 'G', 'XG', 'Única'].map(t => <button key={t} type="button" className={`btn sm ${hoja.talla === t ? '' : 'o'}`} style={{ minHeight: 40 }} onClick={() => setHoja(h => ({ ...h, talla: h.talla === t ? '' : t }))}>{t}</button>)}</div></>
             : <><h2>{hoja.nombre}</h2><div className="sub">{hoja.ciego ? 'Cuenta a ciegas: no se muestra lo registrado.' : `En el sistema: ${Number(hoja.existenciaSistema ?? 0)} pzas`} · Precio actual: {hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</div></>}
         </div>
         <button className="btn sm o" onClick={onCerrar} aria-label="Cerrar" style={{ marginLeft: 8 }}>✕</button>
@@ -158,7 +178,8 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
       <label className="btn o bloque" style={{ cursor: 'pointer', margin: 0 }}>{vista ? 'Cambiar foto' : '📸 Tomar foto'}
         <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto} /></label>
       {leyendo != null && <div className="aviso info" style={{ marginTop: 8 }}>Leyendo la foto… {leyendo}%</div>}
-      {hoja.nuevo && sug && <div className="hint" style={{ marginTop: 8 }}>{sug.nombres?.length ? <>Sugerencias de nombre: {sug.nombres.map(n => <button key={n} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0' }} onClick={() => setHoja(h => ({ ...h, nombre: n, nombreAuto: false }))}>{n}</button>)}</> : 'No se pudo leer el nombre: escríbelo a mano.'}</div>}
+      {hoja.nuevo && sug && <div className="hint" style={{ marginTop: 8 }}>{sug.nombres?.length ? <>Sugerencias de nombre: {sug.nombres.map(n => <button key={n} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0' }} onClick={() => setHoja(h => ({ ...h, nombre: n, nombreAuto: false }))}>{n}</button>)}</> : 'No se pudo leer el nombre: escríbelo a mano.'}
+        {sug.lineas?.length > 0 && <div style={{ marginTop: 8 }}>Toca las líneas que faltan para <b>agregarlas al nombre</b>: {sug.lineas.map(l => <button key={l} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0', textAlign: 'left' }} onClick={() => setHoja(h => ({ ...h, nombre: `${(h.nombre || '').trim()} ${l}`.trim(), nombreAuto: false }))}>+ {l}</button>)}</div>}</div>}
       <button className="btn bloque" disabled={guardando} onClick={onGuardar} style={{ marginTop: 20 }}>{guardando ? 'Guardando…' : 'Guardar'}</button>
     </div>
   )
