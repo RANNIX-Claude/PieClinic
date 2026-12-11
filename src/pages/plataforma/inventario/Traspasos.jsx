@@ -23,6 +23,7 @@ import { useLectura, useProductos, useAccion, msgError, SelectorProducto, num, q
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
 import RespaldosTraspaso from './RespaldosTraspaso'
+import PorSurtir from './PorSurtir'
 import QRCode from 'qrcode'
 import { leer, leerUno } from '../../../lib/api'
 import { imprimirHtml } from '../../comercial/componentes/ticket'
@@ -91,6 +92,7 @@ export default function Traspasos() {
         acciones={<><button className="btn o" onClick={() => { setErrCam(''); setCamara(c => !c) }}>{camara ? <><CameraOff size={14} /> Cerrar cámara</> : <><ScanLine size={14} /> Escanear vale</>}</button>{puedeOperar && <button className="btn" onClick={() => setEditor({ id: null })}><Plus size={14} /> Nuevo traspaso</button>}</>} />
       {camara && <div className="card" style={{ marginBottom: 12 }}><div style={{ fontSize: 13 }}>Apunta al QR del vale que viene en el paquete: se abre el traspaso para recibirlo.</div><EscanerCamara onError={m => { setErrCam(m); setCamara(false) }} onCodigo={txt => { const folio = folioDeCodigo(txt); const hit = t.filas.find(f => (f.folio ?? '').toUpperCase() === folio); if (hit) { setCamara(false); setDetalle(hit.id) } else toast.error(`No encontré el traspaso ${folio} entre los de tus sucursales`) }} />{errCam && <div style={{ color: 'var(--red)', fontSize: 13 }}>{errCam}</div>}</div>}
       {(rol === 'administrador' || rol === 'supervisor') && <MonitoreoTraspasos filas={t.filas} onAbrir={setDetalle} />}
+      {rol !== 'operario' && <PorSurtir traspasos={t.filas} onAbrir={setDetalle} />}
       {rol === 'operario' && <div className="card" style={{ marginBottom: 12, fontSize: 13 }}>Los traspasos los atiende la encargada de la sucursal. Aquí no verás traspasos.</div>}
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
         <KPICard title="Solicitudes por atender" value={k.solic} subtitle="otra sucursal pidió producto" icon={Inbox} color="var(--accent2)" loading={t.cargando} />
