@@ -1,0 +1,88 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual del propietario · Inventario inicial y traspasos</title><link rel="stylesheet" href="_estilo.css"></head><body>
+<header><h1>Manual del propietario</h1><p>Pie Clinic · Inventario inicial de las 7 sucursales, altas de producto y traspasos entre tiendas</p></header>
+
+<div class="nota"><b>Cómo funciona, en resumen:</b> cada sucursal cuenta con el celular (el colaborador, ver su manual). Tú revisas lo capturado, completas los productos nuevos, apruebas precios y, con un botón, <b>aplicas</b>: la existencia y los precios entran al catálogo y al inventario de cada sucursal. Hasta que aplicas, el inventario real no cambia.</div>
+
+<h2>1 · Antes de empezar</h2>
+<ul>
+<li>Entra a la aplicación web con tu usuario de administrador. Los menús de esta guía están en <b>INVENTARIO</b> y <b>PRODUCTOS</b>.</li>
+<li>Los <b>costos</b> solo los ven el administrador y el supervisor. Los colaboradores nunca los ven.</li>
+<li>La supervisora ve el consolidado de su sucursal en solo lectura; <b>solo Administración aplica</b>.</li>
+</ul>
+
+<h2>2 · Abrir el conteo y dar de alta a los colaboradores</h2>
+<ol>
+<li>Menú <b>Inventario › Inventario móvil (revisión)</b>.</li>
+<li>Pestaña <b>Avance</b>: toca <b class="btn">Abrir conteo en todas las sucursales</b>. Se abre el conteo inicial de cada sucursal <b>sin cortar las ventas</b>. Opción «a ciegas»: el colaborador no ve lo que el sistema tiene registrado (recomendado en una segunda pasada).</li>
+<li>Pestaña <b>Personas</b>: aquí apruebas a quien se registre por la liga o habilitas a un usuario existente y le asignas su <b>sucursal</b>. Cada colaborador cuenta solo en la suya.</li>
+<li>Pestaña <b>Ligas</b>: genera la liga de invitación de cada sucursal y mándala (WhatsApp). Cada persona se registra y tú la apruebas.</li>
+</ol>
+
+<h2>3 · Seguir el avance</h2>
+<ul>
+<li><b>Avance</b>: por sucursal, productos contados contra el catálogo, con foto, productos nuevos, precios pendientes y cuándo fue la última captura.</li>
+<li><b>Levantamiento</b>: cada captura con hora, sucursal, persona, producto (marca NUEVO), piezas, precio visto, importe, existencia del sistema y foto. Se puede filtrar por sucursal, buscar y exportar a CSV.</li>
+<li><b>Precios</b>: lo que cada persona vio en el anaquel es una <b>propuesta</b>. Aquí apruebas o rechazas (una por una o varias). Al aprobar, el precio nuevo queda en el catálogo con su histórico.</li>
+</ul>
+
+<h2>4 · Inventario inicial (consolidado)</h2>
+<p>Menú <b>Inventario › Inventario inicial (consolidado)</b>. Es la vista del 100 % de lo capturado por las sucursales.</p>
+<ul>
+<li><b>Tarjetas:</b> sucursales con captura, productos distintos, piezas, valor a precio de venta y valor a costo.</li>
+<li><b>Por sucursal:</b> estado (Por aplicar / Aplicado), productos, piezas, valor y cuántos productos provisionales faltan por completar.</li>
+<li><b>Detalle por sucursal</b> o <b>Consolidado por producto</b> (una columna por sucursal con sus piezas). Filtros por sucursal y buscador.</li>
+<li>En precio, «propuesto» indica que la captura trae un precio distinto al del catálogo.</li>
+</ul>
+<h3>Aplicar</h3>
+<ol>
+<li>Si una sucursal tiene <b>productos provisionales</b>, primero complétalos (sección 5). Esa sucursal no se aplica hasta entonces.</li>
+<li>Toca <b class="btn">Aplicar</b> en una sucursal, o <b class="btn">Aplicar todas las sucursales</b>.</li>
+<li>El sistema aprueba los precios propuestos, cierra las zonas de captura y mete la existencia al inventario de cada sucursal. Verás un resultado por sucursal: movimientos, puestos en cero y valor.</li>
+</ol>
+<div class="aviso"><b>Cuidado:</b> lo que no se contó y tenía existencia <b>queda en cero</b>. Revisa el avance (sección 3) antes de aplicar. Aplicar no se puede deshacer; los ajustes quedan en movimientos de inventario.</div>
+<div class="nota">Si dos sucursales proponen precios distintos para el mismo producto, se aplica el más reciente; el otro queda pendiente en la pestaña Precios.</div>
+
+<h2>5 · Productos nuevos (provisionales)</h2>
+<p>Cuando un colaborador captura un producto que no existe, queda <b>provisional</b>. En <b>Productos › Productos provisionales</b> lo completas: nombre, línea, marca y precio de lista; o lo marcas como duplicado de uno existente (se suman sus piezas al producto correcto).</p>
+
+<h2>6 · Productos sin código de barras y etiquetas</h2>
+<ol>
+<li>Menú <b>Productos › Alta sin código de barras</b>.</li>
+<li>Captura nombre, línea, precio y lo que tengas (marca, modelo, color, talla, costo, IVA). Toca <b class="btn">Dar de alta y asignar código</b>.</li>
+<li>El sistema le asigna un <b>código interno</b> de 13 dígitos que empieza con 2. El producto queda activo, con precio, y se lee en Caja, traspasos y conteos.</li>
+<li>Abajo, en «Etiquetas por imprimir», pon cuántas etiquetas quieres de cada producto (puedes pedir de más) y toca <b class="btn">Lanzar a impresión</b>: se abre «Etiquetas de productos» con la tanda lista. Elige formato (hoja de 30 o 65, o etiquetadora térmica), imprime al 100 % y pégalas.</li>
+</ol>
+
+<h2>7 · Producto que no está en el momento de cobrar</h2>
+<p>En <b>Caja › Cobro</b>, si buscas o escaneas un producto y no existe, aparece <b class="btn">¿No está? Dar de alta el producto</b> (y también «+ Dar de alta un producto nuevo» dentro de la lista de productos). Se abre una ventana: nombre, precio, línea y, si lo escaneaste, conserva su código; si no, se le asigna uno interno. Al guardar, <b>se agrega solo al ticket</b>.</p>
+<div class="nota">Pueden hacerlo el administrador y la <b>encargada</b> de sucursal. El operario debe pedírselo a la encargada. Cada alta queda en la bitácora.</div>
+
+<h2>8 · Traspasos entre tiendas</h2>
+<p>Menú <b>Inventario › Traspasos</b>. Centenario (o cualquier sucursal) puede actuar como almacén.</p>
+<ol>
+<li><b>Solicitud:</b> la encargada de una sucursal pide producto a otra, con fecha requerida.</li>
+<li><b>Por surtir:</b> quien surte ve arriba todas las solicitudes pendientes <b>sumadas por producto</b>, con la existencia y el faltante, y un botón por cada tienda para abrir su traspaso.</li>
+<li><b>Atender y enviar:</b> la encargada que surte prepara el paquete con lo que sí tiene (si piden 21 y hay 20, surte 20) y lo envía. Al enviar se descuenta de su inventario y se imprime el vale/ticket con QR para que lo firme quien envía.</li>
+<li><b>Recibir:</b> la encargada de la tienda que recibe escanea el vale y <b>palomea cada partida</b> con lo que realmente llegó. No se puede confirmar sin palomear todas. Al confirmar, la mercancía se suma a su inventario.</li>
+<li><b>Diferencias:</b> si llegó menos, se resuelve con nota obligatoria: <i>llegó después</i> (entra a la tienda que recibe), <i>regresa al origen</i> (vuelve a la que envió) o <i>pérdida</i> (no mueve inventario y solo la asume Administración).</li>
+</ol>
+<div class="ok"><b>Monitoreo:</b> como propietario o supervisora, arriba ves lo atorado: solicitudes sin atender, atendidos sin enviar, enviados sin recibir o sin vale firmado, y diferencias sin resolver.</div>
+<table>
+<tr><th>Rol</th><th>Qué puede hacer con traspasos</th></tr>
+<tr><td>Administrador</td><td>Todo, incluida la pérdida de diferencias.</td></tr>
+<tr><td>Encargada de sucursal</td><td>Solicitar, atender, enviar y recibir los de su sucursal.</td></tr>
+<tr><td>Supervisora</td><td>Ver y monitorear su sucursal (solo lectura).</td></tr>
+<tr><td>Operario</td><td>No ve traspasos.</td></tr>
+</table>
+
+<h2>9 · Lista de verificación para arrancar</h2>
+<ol>
+<li>Cada sucursal con su <b>código corto</b> confirmado y su colaborador con usuario y sucursal.</li>
+<li>Conteo abierto en todas las sucursales (sección 2).</li>
+<li>Colaboradores capturan; tú revisas Avance y Levantamiento.</li>
+<li>Provisionales completados y precios aprobados.</li>
+<li>Aplicar sucursal por sucursal (o todas) y revisar el resultado.</li>
+<li>Etiquetas impresas para los productos sin código.</li>
+</ol>
+<div class="pie">Pie Clinic · RANNIX · Manual del propietario — inventario inicial y traspasos</div>
+</body></html>

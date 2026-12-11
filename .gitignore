@@ -20,3 +20,5 @@ tests/corridas/*/evidencias/
 docs/formatos_reales/
 Doc/
 podix/docs/portalweb/
+
+docs/GUIA_PRUEBAS_*

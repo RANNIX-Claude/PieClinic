@@ -1,0 +1,14 @@
+@page { size: Letter; margin: 14mm 15mm; }
+*{box-sizing:border-box} body{font-family:Segoe UI,Arial,sans-serif;color:#1f1f2b;font-size:11.5pt;line-height:1.45;margin:0}
+header{background:#7f5fa8;color:#fff;padding:16px 20px;border-radius:10px;margin-bottom:12px}
+header h1{margin:0;font-size:20pt} header p{margin:3px 0 0;font-size:10.5pt;opacity:.95}
+h2{font-size:14pt;color:#5d3f87;border-bottom:2px solid #7f5fa8;padding-bottom:3px;margin:18px 0 6px;break-after:avoid}
+h3{font-size:12pt;color:#3d2a5c;margin:12px 0 4px;break-after:avoid}
+ol,ul{margin:4px 0 6px 20px;padding:0} li{margin:3px 0}
+.aviso{border-left:5px solid #c0392b;background:#fdecea;padding:7px 11px;margin:8px 0;border-radius:4px;break-inside:avoid}
+.ok{border-left:5px solid #1a7f4b;background:#e8f6ee;padding:7px 11px;margin:8px 0;border-radius:4px;break-inside:avoid}
+.nota{border-left:5px solid #7f5fa8;background:#f1ecf8;padding:7px 11px;margin:8px 0;border-radius:4px;break-inside:avoid}
+table{width:100%;border-collapse:collapse;margin:6px 0;break-inside:avoid} td,th{border:1px solid #cfc6dc;padding:5px 8px;text-align:left;vertical-align:top;font-size:10.5pt} th{background:#ede7f5}
+b.btn{background:#7f5fa8;color:#fff;border-radius:5px;padding:0 6px;font-weight:600} b.rojo{background:#c0392b;color:#fff;border-radius:5px;padding:0 6px;font-weight:600}
+code{background:#f3f0f8;padding:0 4px;border-radius:3px}
+.pie{margin-top:16px;font-size:9.5pt;color:#666;text-align:center}
