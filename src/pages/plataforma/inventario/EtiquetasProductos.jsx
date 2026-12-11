@@ -124,6 +124,18 @@ export default function EtiquetasProductos() {
     const p = q.filas.find(x => x.sku === skuInicial)
     if (p) { setTexto(skuInicial); setSel(s => (s[p.id] ? s : { ...s, [p.id]: 1 })) }
   }, [skuInicial, q.filas])
+  // ?sel=id:n,id:n (desde «Alta sin código de barras»): llega con la tanda armada; se refresca el catálogo para ver los productos recién creados
+  const selInicial = sp.get("sel")
+  const refrescado = useRef(false)
+  useEffect(() => { if (selInicial && !refrescado.current) { refrescado.current = true; q.refrescar() } }, [selInicial]) // eslint-disable-line react-hooks/exhaustive-deps
+  const aplicadoSel = useRef(false)
+  useEffect(() => {
+    if (!selInicial || aplicadoSel.current || !q.filas.length) return
+    const pares = selInicial.split(",").map(x => x.split(":")).filter(([id, n]) => id && Number(n) > 0)
+    if (!pares.every(([id]) => q.filas.some(p => p.id === id))) return   // aún no llega el catálogo actualizado
+    aplicadoSel.current = true
+    setSel(Object.fromEntries(pares.map(([id, n]) => [id, Math.min(500, Math.floor(Number(n)))])))
+  }, [selInicial, q.filas])
   const [nodo, setNodo] = useState(null)
   const [imprimiendo, setImprimiendo] = useState(false)
   useEffect(() => { const d = document.createElement('div'); d.className = 'hoja-print'; document.body.appendChild(d); setNodo(d); return () => d.remove() }, [])
