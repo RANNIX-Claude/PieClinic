@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || (n >= 342 && n <= 344) || (n >= 350 && n <= 357) || n === 362 || n === 363 || n === 364 || n === 365));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || (n >= 342 && n <= 344) || (n >= 350 && n <= 357) || n === 362 || n === 363 || n === 364 || n === 365 || n === 366));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -108,7 +108,10 @@ ok(/^2\d{12}$/.test(alta.codigo_barras), `código interno de 13 dígitos que emp
 }
 const alta2 = (await como(U.admin, `select piefirme.producto_alta_interno('Calcetín 2', 'Cuidado en casa', 90) as r`)).rows[0].r;
 ok(alta2.codigo_barras !== alta.codigo_barras, "cada alta genera un código distinto");
-await falla(U.enc, `select piefirme.producto_alta_interno('X', 'Ortopedia', 10)`, "solo Administración", "la encargada no da de alta productos");
+const enc1 = (await como(U.enc, `select piefirme.producto_alta_interno('Pomada nueva', 'Ortopedia', 120, p_codigo => '7501234567890') as r`)).rows[0].r;
+ok(enc1.codigo_barras === '7501234567890' && enc1.sku === 'INT-7501234567890', "la encargada da de alta desde Caja conservando el código escaneado");
+await falla(U.enc, `select piefirme.producto_alta_interno('Otra', 'Ortopedia', 5, p_codigo => '7501234567890')`, "ya existe", "no se duplica un código existente");
+await falla(U.sup, `select piefirme.producto_alta_interno('X', 'Ortopedia', 10)`, "solo Administración", "la supervisora no da de alta productos");
 await falla(U.admin, `select piefirme.producto_alta_interno('X', 'Ortopedia', 0)`, "precio", "exige precio mayor que cero");
 await falla(U.admin, `select piefirme.producto_alta_interno('X', 'Por clasificar', 10)`, "línea", "exige una línea real");
 

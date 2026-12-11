@@ -22,6 +22,7 @@ import PinModal from './PinModal'
 import ClaveSupervisorModal from './ClaveSupervisorModal'
 import { parametrosCaja, PARAMETROS_CAJA_OMISION, topeSinClave, precioNecesitaClave } from '../../../lib/comercial/cajaControl'
 import CajaCaracteristicas, { recomponer } from './CajaCaracteristicas'
+import AltaProductoCaja from './AltaProductoCaja'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil } from './comun'
 import { ticketHtml, imprimirHtml } from './ticket'
@@ -65,6 +66,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [panel, setPanel] = useState(null)       // 'citas' | 'mas' | null
   const [abiertas, setAbiertas] = useState(() => new Set())  // líneas con el detalle de precio/descuento abierto
   const buscaRef = useRef(null)
+  const [altaProd, setAltaProd] = useState(null)   // { inicial } = ventana «Dar de alta producto» abierta (solo Administración y encargada)
+  const puedeAltaProd = rol === 'administrador' || rol === 'encargado'
   const clienteRef = useRef(null)   // paso 1: el cursor empieza aquí en cada ticket nuevo
   useEffect(() => {
     if (!sedeActivaId) return
@@ -414,7 +417,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
             </div>
           )}
         </div>
-        {busca.trim().length >= 2 && resFiltrados.length === 0 && <div className="text-muted" style={{ marginTop: 4 }}>Sin resultados{filtro ? ' en este filtro' : ''}.</div>}
+        {busca.trim().length >= 2 && resFiltrados.length === 0 && <div className="text-muted" style={{ marginTop: 4 }}>Sin resultados{filtro ? ' en este filtro' : ''}. {puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>}</div>}
         <AvisoError error={servQ.error ?? prodQ.error} titulo="No se pudo cargar el catálogo" />
 
         <div className="cj-atajos">
@@ -448,6 +451,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} placeholder="Filtrar por nombre o código…" style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--accent)', borderRadius: 8, marginBottom: 6 }} />
               <div style={{ maxHeight: 280, overflow: 'auto' }}>
                 {lista.length === 0 && <div className="text-muted">Sin resultados.</div>}
+                {panel === 'producto' && puedeAltaProd && <button type="button" className="btn o sm" style={{ margin: '6px 0' }} onClick={() => setAltaProd({ inicial: qCat.trim() })}>+ Dar de alta un producto nuevo</button>}
                 {lista.slice(0, 200).map(r => <button type="button" key={r.t + r.id} className="cj-fila-btn" onClick={() => agregar(r)}><span>{r.nombre}</span><span className="text-muted">{r.extra}</span></button>)}
               </div>
             </div>)
@@ -609,6 +613,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       <ClaveSupervisorModal open={!!pin && (pin.tipo === 'precio' || params.descuento_motivo_cerrado)} tipo={pin?.tipo === 'precio' ? 'precio' : 'descuento'} pct={pin?.pct ?? null} motivoInicial={pin?.motivo ?? ''}
         autorizadores={params.autorizadores} sedeId={sedeActivaId} onClose={() => setPin(null)}
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else if (pin.tipo === 'precio') setL(pin.clave, { aut_precio: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success(pin.tipo === 'precio' ? 'Precio autorizado (10 min)' : 'Descuento autorizado (10 min)') }} />
+      {altaProd && <AltaProductoCaja inicial={altaProd.inicial} lineas={[...new Set(prodQ.filas.map(x => x.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))}
+        onCerrar={() => setAltaProd(null)}
+        onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); agregar({ t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
       <ConfirmDialog open={confirmarLimpiar} titulo="Cancelar venta" peligro textoConfirmar="Descartar"
         mensaje={ventaId ? 'El ticket abierto se conserva en «Tickets del día»; esta pantalla se limpia.' : 'Se descartan los conceptos capturados (aún no se guardó nada).'} onConfirm={() => { setConfirmarLimpiar(false); limpiar() }} onCancel={() => setConfirmarLimpiar(false)} />
     </div>
