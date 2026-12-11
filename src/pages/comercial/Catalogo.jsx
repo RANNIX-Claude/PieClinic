@@ -203,14 +203,19 @@ async function copiarFotoALaGaleria(x) {
     const org = String(x.foto_path).split('/')[0]
     const ya = await supabase.from('producto_imagenes').select('id').eq('producto_id', prod).limit(1)
     if (ya.data?.length) return false   // ya tiene galería: no se le pisa
-    const d = await supabase.storage.from(BUCKETS.invMovil).download(x.foto_path)
-    if (d.error) throw d.error
-    const path = `${org}/productos/${prod}/movil-${Date.now()}.jpg`
-    const up = await supabase.storage.from(BUCKETS.catalogo).upload(path, d.data, { contentType: d.data.type || 'image/jpeg', upsert: false })
-    if (up.error) throw up.error
-    const r = await insertar('producto_imagenes', { producto_id: prod, path, orden: 0, principal: true })
-    if (r.error) { await supabase.storage.from(BUCKETS.catalogo).remove([path]); throw r.error }
-    return true
+    let hecho = 0
+    for (const [origen, principal] of [[x.foto_path, true], [x.foto_atras_path, false]]) {
+      if (!origen) continue
+      const d = await supabase.storage.from(BUCKETS.invMovil).download(origen)
+      if (d.error) throw d.error
+      const path = `${org}/productos/${prod}/movil-${Date.now()}-${hecho}.jpg`
+      const up = await supabase.storage.from(BUCKETS.catalogo).upload(path, d.data, { contentType: d.data.type || 'image/jpeg', upsert: false })
+      if (up.error) throw up.error
+      const r = await insertar('producto_imagenes', { producto_id: prod, path, orden: hecho, principal })
+      if (r.error) { await supabase.storage.from(BUCKETS.catalogo).remove([path]); throw r.error }
+      hecho++
+    }
+    return hecho > 0
   } catch (e) { toast('Dado de alta, pero no se pudo copiar la foto a la galería: súbela en «Imágenes del producto».'); return false }
 }
 
@@ -253,7 +258,7 @@ function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
     setGuardando(false)
     if (r.error) return toast.error(textoError(r.error))
     const foto = await copiarFotoALaGaleria(x)
-    toast.success(`Dado de alta: ${Number(x.cantidad)} pzas en ${x.sede}` + (foto ? ' · la foto quedó como imagen principal' : '')); onListo(); onClose()
+    toast.success(`Dado de alta: ${Number(x.cantidad)} pzas en ${x.sede}` + (foto ? ' · las fotos quedaron en la galería' : '')); onListo(); onClose()
   }
   const guardarPrecio = async (programado) => {
     if (!id) return toast.error('Guarda primero el servicio o producto')
@@ -319,6 +324,7 @@ function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
                   <span><b>{x.sede}</b> · {Number(x.cantidad)} pzas{x.precio_observado != null ? ` × ${moneda(x.precio_observado)} = ${moneda(x.importe)}` : ''} · {x.persona} · {new Date(x.hora).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                   {fila?.estado === 'provisional' && <button className="btn sm" disabled={guardando} onClick={() => altaDesdeLevantamiento(x)}>Dar de alta en {x.sede}</button>}
                   {x.foto_path && <button className="btn o sm" onClick={async () => { const u = await urlFirmada(BUCKETS.invMovil, x.foto_path, 300); if (u) window.open(u, '_blank', 'noopener') }}>Ver foto</button>}
+                  {x.foto_atras_path && <button className="btn o sm" style={{ marginLeft: 6 }} onClick={async () => { const u = await urlFirmada(BUCKETS.invMovil, x.foto_atras_path, 300); if (u) window.open(u, '_blank', 'noopener') }}>Ver foto de atrás</button>}
                 </div>))}
               <div className="hint" style={{ fontSize: 12, marginTop: 6 }}>Con «Dar de alta» el producto queda activo con el precio que captures abajo (sugerido: lo que vio el inventarista) y sus piezas entran al inventario de esa sucursal, así ya se puede vender en Caja. Pon antes la <b>Línea/categoría</b> a la izquierda. Después no cambia nada al aprobar el conteo en <Link to="/conteo-inicial">Conteo inicial</Link>.</div>
             </div>)}

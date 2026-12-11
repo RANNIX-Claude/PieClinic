@@ -61,3 +61,23 @@ test('nombresSugeridos prefiere el renglón en español cuando el empaque trae i
   ])
   assert.match(r[0], /soporte para hombro/i)
 })
+
+import { atributosDeTexto, descripcionDeLineas, combinarLecturas } from './ocrProducto.js'
+test('atributosDeTexto: talla, color y modelo de una etiqueta', () => {
+  assert.deepEqual(atributosDeTexto('RODILLERA AJUSTABLE\nTalla: Mediana\nColor: Negro\nModelo: RK-200'), { talla: 'M', color: 'Negro', modelo: 'RK-200' })
+  assert.equal(atributosDeTexto('Talla: G').talla, 'G')
+  assert.equal(atributosDeTexto('SIZE: XL').talla, 'XG')
+  assert.equal(atributosDeTexto('Talla chica').talla, 'CH')
+  assert.equal(atributosDeTexto('TALLA ÚNICA').talla, 'Única')
+  assert.equal(atributosDeTexto('Talla 27').talla, '27')
+  assert.equal(atributosDeTexto('Color beige').color, 'Beige')
+  assert.deepEqual(atributosDeTexto('crema hidratante 200 ml'), { talla: null, color: null, modelo: null })
+})
+test('descripcionDeLineas: junta renglones en español, sin precios ni repetidos', () => {
+  const d = descripcionDeLineas(['RODILLERA AJUSTABLE DE NEOPRENO', 'Adjustable knee support for pain relief', '$450.00', 'Rodillera ajustable de neopreno', 'Soporte lateral con soporte'])
+  assert.ok(d.includes('Rodillera ajustable de neopreno') && !d.includes('$') && !/knee support/i.test(d))
+})
+test('combinarLecturas: frente manda en nombre; talla/color/precio salen de donde estén', () => {
+  const r = combinarLecturas({ nombres: ['Rodillera'], precios: [{ monto: 450, conSigno: false }], atributos: { talla: null, color: 'Negro', modelo: null }, lineas: [] }, { nombres: ['Otro'], precios: [{ monto: 399, conSigno: true }], atributos: { talla: 'M', color: null, modelo: 'RK-200' }, lineas: [] })
+  assert.equal(r.nombres[0], 'Rodillera'); assert.equal(r.talla, 'M'); assert.equal(r.color, 'Negro'); assert.equal(r.modelo, 'RK-200'); assert.equal(r.precios[0].monto, 399)
+})

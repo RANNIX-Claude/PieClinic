@@ -1,11 +1,11 @@
 // Contar: escanear (o teclear) el código → hoja con piezas contadas, precio visto en el anaquel (queda como PROPUESTA) y FOTO obligatoria → Guardar.
 // Producto que no existe → «Producto nuevo» (provisional). Todo va por las funciones invm_* (sin costos, solo tu sucursal). A ciegas si Administración lo pidió.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { rpc } from '../../../src/lib/api.js'
 import { urlFirmada, BUCKETS } from '../../../src/lib/urlFirmada.js'
 import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.js'
 import { limpiarCodigo, validarCaptura, precioDifiere } from '../../../src/lib/plataforma/inventarioMovil.js'
-import { leerFotoProducto } from '../../../src/lib/ocrProducto.js'
+import { leerFotoProducto, combinarLecturas } from '../../../src/lib/ocrProducto.js'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 
 const moneda = n => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }))
@@ -63,17 +63,19 @@ export default function Contar() {
   }
   const guardar = async () => {
     const h = hoja
-    const err = validarCaptura({ cantidad: h.cantidad, precio: h.precio, foto: h.archivo || h.fotoPath }) || (h.nuevo && !h.nombre.trim() ? 'Escribe el nombre del producto.' : null)
+    const err = validarCaptura({ cantidad: h.cantidad, precio: h.precio, foto: h.archivo || h.fotoPath }) || (h.nuevo && !h.nombre.trim() ? 'Escribe el nombre del producto.' : null) || (h.nuevo && !(h.archivoAtras || h.fotoAtrasPath) ? 'Toma también la foto de atrás del producto (etiqueta con talla, color y precio).' : null)
     if (err) return setAviso({ tipo: 'rojo', texto: err })
     setGuardando(true); setAviso(null)
     try {
       let ruta = h.fotoPath ?? null
       if (h.archivo) ruta = await conReintento(() => subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }))
+      let rutaAtras = h.fotoAtrasPath ?? null
+      if (h.nuevo && h.archivoAtras) rutaAtras = await conReintento(() => subirFotoMovil(h.archivoAtras, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }))
       const precio = h.precio === '' ? null : Number(h.precio)
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
-        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null }) })
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null }) })
         : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       setAviso({ tipo: 'ok', texto: h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.' })
@@ -149,24 +151,42 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
   }, [hoja.archivo, hoja.fotoPath])
   const cambio = k => e => setHoja({ ...hoja, [k]: e.target.value })
   const paso = d => setHoja({ ...hoja, cantidad: String(Math.max(0, (Number(hoja.cantidad) || 0) + d)) })
-  // Foto de un producto NUEVO: se lee el texto en el teléfono (sin IA externa) y SUGIERE nombre y precio; lo escrito a mano nunca se pisa.
-  const deFoto = async e => {
+  // Fotos de un producto NUEVO (frente y atrás): se lee el texto en el teléfono (sin IA externa) y se PRECARGAN nombre, modelo, talla, color,
+  // descripción y precio de venta; lo escrito a mano nunca se pisa.
+  const lecturas = useRef({ frente: null, atras: null })
+  const [vistaAtras, setVistaAtras] = useState(null)
+  useEffect(() => {
+    let url = null
+    if (hoja.archivoAtras) { url = URL.createObjectURL(hoja.archivoAtras); setVistaAtras(url) }
+    else if (hoja.fotoAtrasPath) urlFirmada(BUCKETS.invMovil, hoja.fotoAtrasPath, 600).then(setVistaAtras)
+    else setVistaAtras(null)
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [hoja.archivoAtras, hoja.fotoAtrasPath])
+  const aplicar = r => {
+    setSug(r)
+    setHoja(h => {
+      const n = { ...h }
+      const poner = (k, v, auto) => { if (v && (!String(h[k] ?? '').trim() || h[auto])) { n[k] = v; n[auto] = true } }
+      poner('nombre', r.nombres?.[0], 'nombreAuto'); poner('talla', r.talla, 'tallaAuto'); poner('color', r.color, 'colorAuto')
+      poner('modelo', r.modelo, 'modeloAuto'); poner('descripcion', r.descripcion, 'descripcionAuto')
+      if (r.precios?.[0] && (h.precio === '' || h.precioAuto)) { n.precio = String(r.precios[0].monto); n.precioAuto = true }
+      return n
+    })
+  }
+  const deFoto = lado => async e => {
     const f = e.target.files?.[0]; e.target.value = ''
     if (!f) return
-    setHoja(h => ({ ...h, archivo: f }))
+    setHoja(h => (lado === 'atras' ? { ...h, archivoAtras: f } : { ...h, archivo: f }))
     if (!hoja.nuevo) return
     try {
-      setSug(null); setLeyendo(0)
+      setLeyendo(0)
       const bmp = await createImageBitmap(f)
       const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
       const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-      const r = await leerFotoProducto(c, { alAvanzar: setLeyendo })
-      setSug(r)
-      if (r.nombres[0]) setHoja(h => (!h.nombre.trim() || h.nombreAuto ? { ...h, nombre: r.nombres[0], nombreAuto: true } : h))
-      const p0 = r.precios?.[0]
-      if (p0) setHoja(h => (h.precio === '' || h.precioAuto ? { ...h, precio: String(p0.monto), precioAuto: true } : h))
-    } catch { setSug({ nombres: [], precios: [] }) }
+      lecturas.current[lado] = await leerFotoProducto(c, { alAvanzar: setLeyendo })
+      aplicar(combinarLecturas(lecturas.current.frente, lecturas.current.atras))
+    } catch { setSug(s => s ?? { nombres: [], precios: [] }) }
     finally { setLeyendo(null) }
   }
   const importe = Number(hoja.cantidad) > 0 && Number(hoja.precio) > 0 ? Number(hoja.cantidad) * Number(hoja.precio) : null
@@ -178,10 +198,12 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
           {hoja.nuevo
             ? <><span className="chip a">PRODUCTO NUEVO · {hoja.codigo}</span><textarea value={hoja.nombre} onChange={e => setHoja({ ...hoja, nombre: e.target.value, nombreAuto: false })} rows={3} placeholder="Nombre completo del producto" aria-label="Nombre del producto" style={{ marginTop: 8, width: '100%', fontSize: 18, lineHeight: 1.3, resize: 'vertical' }} />
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <div style={{ flex: 1 }}><label>Talla <span className="hint">(opcional)</span></label><input value={hoja.talla ?? ''} onChange={cambio('talla')} placeholder="CH, M, G, 27…" aria-label="Talla" /></div>
-                <div style={{ flex: 1 }}><label>Color <span className="hint">(opcional)</span></label><input value={hoja.color ?? ''} onChange={cambio('color')} placeholder="Negro…" aria-label="Color" /></div>
+                <div style={{ flex: 1 }}><label>Talla <span className="hint">(opcional)</span></label><input value={hoja.talla ?? ''} onChange={e => setHoja({ ...hoja, talla: e.target.value, tallaAuto: false })} placeholder="CH, M, G, 27…" aria-label="Talla" /></div>
+                <div style={{ flex: 1 }}><label>Color <span className="hint">(opcional)</span></label><input value={hoja.color ?? ''} onChange={e => setHoja({ ...hoja, color: e.target.value, colorAuto: false })} placeholder="Negro…" aria-label="Color" /></div>
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{['CH', 'M', 'G', 'XG', 'Única'].map(t => <button key={t} type="button" className={`btn sm ${hoja.talla === t ? '' : 'o'}`} style={{ minHeight: 40 }} onClick={() => setHoja(h => ({ ...h, talla: h.talla === t ? '' : t }))}>{t}</button>)}</div></>
+              <div style={{ marginTop: 8 }}><label>Modelo <span className="hint">(opcional)</span></label><input value={hoja.modelo ?? ''} onChange={e => setHoja({ ...hoja, modelo: e.target.value, modeloAuto: false })} placeholder="RK-200…" aria-label="Modelo" /></div>
+              <div style={{ marginTop: 8 }}><label>Descripción completa <span className="hint">(se llena de las fotos; corrígela)</span></label><textarea value={hoja.descripcion ?? ''} onChange={e => setHoja({ ...hoja, descripcion: e.target.value, descripcionAuto: false })} rows={3} style={{ width: '100%' }} aria-label="Descripción" /></div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{['CH', 'M', 'G', 'XG', 'Única'].map(t => <button key={t} type="button" className={`btn sm ${hoja.talla === t ? '' : 'o'}`} style={{ minHeight: 40 }} onClick={() => setHoja(h => ({ ...h, talla: h.talla === t ? '' : t, tallaAuto: false }))}>{t}</button>)}</div></>
             : <><h2>{hoja.nombre}</h2><div className="sub">{hoja.ciego ? 'Cuenta a ciegas: no se muestra lo registrado.' : `En el sistema: ${Number(hoja.existenciaSistema ?? 0)} pzas`} · Precio actual: {hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</div></>}
         </div>
         <button className="btn sm o" onClick={onCerrar} aria-label="Cerrar" style={{ marginLeft: 8 }}>✕</button>
@@ -194,16 +216,22 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
         <input className="num-giga" value={hoja.cantidad} onChange={cambio('cantidad')} inputMode="decimal" aria-label="Piezas" />
         <button className="btn" style={{ width: 64 }} onClick={() => paso(1)} aria-label="Más">+</button>
       </div>
-      <label>Precio que ves en el anaquel <span className="hint">(opcional)</span></label>
+      <label>{hoja.nuevo ? 'Precio de venta (el de la etiqueta)' : 'Precio que ves en el anaquel'} <span className="hint">(opcional)</span></label>
       <input value={hoja.precio} onChange={cambio('precio')} inputMode="decimal" placeholder="$" aria-label="Precio visto" />
       {dif && <div className="aviso" style={{ marginTop: 6 }}>Es distinto al precio actual: queda como propuesta y Administración lo aprueba.</div>}
 
       {importe != null && <div className="aviso ok" style={{ marginTop: 8 }}>Importe: <b>{moneda(importe)}</b> ({hoja.cantidad} × {moneda(hoja.precio)})</div>}
 
-      <label>Foto del producto{hoja.nuevo ? ' (de ahí se leen los datos)' : ''}</label>
-      {vista && <img src={vista} alt="Foto del producto" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#e5e5ea', marginBottom: 8 }} />}
+      <label>{hoja.nuevo ? 'Foto de FRENTE del producto' : 'Foto del producto'}{hoja.nuevo ? ' (de ahí se leen los datos)' : ''}</label>
+      {vista && <img src={vista} alt="Foto de frente" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#e5e5ea', marginBottom: 8 }} />}
       <label className="btn o bloque" style={{ cursor: 'pointer', margin: 0 }}>{vista ? 'Cambiar foto' : '📸 Tomar foto'}
-        <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto} /></label>
+        <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto('frente')} /></label>
+      {hoja.nuevo && <>
+        <label>Foto de ATRÁS (etiqueta: talla, color, modelo y precio)</label>
+        {vistaAtras && <img src={vistaAtras} alt="Foto de atrás" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#e5e5ea', marginBottom: 8 }} />}
+        <label className="btn o bloque" style={{ cursor: 'pointer', margin: 0 }}>{vistaAtras ? 'Cambiar foto de atrás' : '📸 Tomar foto de atrás'}
+          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto('atras')} /></label>
+      </>}
       {leyendo != null && <div className="aviso info" style={{ marginTop: 8 }}>Leyendo la foto… {leyendo}%</div>}
       {hoja.nuevo && sug && <div className="hint" style={{ marginTop: 8 }}>{sug.nombres?.length ? <>Sugerencias de nombre: {sug.nombres.map(n => <button key={n} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0' }} onClick={() => setHoja(h => ({ ...h, nombre: n, nombreAuto: false }))}>{n}</button>)}</> : 'No se pudo leer el nombre: escríbelo a mano.'}
         {sug.lineas?.length > 0 && <div style={{ marginTop: 8 }}>Toca las líneas que faltan para <b>agregarlas al nombre</b>: {sug.lineas.map(l => <button key={l} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0', textAlign: 'left' }} onClick={() => setHoja(h => ({ ...h, nombre: `${(h.nombre || '').trim()} ${l}`.trim(), nombreAuto: false }))}>+ {l}</button>)}</div>}</div>}

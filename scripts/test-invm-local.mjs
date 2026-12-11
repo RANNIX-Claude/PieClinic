@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 350 || n === 351 || n === 352 || n === 353));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 362 || n === 350 || n === 351 || n === 352 || n === 353));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -140,6 +140,14 @@ console.log("Talla y color del producto nuevo");
 await como(U.inv, `select piefirme.invm_producto_nuevo('INT-TALLA', 'Soporte hombro magnético', 1, 900, '${ORG}/${A}/productos/f9.jpg', 'M', 'Negro')`);
 const tl = (await como(U.admin, `select talla, color from piefirme.productos where sku = 'PROV-INT-TALLA'`)).rows[0];
 ok(tl.talla === "M" && tl.color === "Negro", "guarda talla y color del producto nuevo");
+
+console.log("Dos fotos, modelo y descripción");
+await como(U.inv, `select piefirme.invm_producto_nuevo('INT-2FOTOS', 'Rodillera ajustable', 1, 450, '${ORG}/${A}/productos/f10.jpg', 'G', 'Beige', '${ORG}/${A}/productos/f10b.jpg', 'RK-200', 'Rodillera ajustable de neopreno con soporte lateral')`);
+const df = (await como(U.admin, `select provisional_foto_atras_path fa, modelo, descripcion_web d, talla from piefirme.productos where sku = 'PROV-INT-2FOTOS'`)).rows[0];
+ok(df.fa?.endsWith("f10b.jpg") && df.modelo === "RK-200" && df.d.includes("neopreno") && df.talla === "G", "guarda foto de atrás, modelo y descripción");
+const lv2 = (await como(U.admin, `select piefirme.invm_levantamiento(null, 500) r`)).rows[0].r.find(x => x.codigo === "INT-2FOTOS");
+ok(lv2 && lv2.foto_atras_path && lv2.modelo === "RK-200" && lv2.color === "Beige", "el levantamiento trae foto de atrás, modelo, talla y color");
+await falla(U.inv, `select piefirme.invm_producto_nuevo('INT-2F-MAL', 'X producto', 1, 10, '${ORG}/${A}/productos/a.jpg', null, null, 'otra-org/${A}/productos/b.jpg')`, "ruta", "la foto de atrás de otra organización se rechaza");
 
 console.log("Buscar por nombre y ligar código");
 const bn = (await como(U.inv, `select piefirme.invm_buscar_nombre('bastón', 10) r`)).rows[0].r;

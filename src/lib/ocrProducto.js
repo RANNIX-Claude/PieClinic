@@ -91,6 +91,59 @@ export function nombresSugeridos(lineas, { max = 3 } = {}) {
   return salida.slice(0, max)
 }
 
+// ───────── Atributos de la etiqueta: modelo, talla, color y descripción completa (se leen del frente y de la parte de atrás) ─────────
+const COLORES = [['Negro', /negro|black/i], ['Blanco', /blanco|white/i], ['Beige', /beige|nude|arena|crema\b(?=\s*\/|\s*$)/i], ['Azul', /azul|blue|marino|navy/i], ['Rojo', /rojo|red|vino|guinda/i], ['Verde', /verde|green/i],
+  ['Gris', /gris|gr[ae]y/i], ['Café', /caf[eé]|marr[oó]n|brown|camel|chocolate/i], ['Rosa', /rosa|pink|fiusha|fucsia/i], ['Morado', /morado|purple|lila|violeta/i], ['Naranja', /naranja|orange/i], ['Amarillo', /amarillo|yellow/i]]
+const TALLAS = [['Única', /[uú]nica|unitalla|one\s*size|talla\s*[uú]nica/i], ['XG', /extra\s*grande|x{1,2}l\b|\bxg\b|\bxxl\b/i], ['CH', /\bchic[ao]s?\b|\bsmall\b|\bch\b|\bs\b/i], ['M', /\bmediana?\b|\bmedium\b|\bmed\b|\bm\b/i], ['G', /\bgrande\b|\blarge\b|\bg\b|\bl\b/i]]
+const normTalla = t => { for (const [n, re] of TALLAS) if (re.test(t)) return n; return null }
+
+/** Talla, color y modelo escritos en el texto de una etiqueta. Cada uno es null si no se identifica; son sugerencias. */
+export function atributosDeTexto(texto) {
+  const t = String(texto ?? '')
+  let talla = null
+  const et = t.match(/(?:talla|tamaño|tamano|size|t\.)\s*[:.\-]?\s*([^\n]{1,22})/i)
+  if (et) {
+    const v = et[1].trim()
+    talla = normTalla(v) ?? (/^\d{2}(?:[.,]5)?\b/.test(v) ? v.match(/^\d{2}(?:[.,]5)?/)[0].replace(',', '.') : null)
+  }
+  let color = null
+  const ec = t.match(/colou?r\s*[:.\-]?\s*([^\n]{1,22})/i)
+  if (ec) color = COLORES.find(([, re]) => re.test(ec[1]))?.[0] ?? null
+  if (!color) color = COLORES.find(([, re]) => /\b(?:negro|black|blanco|white|beige|azul|blue|rojo|red|verde|green|gris|gr[ae]y|caf[eé]|rosa|pink|morado|naranja|amarillo|yellow)\b/i.test(t) && re.test(t))?.[0] ?? null
+  let modelo = null
+  const em = t.match(/(?:modelo|model|mod\.?|ref\.?|referencia|art[ií]culo|style|estilo)\s*[:.#\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,17})/i)
+  if (em && /[A-Za-z0-9]{3}/.test(em[1]) && !/^(?:talla|color|size|marca|brand)$/i.test(em[1])) modelo = em[1].toUpperCase()
+  return { talla, color, modelo }
+}
+
+/** Descripción completa: los renglones legibles del empaque (frente y atrás), en español primero, sin precios ni códigos, sin repetir. */
+export function descripcionDeLineas(lineas, { max = 320 } = {}) {
+  const vistos = new Set(), salida = []
+  for (const crudo of lineas ?? []) {
+    const l = String(crudo ?? '').replace(/[|_~=<>{}[\]\\*#@]/g, ' ').replace(/\s+/g, ' ').trim()
+    if (l.length < 8 || l.length > 90 || soloLetras(l) / l.length < 0.6 || RUIDO.test(l) || /\$|\d{6,}/.test(l)) continue
+    if (esEspanol(l) < 0) continue
+    const k = l.toLowerCase(); if (vistos.has(k)) continue
+    vistos.add(k); salida.push(acomodarMayusculas(l))
+  }
+  let d = ''
+  for (const l of salida) { if ((d + ' ' + l).trim().length > max) break; d = (d + ' ' + l).trim() }
+  return d
+}
+
+/** Junta la lectura del frente y la de atrás: el frente manda en nombre; talla, color y modelo salen de donde aparezcan; el precio con «$» gana. */
+export function combinarLecturas(frente, atras) {
+  const f = frente ?? {}, a = atras ?? {}
+  const precios = [...(f.precios ?? []), ...(a.precios ?? [])].sort((x, y) => Number(y.conSigno) - Number(x.conSigno))
+  return {
+    nombres: [...new Set([...(f.nombres ?? []), ...(a.nombres ?? [])])].slice(0, 3),
+    lineas: [...new Set([...(f.lineas ?? []), ...(a.lineas ?? [])])],
+    precios, codigos: [...new Set([...(f.codigos ?? []), ...(a.codigos ?? [])])],
+    talla: f.atributos?.talla ?? a.atributos?.talla ?? null, color: f.atributos?.color ?? a.atributos?.color ?? null, modelo: f.atributos?.modelo ?? a.atributos?.modelo ?? null,
+    descripcion: descripcionDeLineas([...(f.todas ?? []), ...(a.todas ?? [])]),
+  }
+}
+
 /** Lee el texto de una imagen (Blob/File/canvas) y devuelve { nombres, codigos, texto }. tesseract.js se descarga solo cuando se usa. */
 export async function leerFotoProducto(imagen, { alAvanzar } = {}) {
   const { createWorker } = await import('tesseract.js')
@@ -99,6 +152,6 @@ export async function leerFotoProducto(imagen, { alAvanzar } = {}) {
     const { data } = await worker.recognize(imagen)
     const lineas = (data.lines ?? []).map(l => ({ text: l.text, confidence: l.confidence, altura: (l.bbox?.y1 ?? 0) - (l.bbox?.y0 ?? 0) }))
     const legibles = lineas.map(l => String(l.text ?? '').replace(/[|_~=<>{}[\]\\*#@]/g, ' ').replace(/\s+/g, ' ').trim()).filter(t => t.length >= 3 && t.length <= 80 && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(t)).slice(0, 12)
-    return { nombres: nombresSugeridos(lineas), lineas: legibles, codigos: codigosDeTexto(data.text), precios: preciosDeTexto(data.text), texto: data.text ?? '' }
+    return { nombres: nombresSugeridos(lineas), lineas: legibles, todas: lineas.map(l => l.text), atributos: atributosDeTexto(data.text), codigos: codigosDeTexto(data.text), precios: preciosDeTexto(data.text), texto: data.text ?? '' }
   } finally { await worker.terminate().catch(() => {}) }
 }
