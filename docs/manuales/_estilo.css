@@ -12,3 +12,7 @@ table{width:100%;border-collapse:collapse;margin:6px 0;break-inside:avoid} td,th
 b.btn{background:#7f5fa8;color:#fff;border-radius:5px;padding:0 6px;font-weight:600} b.rojo{background:#c0392b;color:#fff;border-radius:5px;padding:0 6px;font-weight:600}
 code{background:#f3f0f8;padding:0 4px;border-radius:3px}
 .pie{margin-top:16px;font-size:9.5pt;color:#666;text-align:center}
+.fig{display:flex;gap:12px;justify-content:center;align-items:flex-start;margin:10px 0;break-inside:avoid}
+.fig figure{margin:0;text-align:center;font-size:9.5pt;color:#555;max-width:48%}
+.fig img{width:100%;border:1px solid #cfc6dc;border-radius:8px}
+.fig.uno figure{max-width:52%}
