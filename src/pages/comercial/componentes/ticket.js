@@ -4,7 +4,7 @@ import { espacioCorte } from '../../../lib/comercial/promocionesTicket'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fila = (izq, der, negrita) => `<div class="f${negrita ? ' b' : ''}"><span>${esc(izq)}</span><span>${esc(der)}</span></div>`
-const ETQ_METODO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', clip: 'Clip', gift_card: 'Gift card', cortesia: 'Cortesía', anticipo: 'Anticipo' }
+const ETQ_METODO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', clip: 'Clip', gift_card: 'Gift card', cortesia: 'Cortesía', anticipo: 'Anticipo', monedero: 'Monedero' }
 
 const CSS = `@page{size:80mm auto;margin:2mm}*{box-sizing:border-box}body{font:11.5px/1.4 "Courier New",monospace;width:72mm;margin:0 auto;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .c{text-align:center}.f{display:flex;justify-content:space-between;gap:6px}.f span:first-child{flex:1;min-width:0;word-break:break-word}.f span:last-child{white-space:nowrap}.b{font-weight:700}hr{border:0;border-top:1px dashed #000;margin:6px 0}
@@ -100,6 +100,53 @@ export function comprobanteAbonoHtml({ org, sede, pedido, lineas = [], abono, ca
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Abono ${esc(abono.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
 }
 
+/**
+ * Ticket de DEVOLUCIÓN (migración 361) con su folio propio, o —con `soloMonedero`— el comprobante del abono al monedero del cliente.
+ * `dev` es una fila de prp_devoluciones_ticket (con `detalle`, saldos del monedero y datos de la sucursal). Dice a dónde fue el dinero:
+ * monedero, efectivo entregado de la caja o reembolso a tarjeta (pendiente o ya hecho).
+ */
+export function devolucionHtml({ org, sede, dev, logo, copia, soloMonedero = false }) {
+  const mon = Number(dev.monto_monedero) || 0, reem = Number(dev.monto_reembolso) || 0
+  const destinoReem = dev.destino === 'efectivo' ? 'Efectivo entregado de la caja' : dev.estado_reembolso === 'reembolsado' ? 'Reembolso a tarjeta (hecho)' : 'Reembolso a tarjeta PENDIENTE'
+  const cuerpo = [
+    logo ? `<img class="logo" src="${esc(logo)}" alt="">` : '',
+    `<div class="c nom">${esc((org?.nombre ?? '').toUpperCase())}</div>`,
+    `<div class="c sm">${esc(sede?.nombre ?? dev.sede_nombre ?? '')}</div>`,
+    (sede?.direccion ?? dev.sede_direccion) ? `<div class="c sm">${esc(sede?.direccion ?? dev.sede_direccion)}</div>` : '',
+    (sede?.telefono ?? dev.sede_telefono) ? `<div class="c sm">Tel. ${esc(sede?.telefono ?? dev.sede_telefono)}</div>` : '',
+    '<hr>',
+    `<div class="folio">${soloMonedero ? 'ABONO A MONEDERO' : 'DEVOLUCIÓN'} ${esc(dev.folio ?? '')}</div>`,
+    `<div class="c sm">${esc(fechaHora(dev.created_at))}</div>`,
+    `<div class="sm">Ticket de origen: <b>${esc(dev.venta_folio ?? '')}</b>${dev.venta_cobrada_en ? ` (${esc(fechaHora(dev.venta_cobrada_en))})` : ''}</div>`,
+    `<div class="sm">Cliente: ${esc(dev.cliente_nombre ?? 'Cliente general')}</div>`,
+    `<div class="sm">Registró: ${esc(dev.usuario_nombre ?? '')}</div>`,
+    `<div class="sm">Autorizó: ${esc(dev.autorizo_nombre ?? '')}</div>`,
+    `<div class="sm">Motivo: ${esc(dev.motivo ?? '')}</div>`,
+    copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
+    '<hr>',
+    ...(soloMonedero ? [] : [
+      ...(dev.detalle ?? []).map(x => `${fila(`${Number(x.cantidad)} × ${x.descripcion ?? ''}`, moneda(x.monto).replace('$', ''))}${x.reingresa ? '<div class="det">La pieza regresó al inventario</div>' : ''}`),
+      '<hr>',
+      `<div class="f tot"><span>DEVUELTO</span><span>${moneda(dev.monto_total)}</span></div>`,
+      mon > 0 ? fila('A monedero del cliente', moneda(mon)) : '',
+      reem > 0 ? fila(destinoReem, moneda(reem)) : '',
+      '<hr>',
+    ]),
+    mon > 0 ? [
+      '<div class="c b">MONEDERO DEL CLIENTE</div>',
+      fila('Saldo anterior', moneda(dev.saldo_monedero_antes)),
+      fila('Abono', '+' + moneda(mon), true),
+      `<div class="f tot"><span>SALDO NUEVO</span><span>${moneda(dev.saldo_monedero_despues)}</span></div>`,
+      '<div class="c sm">Vale en todas las sucursales, no caduca y no se canjea por efectivo.</div>',
+      '<hr>',
+    ].join('') : '',
+    '<div class="c sm">Este comprobante no es una factura ni una nota de crédito.</div>',
+    '<br><div class="c">______________________<br>Firma del cliente</div>',
+    ...Array.from({ length: espacioCorte(sede) }, () => '<div>&nbsp;</div>'),
+  ].join('')
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${soloMonedero ? 'Abono' : 'Devolución'} ${esc(dev.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+}
+
 /** Vista previa de una campaña tal como sale al pie del ticket (para la pantalla de Promociones). */
 export const promoVistaPreviaHtml = p => `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${promoHtml(p)}</body></html>`
 
@@ -111,7 +158,7 @@ export function corteHtml({ org, sede, turno, resumen, contado, diferencia, just
     `<div class="c">${esc(turno.caja)} · ${esc(turno.nombre_turno ?? '')}</div>`, `<div class="c">${fechaHora(turno.apertura_en)} – ${fechaHora(turno.cierre_en ?? new Date())}</div>`,
     `<div>Cajero: ${esc(turno.cajero_nombre ?? '')}</div>`, '<hr>',
     fila('Fondo inicial', moneda(r.fondo_inicial)), fila('Efectivo', moneda(r.ventas_efectivo)), fila('Tarjeta', moneda(r.ventas_tarjeta)), fila('Transferencia', moneda(r.ventas_transferencia)),
-    fila('Clip', moneda(r.ventas_clip)), fila('Gift card', moneda(r.ventas_gift_card)), fila('Anticipos aplicados*', moneda(r.anticipos_aplicados)), fila('Cortesías', moneda(r.cortesias)),
+    fila('Clip', moneda(r.ventas_clip)), fila('Gift card', moneda(r.ventas_gift_card)), fila('Monedero*', moneda(r.ventas_monedero ?? 0)), fila('Anticipos aplicados*', moneda(r.anticipos_aplicados)), fila('Cortesías', moneda(r.cortesias)),
     fila('Retiros / gastos', '-' + moneda(r.retiros)), fila('Cancelaciones efectivo', '-' + moneda(r.cancelaciones_efectivo)), '<hr>',
     fila('Ventas del turno', moneda(r.ventas_total), true), fila('Efectivo esperado', moneda(r.efectivo_esperado), true),
     contado != null ? fila('Efectivo contado', moneda(contado), true) : '', diferencia != null ? fila('Diferencia', moneda(diferencia), true) : '',

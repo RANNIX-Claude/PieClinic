@@ -5,9 +5,13 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import { fechaHora, moneda } from '../../../lib/formato'
 import { suma, redondear } from '../../../lib/comercial/dinero'
 import { verComprobante } from '../../finanzas/componentes/SubirComprobante'
-import { cargarTicket } from './ticketDatos'
+import { cargarTicket, imprimirDevolucionDe } from './ticketDatos'
+import { useApp } from '../../../context/AppContext'
+import { leer } from '../../../lib/api'
+import { etiquetaDestino, marcarReembolsada } from '../../../lib/comercial/monedero'
+import toast from 'react-hot-toast'
 
-const ETQ = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia SPEI', clip: 'Clip', gift_card: 'Gift card', cortesia: 'Cortesía', anticipo: 'Anticipo' }
+const ETQ = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia SPEI', clip: 'Clip', gift_card: 'Gift card', cortesia: 'Cortesía', anticipo: 'Anticipo', monedero: 'Monedero' }
 const ETQ_REF = { tarjeta: 'Autorización', transferencia: 'Clave de rastreo', clip: 'ID Clip', gift_card: 'Código', cortesia: 'Motivo' }
 const th = { textAlign: 'left', fontSize: 11.5, color: 'var(--text-muted, #666)', fontWeight: 600, padding: '4px 6px', borderBottom: '1px solid var(--border)' }
 const td = { padding: '5px 6px', fontSize: 13, borderBottom: '1px solid var(--border)' }
@@ -19,12 +23,28 @@ function Cuadre({ ok, children }) {
 
 export default function CajaTicketDetalle({ venta, onClose }) {
   const [d, setD] = useState(null)
+  const { perfil, organizacion, sedeActiva } = useApp()
+  const [devs, setDevs] = useState([])            // devoluciones del ticket (361)
+  const [recarga, setRecarga] = useState(0)
   useEffect(() => {
     let vivo = true
     setD(null)
     if (venta) cargarTicket(venta.id).then(r => { if (vivo) setD(r) })
     return () => { vivo = false }
   }, [venta?.id])
+  useEffect(() => {
+    let vivo = true
+    setDevs([])
+    if (venta?.id) leer('prp_devoluciones_ticket', { sedeCol: false, filtros: { venta_id: venta.id }, orden: { columna: 'created_at', asc: false }, limite: 50 }).then(r => { if (vivo && !r.error) setDevs(r.data ?? []) })
+    return () => { vivo = false }
+  }, [venta?.id, recarga])
+  const reembolsar = async dv => {
+    const ref = window.prompt('Referencia del reembolso a la tarjeta (autorización de la terminal o del banco):', '')
+    if (ref === null) return
+    const { error } = await marcarReembolsada(dv.id, ref)
+    if (error) return toast.error(error.message)
+    toast.success('Reembolso marcado como hecho'); setRecarga(n => n + 1)
+  }
 
   const v = d?.venta ?? venta
   const lineas = d?.lineas ?? [], pagos = d?.pagos ?? []
@@ -88,6 +108,25 @@ export default function CajaTicketDetalle({ venta, onClose }) {
               </tbody>
             </table>
           </div>
+
+          {devs.length > 0 && (
+            <div>
+              <h3 style={{ margin: '0 0 4px' }}>Devoluciones</h3>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead><tr><th style={th}>Folio · fecha</th><th style={th}>Qué se devolvió</th><th style={th}>Destino</th><th style={th}>Motivo · autorizó</th><th style={{ ...th, ...der }}>Monto</th></tr></thead>
+                <tbody>
+                  {devs.map(dv => (
+                    <tr key={dv.id}>
+                      <td style={td}><b>{dv.folio}</b><div className="text-muted" style={{ fontSize: 11.5 }}>{fechaHora(dv.created_at)}</div><button type="button" className="btn o sm" onClick={async () => { if (!(await imprimirDevolucionDe(dv.id, { org: organizacion, sede: sedeActiva }))) toast.error('No se pudo imprimir la devolución') }}>Imprimir</button></td>
+                      <td style={td}>{(dv.detalle ?? []).map(x => `${Number(x.cantidad)}× ${x.descripcion}${x.reingresa ? ' (regresó al inventario)' : ''}`).join(' · ')}</td>
+                      <td style={td}>{Number(dv.monto_monedero) > 0 && <div>Monedero {moneda(dv.monto_monedero)}</div>}
+                        {Number(dv.monto_reembolso) > 0 && <div>{etiquetaDestino(dv.destino)} {moneda(dv.monto_reembolso)}{dv.estado_reembolso === 'pendiente' ? <> · <b className="text-red">pendiente de reembolso</b>{perfil?.rol === 'administrador' && <> <button type="button" className="btn o sm" onClick={() => reembolsar(dv)}>Marcar reembolsado</button></>}</> : dv.estado_reembolso === 'reembolsado' ? ` · reembolsado${dv.referencia_reembolso ? ' (' + dv.referencia_reembolso + ')' : ''}` : ''}</div>}</td>
+                      <td style={td}>{dv.motivo}<div className="text-muted" style={{ fontSize: 11.5 }}>{dv.autorizo_nombre ? `Autorizó ${dv.autorizo_nombre}` : ''}{dv.usuario_nombre ? ` · registró ${dv.usuario_nombre}` : ''}</div></td>
+                      <td style={{ ...td, ...der }}>{moneda(dv.monto_total)}</td>
+                    </tr>))}
+                </tbody>
+              </table>
+            </div>)}
 
           {v.estado !== 'cancelada' && (
             <div>

@@ -14,6 +14,9 @@ import toast from 'react-hot-toast'
 import { fecha, fechaHora, moneda, telefono } from '../../lib/formato'
 import { Seccion, useVista, mensajeError, usePaciente, Volver } from '../clinico/componentes/comunes'
 import { EstadoPedido, Semaforo } from '../plataforma/pedidos/comun'
+import { imprimirDevolucionDe } from './componentes/ticketDatos'
+import { useApp } from '../../context/AppContext'
+import { TIPOS_MOVIMIENTO_MONEDERO } from '../../lib/comercial/monederoReglas'
 
 const useDebounce = (v, ms = 350) => { const [x, setX] = useState(v); useEffect(() => { const t = setTimeout(() => setX(v), ms); return () => clearTimeout(t) }, [v, ms]); return x }
 const COBRADAS = ['cobrada', 'por_facturar', 'facturada']
@@ -52,6 +55,7 @@ function Buscar() {
 
 function Historia({ id }) {
   const paciente = usePaciente(id)
+  const { organizacion, sedeActiva } = useApp()
   const verClinico = usePermiso('expediente.ver')
   const [tab, setTab] = useState('compras')
   const nav = useNavigate()
@@ -68,6 +72,9 @@ function Historia({ id }) {
   const planes = useVista('cli-planes-' + id, 'prp_planes_adquiridos', { sedeCol: false, filtros: { paciente_id: id }, limite: 200 })
   const pedidos = useVista('cli-pedidos-' + id, 'prp_pedidos_especiales', { sedeCol: false, filtros: { paciente_id: id }, orden: { columna: 'created_at', asc: false }, limite: 200 })
   const antic = useVista('cli-antic-' + id, 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: id }, limite: 200 })
+  const saldoMon = useVista('cli-mon-saldo-' + id, 'prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: id }, limite: 1 })
+  const movMon = useVista('cli-mon-mov-' + id, 'prp_monedero_movimientos', { sedeCol: false, filtros: { paciente_id: id }, orden: { columna: 'created_at', asc: false }, limite: 300 })
+  const saldoMonedero = Number(saldoMon.data?.filas?.[0]?.saldo ?? 0)
   const ids = (ventas.data?.filas ?? []).map(v => v.id)
   const facturas = useVista('cli-fact-' + id, 'prp_facturas', { sedeCol: false, filtros: { venta_id: ids } }, { enabled: ids.length > 0 })
 
@@ -93,6 +100,7 @@ function Historia({ id }) {
     { id: 'productos', label: 'Qué ha comprado' },
     { id: 'servicios', label: 'Citas y servicios', badge: resumen.citas },
     { id: 'planes', label: 'Planes y anticipos' },
+    { id: 'monedero', label: saldoMonedero > 0 ? `Monedero · ${moneda(saldoMonedero)}` : 'Monedero' },
     { id: 'pedidos', label: 'Pedidos', badge: (pedidos.data?.filas ?? []).filter(p => !['entregado', 'cancelado'].includes(p.estado)).length || null },
     { id: 'facturas', label: 'Facturas' },
   ]
@@ -155,6 +163,28 @@ function Historia({ id }) {
             ]}
             vacio={{ title: 'Sin citas', description: 'Este cliente no tiene citas registradas.' }} />
           {verClinico && <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>El detalle clínico de cada consulta está en el <Link to={`/pacientes/${id}`}>expediente</Link>.</p>}
+        </Seccion>
+      )}
+
+      {tab === 'monedero' && (
+        <Seccion titulo="Monedero: saldo a favor del cliente">
+          <div className="grid4" style={{ marginBottom: 10 }}>
+            <KPICard title="Saldo disponible" value={moneda(saldoMonedero)} subtitle="Vale en todas las sucursales · no caduca · no se canjea por efectivo" color={saldoMonedero > 0 ? 'var(--green)' : undefined} />
+          </div>
+          <DataTable buscador={false} sinPaginacion cargando={movMon.isLoading} error={err(movMon)} filas={movMon.data?.filas ?? []}
+            columnas={[
+              { key: 'created_at', label: 'Fecha', render: m => fechaHora(m.created_at) },
+              { key: 'tipo', label: 'Movimiento', render: m => TIPOS_MOVIMIENTO_MONEDERO[m.tipo] ?? m.tipo },
+              { key: 'venta_folio', label: 'Ticket', render: m => m.venta_folio ?? '—' },
+              { key: 'devolucion_folio', label: 'Devolución', render: m => m.devolucion_folio ? <button type="button" className="btn o sm" title="Imprimir comprobante del abono" onClick={() => imprimirDevolucionDe(m.devolucion_id, { org: organizacion, sede: sedeActiva, soloMonedero: true })}>{m.devolucion_folio}</button> : '—' },
+              { key: 'sede_nombre', label: 'Sucursal' },
+              { key: 'monto', label: 'Monto', align: 'right', render: m => <span style={{ color: Number(m.monto) < 0 ? 'var(--red)' : 'var(--green)' }}>{Number(m.monto) > 0 ? '+' : '−'}{moneda(Math.abs(Number(m.monto)))}</span> },
+              { key: 'saldo_despues', label: 'Saldo', align: 'right', render: m => moneda(m.saldo_despues) },
+              { key: 'usuario_nombre', label: 'Registró', render: m => m.usuario_nombre ?? '—' },
+              { key: 'autorizo_nombre', label: 'Autorizó', render: m => m.autorizo_nombre ?? '—' },
+              { key: 'nota', label: 'Detalle', render: m => m.nota ?? '—' },
+            ]}
+            vacio={{ title: 'Sin movimientos', description: 'El monedero se abona al devolver un ticket y se gasta como forma de pago en Caja.' }} />
         </Seccion>
       )}
 

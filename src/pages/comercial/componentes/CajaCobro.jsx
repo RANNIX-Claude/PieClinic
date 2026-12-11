@@ -2,9 +2,10 @@
 // anticipos aplicados, pago dividido, ticket. Escribe ventas / venta_lineas / pagos y cierra con la RPC cobrar_venta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Package, Stethoscope, CalendarCheck, Layers, Save, Percent } from 'lucide-react'
+import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
+import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar, borrar, insertar, leer, leerUno, rpc } from '../../../lib/api'
 import { fecha, moneda } from '../../../lib/formato'
@@ -27,7 +28,7 @@ import { ticketHtml, imprimirHtml } from './ticket'
 import { encolarTicket, nuevoUuid, folioProvisional } from '../../../lib/offline/cola'
 import { guardarSnapshot, leerSnapshot } from '../../../lib/offline/almacen'
 
-const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['cortesia', 'Cortesía (sin cobro)']]
+const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['monedero', 'Monedero del cliente'], ['cortesia', 'Cortesía (sin cobro)']]
 const MOTIVOS = ['Cortesía', 'Promoción', 'Cliente frecuente', 'Otro']
 let _k = 0
 const nuevaClave = () => `l${++_k}`
@@ -78,6 +79,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const prodQ = useLeerOffline('cat-productos', 'prp_productos', { sedeCol: false, filtros: { estado: ['activo', 'sin_existencia'], tipo: ['venta', 'por_encargo'] }, orden: { columna: 'nombre' }, limite: 5000 })
   const ofQ = useLeerOffline('cat-ofertas', 'prp_ofertas', { sedeCol: false, filtros: { estado_efectivo: 'activa' }, orden: { columna: 'nombre' }, limite: 300 })
   const antQ = useLeer('anticipos-paciente', 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'pagado', aplicable_en_caja: true }, limite: 20 }, !!paciente?.id)
+  const monQ = useLeer('monedero-paciente', 'prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: paciente?.id }, limite: 1 }, !!paciente?.id && navigator.onLine)
+  const saldoMonedero = paciente?.id ? Number(monQ.filas[0]?.saldo ?? 0) : 0
   const planQ = useLeer('planes-paciente', 'prp_planes_adquiridos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'vigente' }, limite: 20 }, !!paciente?.id)
 
   // ── precarga desde la cita (?cita=) o ticket abierto (?venta=) ───────────────────────────────────
@@ -218,7 +221,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (anticipoExcede) return 'El anticipo seleccionado excede el total del ticket'
     if (cobrar) {
       if (!turno) return 'Abre tu turno de caja para cobrar'
-      const errPago = validarPagos(pagos, tot.a_cobrar, { moneda, etiqueta: m => METODOS.find(x => x[0] === m)?.[1] ?? m }); if (errPago) return errPago
+      const errPago = validarPagos(pagos, tot.a_cobrar, { saldoMonedero, moneda, etiqueta: m => METODOS.find(x => x[0] === m)?.[1] ?? m }); if (errPago) return errPago
     }
     return null
   }
@@ -335,7 +338,13 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   // ── pantalla de cajero: atajos de teclado (F2…F9) y ayudas ───────────────────────────────────────
   const efectivo = pagos.find(p => p.metodo === 'efectivo')
   // Pulsar un método ya elegido lo quita (así se corrige un método elegido por error).
-  const pagarCon = metodo => setPagos(ps => alternarMetodo(ps, metodo, tot.a_cobrar, nuevaClave()))
+  const pagarCon = metodo => setPagos(ps => {
+    const nuevo = alternarMetodo(ps, metodo, tot.a_cobrar, nuevaClave())
+    // el monedero entra con lo que alcance (nunca más que su saldo); lo que falte lo toma el otro método o queda por cubrir
+    const m = metodo === 'monedero' ? nuevo.find(p => p.metodo === 'monedero') : null
+    if (!m || ps.some(p => p.metodo === 'monedero')) return nuevo
+    return fijarMonto(nuevo, m.clave, montoMaximoMonedero(saldoMonedero, tot.a_cobrar), tot.a_cobrar)
+  })
   const recibir = n => efectivo && setPagos(ps => (n === 'exacto' ? recibirExacto(ps, efectivo.clave) : fijarRecibidoPuro(ps, efectivo.clave, n, tot.a_cobrar)))
   const cambiarLinea = (clave, delta) => setLineas(ls => ls.map(l => (l.clave === clave ? { ...l, cantidad: Math.max(1, (Number(l.cantidad) || 1) + delta) } : l)))
   const alternarDesc = clave => setAbiertas(a => { const n = new Set(a); n.has(clave) ? n.delete(clave) : n.add(clave); return n })
@@ -544,8 +553,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <div className="cj-metodos">
             {hayPagoRapido.map((m, i) => { const I = METODO_ICONO[m]; const act = pagos.some(p => p.metodo === m); return (
               <button key={m} type="button" className={`cj-metodo ${act ? 'on' : ''}`} onClick={() => pagarCon(m)}><I size={26} /><b>{METODOS.find(x => x[0] === m)[1].split(' (')[0]}</b>{i < 2 && <span>F{7 + i}</span>}</button>) })}
+            {(saldoMonedero > 0 || pagos.some(p => p.metodo === 'monedero')) && <button type="button" className={`cj-metodo ${pagos.some(p => p.metodo === 'monedero') ? 'on' : ''}`} onClick={() => pagarCon('monedero')} title="Saldo a favor del cliente (vale en todas las sucursales)"><Wallet size={26} /><b>Monedero</b><span>{moneda(saldoMonedero)} disponible</span></button>}
             <select className="cj-otros" value="" onChange={e => e.target.value && pagarCon(e.target.value)} aria-label="Otro método de pago">
-              <option value="">Otro…</option>{METODOS.filter(([m]) => !hayPagoRapido.includes(m)).map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+              <option value="">Otro…</option>{METODOS.filter(([m]) => !hayPagoRapido.includes(m) && m !== 'monedero').map(([m, l]) => <option key={m} value={m}>{l}</option>)}
             </select>
           </div>
 
@@ -573,6 +583,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               {p.metodo === 'transferencia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Clave de rastreo (obligatoria)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
               {p.metodo === 'clip' && <div style={{ marginTop: 4 }}><input style={{ width: '100%' }} placeholder="ID de pago Clip (de la terminal o la liga)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} /><div className="text-muted" style={{ fontSize: 11.5 }}>{COBRO_TERMINAL_AVISO}</div></div>}
               {p.metodo === 'gift_card' && <div style={{ display: 'flex', gap: 6, marginTop: 4, alignItems: 'center' }}><input placeholder="Código (GC-…)" value={p.codigoGift} onChange={e => setP(p.clave, { codigoGift: e.target.value, gift: null })} /><button type="button" className="btn o" onClick={() => buscarGift(p)}>Buscar</button>{p.gift && <span className="bd v">Saldo {moneda(p.gift.saldo)}</span>}</div>}
+              {p.metodo === 'monedero' && <div className="text-muted" style={{ marginTop: 4, fontSize: 12.5 }}>Monedero: {moneda(saldoMonedero)} disponible{paciente ? ` · ${paciente.nombre_completo ?? paciente.nombre ?? ''}` : ''}. No es efectivo: no entra al efectivo del corte.</div>}
               {p.metodo === 'cortesia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Motivo de la cortesía (y quién autoriza)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
             </div>
           ))}

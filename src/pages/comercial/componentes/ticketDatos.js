@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { leer, leerUno, rpc } from '../../../lib/api'
 import { promocionesDelTicket, urlDelQr } from '../../../lib/comercial/promocionesTicket'
-import { ticketHtml, imprimirHtml } from './ticket'
+import { ticketHtml, devolucionHtml, imprimirHtml } from './ticket'
 
 export async function cargarTicket(ventaId) {
   const [v, l, p] = await Promise.all([
@@ -37,4 +37,13 @@ export async function imprimirTicketDe(ventaId, { org, sede, copia } = {}) {
   const contenidoQr = urlDelQr(sedeTicket, d.venta) ?? (d.venta.qr_token ? String(d.venta.qr_token) : null)
   const qr = contenidoQr ? await QRCode.toDataURL(contenidoQr, { margin: 0, width: 240, errorCorrectionLevel: 'M' }).catch(() => null) : null
   return imprimirHtml(ticketHtml({ org, sede: sedeTicket, venta: d.venta, lineas: d.lineas, pagos: d.pagos, copia, logo, qr, promos: impresas }))
+}
+
+/** Imprime el ticket de una devolución (o, con `soloMonedero`, el comprobante del abono al monedero) leyéndola por id de prp_devoluciones_ticket. */
+export async function imprimirDevolucionDe(devId, { org, sede, soloMonedero = false, copia } = {}) {
+  const { data: dev } = await leerUno('prp_devoluciones_ticket', { id: devId })
+  if (!dev) return false
+  const logo = org?.logo_url && /^https?:/.test(org.logo_url) ? org.logo_url : `${window.location.origin}${import.meta.env.BASE_URL}logo-ticket.png`
+  const sedeDb = dev.sede_id ? (await leerUno('sedes', { id: dev.sede_id })).data : null
+  return imprimirHtml(devolucionHtml({ org, sede: { ...sede, ...(sedeDb ?? {}) }, dev, logo, soloMonedero, copia }))
 }

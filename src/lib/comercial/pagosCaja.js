@@ -100,7 +100,7 @@ export function recibirExacto(pagos, clave) {
 }
 
 /** Revisión de los pagos antes de cobrar. Devuelve el texto del error o null. */
-export function validarPagos(pagos, total, { moneda = n => `$${Number(n).toFixed(2)}`, etiqueta = m => m } = {}) {
+export function validarPagos(pagos, total, { moneda = n => `$${Number(n).toFixed(2)}`, etiqueta = m => m, saldoMonedero = 0 } = {}) {
   const saldo = saldoPagos(pagos, total)
   if (!pagos.length && num(total) > 0) return `Elige cómo paga (faltan ${moneda(total)})`
   if (saldo > 0) return `Los pagos no cubren el total (faltan ${moneda(saldo)})`
@@ -112,7 +112,8 @@ export function validarPagos(pagos, total, { moneda = n => `$${Number(n).toFixed
     if (p.metodo === 'transferencia' && !String(p.referencia ?? '').trim()) return 'Captura la clave de rastreo de la transferencia'
     if (p.metodo === 'cortesia' && !String(p.referencia ?? '').trim()) return 'La cortesía exige motivo'
     if (p.metodo === 'gift_card' && (!p.gift || montoDe(p) > num(p.gift.saldo))) return 'Revisa la gift card (código y saldo)'
-    if (p.metodo === 'clip' && !String(p.referencia ?? '').trim()) return 'Captura el ID de pago de Clip'
+    if (p.metodo === 'monedero' && montoDe(p) > num(saldoMonedero) + 0.004) return `El monedero del cliente no alcanza (disponible ${moneda(Math.max(0, num(saldoMonedero)))}): baja su monto o paga el resto con otro método`
+    if (p.metodo === 'clip' &&!String(p.referencia ?? '').trim()) return 'Captura el ID de pago de Clip'
   }
   return null
 }

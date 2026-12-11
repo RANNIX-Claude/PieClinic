@@ -37,7 +37,7 @@ export function resumenTurno({ turno, pagos = [], movimientos = [], canceladasEf
   const neto = redondear(retiros - depositos)
   return {
     fondo_inicial: Number(turno?.fondo_inicial ?? 0), ventas_efectivo, ventas_tarjeta: por('tarjeta'), ventas_transferencia: por('transferencia'),
-    ventas_clip: por('clip'), ventas_gift_card: por('gift_card'), anticipos_aplicados: por('anticipo'), cortesias: por('cortesia'),
+    ventas_clip: por('clip'), ventas_gift_card: por('gift_card'), ventas_monedero: por('monedero'), anticipos_aplicados: por('anticipo'), cortesias: por('cortesia'),
     retiros: neto, cancelaciones_efectivo: Number(canceladasEfectivo), cancelaciones_total: Number(canceladasTotal),
     numero_cancelaciones: numeroCancelaciones, ventas_total: Number(ventasTotal),
     efectivo_esperado: efectivoEsperado({ fondo_inicial: turno?.fondo_inicial ?? 0, ventas_efectivo, retiros: neto, cancelaciones_efectivo: canceladasEfectivo }),
