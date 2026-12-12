@@ -29,7 +29,8 @@ import { rpc } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
-import { filtrar as filtrarProductos, desdeURL, aURL } from '../../lib/comercial/criteriosProductos'
+import { filtrar as filtrarProductos, desdeURL, aURL, aplicados, ETIQUETAS } from '../../lib/comercial/criteriosProductos'
+import MenuExportar from '../../components/ui/MenuExportar'
 import CriteriosProductos from './componentes/CriteriosProductos'
 import VistasProductos from './componentes/VistasProductos'
 
@@ -118,6 +119,8 @@ export default function Catalogo({ modo }) {
   const categorias = [...new Set(serv.filas.map(s => s.categoria))].sort()
 
   const servicios = serv.filas.filter(s => (!filtro.cat || s.categoria === filtro.cat) && (!filtro.tipo || s.tipo_precio === filtro.tipo) && (!filtro.estado || s.estado === filtro.estado) && (!filtro.sede || s.precio_por_sede))
+  // Texto de los criterios aplicados (encabezado del PDF y hoja «Criterios» del Excel).
+  const textoCriterios = () => (codigo ? `Código: ${codigo}` : aplicados(criterios).map(([k, v]) => `${ETIQUETAS[k] ?? k}: ${v === '' ? 'todos' : v}`).join(' · '))
   const productos = useMemo(() => (codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : filtrarProductos(prod.filas, criterios, ctxCriterios)), [codigo, prod.filas, criterios, ctxCriterios])
 
   const alternar = async (kind, f) => {
@@ -200,13 +203,15 @@ export default function Catalogo({ modo }) {
             <button className="btn o" onClick={() => setCamara(v => !v)}><ScanLine size={14} style={{ verticalAlign: -3 }} /> {camara ? 'Cerrar cámara' : 'Escanear con cámara'}</button>
             {codigo && <span style={{ fontSize: 13, background: 'rgba(0,0,0,.06)', borderRadius: 14, padding: '4px 10px' }}>Código: <b>{codigo}</b> <button className="btn o sm" aria-label="Quitar código" onClick={() => setCodigo('')}><X size={12} /></button></span>}
             <div role="group" aria-label="Forma de ver los productos" style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+              {vista !== 'tabla' && <MenuExportar nombre="productos" entidad="productos" criterios={textoCriterios} deshabilitado={!productos.length}
+                obtener={() => { const cs = colProd.filter(c => c.exportar !== false && c.label); return { columnas: cs.map(c => c.label), filas: productos.map(p => cs.map(c => (c.valor ? c.valor(p) : p[c.key]))) } }} />}
               {[['tabla', 'Tabla', List], ['mosaico', 'Mosaico', LayoutGrid], ['qr', 'QR', QrCode]].map(([v, l, Ic]) => (
                 <button key={v} type="button" className={`btn ${vista === v ? '' : 'o'} sm`} aria-pressed={vista === v} title={`Ver en ${l.toLowerCase()}`} onClick={() => setVista(v)}><Ic size={13} style={{ verticalAlign: -2 }} /> {l}</button>))}
             </div>
           </div>
           {camara && <div className="card" style={{ marginBottom: 10 }}><div style={{ fontSize: 13 }}>Apunta la cámara al código de barras del producto.</div>
             <EscanerCamara onError={m => { toast.error(m); setCamara(false) }} onCodigo={txt => { setCamara(false); buscarCodigo(txt) }} /></div>}
-          {vista !== 'tabla' ? <VistasProductos vista={vista} productos={productos} cargando={prod.cargando} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} onAbrir={p => setFicha(p)} /> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" onFila={p => setFicha(p)}
+          {vista !== 'tabla' ? <VistasProductos vista={vista} productos={productos} cargando={prod.cargando} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} onAbrir={p => setFicha(p)} /> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" criterios={textoCriterios()} onFila={p => setFicha(p)}
             vacio={prod.filas.length ? { title: 'Ningún producto cumple los criterios', description: codigo ? `No hay productos con el código ${codigo}.` : 'Quita o cambia algún criterio de arriba (las listas solo ofrecen valores que sí tienen productos).' } : { title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} />}</>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
           columnas={[{ key: 'item_nombre', label: 'Concepto' }, { key: 'item_tipo', label: 'Tipo', filtro: true }, { key: 'vigente_desde', label: 'Vigente desde', render: p => fecha(p.vigente_desde) }, { key: 'vigente_hasta', label: 'Vigente hasta', render: p => (p.vigente_hasta ? fecha(p.vigente_hasta) : 'vigente') },

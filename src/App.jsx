@@ -6,6 +6,7 @@ import Header from './components/layout/Header'
 import Sidebar from './components/layout/Sidebar'
 import MobileShell from './components/layout/MobileShell'
 import Footer from './components/layout/Footer'
+import ExportadorTablas from './components/ui/ExportadorTablas'
 import BannerEstado from './components/layout/BannerEstado'
 import LoadingSpinner from './components/ui/LoadingSpinner'
 import { obtenerRutas, rutaLiberada } from './lib/registro'
@@ -54,7 +55,7 @@ function Marco({ children }) {
   const { sidebarOpen, isMobile } = useApp()
   const { pathname } = useLocation()
   const contenido = <LimiteError ruta={pathname}><Suspense fallback={<LoadingSpinner />}>{children}</Suspense></LimiteError>
-  if (isMobile) return <MobileShell><BannerEstado />{contenido}</MobileShell>
+  if (isMobile) return <MobileShell><BannerEstado />{contenido}<ExportadorTablas /></MobileShell>
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Header />
@@ -67,6 +68,7 @@ function Marco({ children }) {
         <div style={{ flex: 1 }}>{contenido}</div>
         <Footer />
       </main>
+      <ExportadorTablas />
     </div>
   )
 }

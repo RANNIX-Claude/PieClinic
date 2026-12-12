@@ -1,12 +1,15 @@
 import LimpiarBusqueda, { teclaLimpiar } from './LimpiarBusqueda'
 import { useMemo, useState, useEffect } from 'react'
-import { ArrowUp, ArrowDown, Search, Download, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import LoadingSpinner from './LoadingSpinner'
 import EmptyState from './EmptyState'
-import { bitacoraExportar } from '../../lib/bitacora'
+import MenuExportar from './MenuExportar'
 
 /**
- * Tabla de datos estándar: orden por columna, búsqueda, filtro por lista en columnas, paginación y exportar a Excel.
+ * Tabla de datos estándar: orden por columna, búsqueda, filtro por lista en columnas, paginación y exportar (Excel, CSV y PDF)
+ * del UNIVERSO FILTRADO: todas las filas que cumplen búsqueda y filtros, no solo la página visible. Siempre está disponible
+ * (nombre de archivo = `exportarNombre` o el título de la pantalla); `exportar={false}` lo quita y `criterios` agrega texto
+ * de los filtros externos de la pantalla al encabezado del PDF y a la hoja «Criterios» del Excel.
  *
  * columnas: [{ key, label, render?(fila), valor?(fila) → texto/número para ordenar, buscar y exportar,
  *              align: 'left'|'right'|'center', filtro: true (lista de valores distintos), ancho, sortable=true, exportar=true }]
@@ -25,13 +28,12 @@ const cmp = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : 
 
 export default function DataTable({
   columnas, filas = [], cargando, error, vacio, tamanoPagina = 25, buscador = true, placeholderBusqueda = 'Buscar…',
-  exportarNombre, onFila, filaKey = 'id', servidor, sinPaginacion, acciones, compacto,
+  exportarNombre, onFila, filaKey = 'id', servidor, sinPaginacion, acciones, compacto, exportar = true, criterios, titulo,
 }) {
   const [orden, setOrden] = useState(null)       // { key, dir }
   const [busqueda, setBusqueda] = useState('')
   const [filtros, setFiltros] = useState({})     // key -> valor
   const [pagina, setPagina] = useState(0)
-  const [exportando, setExportando] = useState(false)
 
   useEffect(() => { setPagina(0) }, [busqueda, filtros, orden, filas.length])
 
@@ -71,33 +73,18 @@ export default function DataTable({
     setOrden(nuevo)
   }
 
-  async function exportar() {
-    setExportando(true)
-    try {
-      if (servidor?.onExportar) { await servidor.onExportar(); return }
-      const ExcelJS = (await import('exceljs')).default
-      const cols = columnas.filter(c => c.exportar !== false)
-      const wb = new ExcelJS.Workbook()
-      const ws = wb.addWorksheet((exportarNombre || 'datos').slice(0, 31))
-      ws.addRow(cols.map(c => c.label))
-      ws.getRow(1).font = { bold: true }
-      ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2EEFA' } }
-      visibles.forEach(f => ws.addRow(cols.map(c => { const v = valorDe(c, f); return v instanceof Date ? v : v ?? '' })))
-      ws.columns.forEach((col, i) => { col.width = Math.min(48, Math.max(10, cols[i].label.length + 4)) })
-      const buf = await wb.xlsx.writeBuffer()
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-      a.download = `${exportarNombre || 'datos'}_${new Date().toISOString().slice(0, 10)}.xlsx`
-      a.click()
-      URL.revokeObjectURL(a.href)
-      bitacoraExportar(exportarNombre || 'tabla', { filas: visibles.length })
-    } finally { setExportando(false) }
-  }
+  const colsExp = columnas.filter(c => c.exportar !== false && c.label)
+  const obtenerExport = () => ({ columnas: colsExp.map(c => c.label), filas: visibles.map(f => colsExp.map(c => valorDe(c, f))) })
+  const textoCriterios = () => [
+    criterios,
+    (servidor ? servidor.buscar : busqueda)?.trim() && `búsqueda «${(servidor ? servidor.buscar : busqueda).trim()}»`,
+    ...Object.entries(filtros).filter(([, v]) => v).map(([k, v]) => `${columnas.find(c => c.key === k)?.label ?? k}: ${v}`),
+  ].filter(Boolean).join(' · ')
 
   const padY = compacto ? 6 : undefined
   return (
-    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-      {(buscador || exportarNombre || acciones || Object.keys(opciones).length > 0) && (
+    <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-exportable>
+      {(buscador || exportar || acciones || Object.keys(opciones).length > 0) && (
         <div className="toolbar" style={{ padding: '12px 14px 0', marginBottom: 12 }}>
           {buscador && (
             <div style={{ position: 'relative' }}>
@@ -119,10 +106,9 @@ export default function DataTable({
           )}
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
             {acciones}
-            {exportarNombre && (
-              <button type="button" className="btn o sm" onClick={exportar} disabled={exportando || !visibles.length}>
-                <Download size={12} style={{ verticalAlign: -2 }} /> {exportando ? 'Exportando…' : 'Excel'}
-              </button>
+            {exportar && (
+              <MenuExportar obtener={obtenerExport} nombre={exportarNombre} titulo={titulo} criterios={textoCriterios} entidad={exportarNombre || undefined}
+                onExcel={servidor?.onExportar} deshabilitado={!visibles.length} />
             )}
           </div>
         </div>
