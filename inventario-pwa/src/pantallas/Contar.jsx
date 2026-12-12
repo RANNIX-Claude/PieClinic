@@ -102,7 +102,7 @@ export default function Contar() {
   const aCola = async (h, precio) => {
     const cantidad = Number(h.cantidad)
     if (h.nuevo) await encolar({ tipo: 'nuevo', nombre: h.nombre.trim(), cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras,
-      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null } })
+      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null } })
     else {
       for (const q of cola) if (q.tipo === 'guardar' && q.producto === h.id && !q.error) await descartar(q.id)   // la última captura del producto reemplaza a la anterior
       await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null } })
@@ -124,7 +124,7 @@ export default function Contar() {
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
-        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null }) })
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null }) })
         : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       setAviso({ tipo: 'ok', texto: h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.' })
@@ -257,6 +257,10 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
                 <div style={{ flex: 1 }}><label>Color <span className="hint">(opcional)</span></label><input value={hoja.color ?? ''} onChange={e => setHoja({ ...hoja, color: e.target.value, colorAuto: false })} placeholder="Negro…" aria-label="Color" /></div>
               </div>
               <div style={{ marginTop: 8 }}><label>Modelo <span className="hint">(opcional)</span></label><input value={hoja.modelo ?? ''} onChange={e => setHoja({ ...hoja, modelo: e.target.value, modeloAuto: false })} placeholder="RK-200…" aria-label="Modelo" /></div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <div style={{ flex: 1 }}><label>Medida · ancho (cm) <span className="hint">(opcional)</span></label><input type="number" inputMode="decimal" min="0" step="any" value={hoja.ancho ?? ''} onChange={e => setHoja({ ...hoja, ancho: e.target.value })} aria-label="Ancho" /></div>
+                <div style={{ flex: 1 }}><label>Medida · alto (cm) <span className="hint">(opcional)</span></label><input type="number" inputMode="decimal" min="0" step="any" value={hoja.alto ?? ''} onChange={e => setHoja({ ...hoja, alto: e.target.value })} aria-label="Alto" /></div>
+              </div>
               <div style={{ marginTop: 8 }}><label>Descripción completa <span className="hint">(se llena de las fotos; corrígela)</span></label><textarea value={hoja.descripcion ?? ''} onChange={e => setHoja({ ...hoja, descripcion: e.target.value, descripcionAuto: false })} rows={3} style={{ width: '100%' }} aria-label="Descripción" /></div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{['CH', 'M', 'G', 'XG', 'Única'].map(t => <button key={t} type="button" className={`btn sm ${hoja.talla === t ? '' : 'o'}`} style={{ minHeight: 40 }} onClick={() => setHoja(h => ({ ...h, talla: h.talla === t ? '' : t, tallaAuto: false }))}>{t}</button>)}</div></>
             : <><h2>{hoja.nombre}</h2><div className="sub">{hoja.sinSenal ? 'Sin señal: se guarda en tu celular y se envía solo.' : hoja.ciego ? 'Cuenta a ciegas: no se muestra lo registrado.' : `En el sistema: ${Number(hoja.existenciaSistema ?? 0)} pzas`} · Precio actual: {hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</div></>}
