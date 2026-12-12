@@ -7,6 +7,7 @@ export default [
   { path: '/resumen-semanal', element: lazy(() => import('../pages/finanzas/ResumenSemanal.jsx')), roles: rolesCon('finanzas.ver'), titulo: 'Resumen semanal', cap: 'finanzas.ver' },
   { path: '/ingresos', element: lazy(() => import('../pages/finanzas/Ingresos.jsx')), roles: rolesCon('finanzas.ver'), titulo: 'Ingresos', cap: 'finanzas.ver' },
   { path: '/gastos', element: lazy(() => import('../pages/finanzas/Gastos.jsx')), roles: rolesCon('fondo.operar'), titulo: 'Gastos', cap: 'fondo.operar' },
+  { path: '/egresos-proveedores', element: lazy(() => import('../pages/finanzas/EgresosProveedores.jsx')), roles: rolesCon('finanzas.ver'), titulo: 'Egresos a proveedores', cap: 'finanzas.ver' },
   { path: '/estado-resultados', element: lazy(() => import('../pages/finanzas/EDR.jsx')), roles: rolesCon('finanzas.ver'), titulo: 'Estado de resultados', cap: 'finanzas.ver' },
   { path: '/conciliacion', element: lazy(() => import('../pages/finanzas/Conciliacion.jsx')), roles: rolesCon('finanzas.ver'), titulo: 'Conciliación bancaria', cap: 'finanzas.ver' },
   { path: '/fondo-revolvente', element: lazy(() => import('../pages/finanzas/FondoRevolvente.jsx')), roles: rolesCon('fondo.operar'), titulo: 'Fondo revolvente', cap: 'fondo.operar' },
