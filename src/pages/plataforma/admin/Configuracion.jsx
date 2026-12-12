@@ -20,6 +20,7 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import EmptyState from '../../../components/ui/EmptyState'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { useDatos, errMsg, EstadoConsulta } from './comun'
+import EditorCatalogosClinica from '../../../components/catalogos/EditorCatalogosClinica'
 
 const REGIMENES = ['601 General de Ley Personas Morales', '603 Personas Morales con Fines no Lucrativos', '605 Sueldos y Salarios', '606 Arrendamiento', '612 Personas Físicas con Actividades Empresariales', '621 Incorporación Fiscal', '626 Régimen Simplificado de Confianza']
 const ZONAS = ['America/Mexico_City', 'America/Cancun', 'America/Monterrey', 'America/Merida', 'America/Chihuahua', 'America/Hermosillo', 'America/Mazatlan', 'America/Tijuana']
@@ -361,53 +362,8 @@ function TabPlantillas({ puede }) {
 }
 
 // ───────────────────────────── Catálogos ─────────────────────────────
-const NOMBRES_CAT = { estado_civil: 'Estado civil', parentesco: 'Parentesco', origen_paciente: 'Origen del paciente', canal_contacto: 'Canal de contacto', categoria_servicio: 'Categorías de servicio', categoria_producto: 'Categorías de producto', categoria_proveedor: 'Categorías de proveedor', categoria_gasto: 'Categorías de gasto', categoria_ot: 'Categorías de mantenimiento (OT)', tipo_queja: 'Tipos de queja', transporte: 'Transporte', ciclo_autoclave: 'Ciclos de autoclave', origen_sistema_importacion: 'Origen de importación' }
-
-function TabCatalogos({ puede }) {
-  const qc = useQueryClient()
-  const cat = useDatos(['cfg-cat'], () => leer('prp_catalogos', { sedeCol: false, orden: [{ columna: 'catalogo' }, { columna: 'orden' }], limite: 2000 }))
-  const [sel, setSel] = useState('')
-  const [nuevo, setNuevo] = useState({ nombre: '', color: '' })
-  const catalogos = useMemo(() => [...new Set((cat.data?.data ?? []).map(c => c.catalogo))], [cat.data])
-  useEffect(() => { if (!sel && catalogos.length) setSel(catalogos[0]) }, [catalogos])
-  const filas = (cat.data?.data ?? []).filter(c => c.catalogo === sel)
-  const ref = () => qc.invalidateQueries({ queryKey: ['cfg-cat'] })
-  async function agregar() {
-    const nombre = nuevo.nombre.trim()
-    if (!nombre) return
-    const clave = nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
-    if (filas.some(f => f.clave === clave)) return toast.error('Ya existe un valor con ese nombre')
-    const r = await insertar('catalogos_clinica', { catalogo: sel, clave, nombre, orden: Math.max(0, ...filas.map(f => f.orden)) + 1, color: nuevo.color || null })
-    r.error ? toast.error(errMsg(r.error)) : (setNuevo({ nombre: '', color: '' }), ref())
-  }
-  const guardar = async (c, cambios) => { const r = await actualizar('catalogos_clinica', c.id, cambios); r.error ? toast.error(errMsg(r.error)) : ref() }
-  async function quitar(c) { const r = await borrar('catalogos_clinica', c.id); r.error ? toast.error(`${errMsg(r.error)} — desactívalo en su lugar`) : ref() }
-  if (cat.isLoading || cat.isError || cat.data?.aviso) return <EstadoConsulta q={cat} />
-  if (!catalogos.length) return <EmptyState title="Sin catálogos" description="Los catálogos se siembran al crear la clínica." />
-  return (
-    <div className="card">
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-        <select value={sel} onChange={e => setSel(e.target.value)}>{catalogos.map(c => <option key={c} value={c}>{NOMBRES_CAT[c] ?? c}</option>)}</select>
-        <input placeholder="Nuevo valor…" value={nuevo.nombre} onChange={e => setNuevo({ ...nuevo, nombre: e.target.value })} onKeyDown={e => e.key === 'Enter' && agregar()} />
-        <button className="btn" disabled={!puede} onClick={agregar}><Plus size={14} style={{ verticalAlign: -2 }} /> Agregar</button>
-      </div>
-      <div className="tabla-wrap"><table>
-        <thead><tr><th>Nombre</th><th>Clave</th><th style={{ width: 90 }}>Orden</th><th>Estado</th><th /></tr></thead>
-        <tbody>{filas.map(c => (
-          <tr key={c.id} style={{ opacity: c.activo ? 1 : 0.55 }}>
-            <td><input defaultValue={c.nombre} disabled={!puede || !c.editable} onBlur={e => e.target.value.trim() && e.target.value !== c.nombre && guardar(c, { nombre: e.target.value.trim() })} />{!c.editable && <span className="bd n" style={{ marginLeft: 6 }}>Fijo</span>}</td>
-            <td><code>{c.clave}</code></td>
-            <td><input type="number" style={{ width: 70 }} defaultValue={c.orden} disabled={!puede} onBlur={e => Number(e.target.value) !== c.orden && guardar(c, { orden: Number(e.target.value) })} /></td>
-            <td><StatusBadge estado={c.activo ? 'activo' : 'inactivo'} /></td>
-            <td style={{ whiteSpace: 'nowrap' }}>
-              <button className="btn o sm" disabled={!puede} onClick={() => guardar(c, { activo: !c.activo })}>{c.activo ? 'Desactivar' : 'Activar'}</button>{' '}
-              {c.editable && <button className="btn red sm" disabled={!puede} onClick={() => quitar(c)}>Eliminar</button>}
-            </td>
-          </tr>))}</tbody>
-      </table></div>
-    </div>
-  )
-}
+// El editor vive en components/catalogos/EditorCatalogosClinica.jsx (también lo usa Utilerías › Catálogos).
+const TabCatalogos = ({ puede }) => <EditorCatalogosClinica puede={puede} />
 
 export default function Configuracion() {
   const puede = usePermiso('configuracion.editar')

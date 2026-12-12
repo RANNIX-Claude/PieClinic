@@ -8,6 +8,8 @@ import { Printer, Plus } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { rpc } from '../../../lib/api'
 import PageHeader from '../../../components/ui/PageHeader'
+import ComboCatalogo from '../../../components/ui/ComboCatalogo'
+import { CAT_TALLA, CAT_COLOR } from '../../../lib/catalogosClinica'
 import { useLectura, msgError } from './comun'
 
 const VACIO = { nombre: '', categoria: '', marca: '', modelo: '', color: '', talla: '', costo: '', precio: '', iva: '16', descripcion: '' }
@@ -53,8 +55,8 @@ export default function ProductoSinCodigo() {
         <div className="field"><label>Línea *</label><input required list="lineas-prod" value={f.categoria} onChange={set('categoria')} placeholder="Elige o escribe" /><datalist id="lineas-prod">{lineas.map(l => <option key={l} value={l} />)}</datalist></div>
         <div className="field"><label>Marca / proveedor</label><input value={f.marca} onChange={set('marca')} /></div>
         <div className="field"><label>Modelo</label><input value={f.modelo} onChange={set('modelo')} /></div>
-        <div className="field"><label>Color</label><input value={f.color} onChange={set('color')} /></div>
-        <div className="field"><label>Talla</label><input value={f.talla} onChange={set('talla')} /></div>
+        <ComboCatalogo catalogo={CAT_COLOR} label="Color" value={f.color} onChange={set('color')} />
+        <ComboCatalogo catalogo={CAT_TALLA} label="Talla" value={f.talla} onChange={set('talla')} />
         <div className="field"><label>Costo (opcional)</label><input type="number" min="0" step="0.01" value={f.costo} onChange={set('costo')} /></div>
         <div className="field"><label>Precio de venta *</label><input required type="number" min="0.01" step="0.01" value={f.precio} onChange={set('precio')} /></div>
         <div className="field"><label>IVA</label><select value={f.iva} onChange={set('iva')}><option value="16">16 %</option><option value="exento">Exento</option><option value="tasa0">Tasa 0</option></select></div>

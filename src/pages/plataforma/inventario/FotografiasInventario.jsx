@@ -1,11 +1,15 @@
 // Vista de fotografías de lo capturado (Inventario inicial) · migración 370.
 // Tres vistas del mismo levantamiento: Mosaico (tarjetas con las dos fotos), Grid (tabla con las dos fotos como columnas) y Por código (un registro a la vez).
-// Al hacer clic en un registro se abre el formulario de consulta; ahí se corrige:
+// Al hacer clic en un registro se abre el formulario de consulta (talla y color con combo del catálogo, migración 422;
+// Administración puede «Eliminar producto», migración 421, con aviso si tiene inventario); ahí se corrige:
 //   · antes de autorizar el conteo, quien capturó (en el celular) o Administración / supervisión;
 //   · ya autorizado, solo Administración o supervisión, y solo datos descriptivos (la cantidad y el precio se ajustan con el flujo de ajustes).
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Image as ImagenIcono, LayoutGrid, Table2, ScanBarcode, Lock } from 'lucide-react'
+import { Image as ImagenIcono, LayoutGrid, Table2, ScanBarcode, Lock, Trash2, AlertTriangle } from 'lucide-react'
+import { useApp } from '../../../context/AppContext'
+import { CAT_TALLA, CAT_COLOR } from '../../../lib/catalogosClinica'
+import ComboCatalogo from '../../../components/ui/ComboCatalogo'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
@@ -25,7 +29,48 @@ function Foto({ path, size = 72, grande = false }) {
   return url ? <a href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt="Fotografía capturada" style={caja} /></a> : <div style={caja} />
 }
 
-function Corregir({ r, onClose, onGuardado }) {
+/** Eliminar el producto (solo Administración): primero se revisa qué tiene asociado y se avisa; luego se confirma con motivo. */
+function Eliminar({ r, onClose, onEliminado }) {
+  const [rev, setRev] = useState(null)
+  const [error, setError] = useState(null)
+  const [motivo, setMotivo] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  useEffect(() => { rpc('producto_eliminar_revisar', { p_producto: r.producto_id }).then(x => x.error ? setError(msgError(x.error)) : setRev(x.data)) }, [r.producto_id])
+  const conInventario = rev && (Number(rev.piezas) !== 0 || rev.existencias?.length > 0)
+  const conHistoria = rev && (Number(rev.ventas) > 0 || Number(rev.movimientos) > 0)
+  const eliminar = async () => {
+    setOcupado(true)
+    const { data, error: e } = await rpc('producto_eliminar', { p_producto: r.producto_id, p_motivo: motivo.trim() || null })
+    setOcupado(false)
+    if (e) return toast.error(msgError(e))
+    toast.success(data?.resultado === 'eliminado' ? 'Producto eliminado con sus capturas y comentarios' : 'El producto tiene historia (ventas o movimientos): se dio de baja (pausado) y se quitaron sus capturas')
+    onEliminado()
+  }
+  return (
+    <Modal open onClose={onClose} title={`Eliminar producto · ${r.producto}`} size="sm" cerrarAlClicFuera={false}
+      footer={<><button className="btn o" onClick={onClose}>Cancelar</button><button className="btn red" disabled={!rev || ocupado} onClick={eliminar}><Trash2 size={14} style={{ verticalAlign: -2 }} /> {ocupado ? 'Eliminando…' : 'Sí, eliminar'}</button></>}>
+      {error ? <div className="hint">{error}</div> : !rev ? <div className="hint">Revisando qué tiene asociado…</div> : (
+        <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+          <div style={{ marginBottom: 8 }}><b>{rev.nombre}</b>{rev.sku ? ` · ${rev.sku}` : ''}{rev.codigo ? ` · código ${rev.codigo}` : ''}</div>
+          {conInventario && (
+            <div style={{ display: 'flex', gap: 8, padding: 8, borderRadius: 8, background: '#fee2e2', color: '#991b1b', marginBottom: 8 }}>
+              <AlertTriangle size={18} style={{ flex: 'none' }} />
+              <div><b>Tiene inventario asociado: {Number(rev.piezas)} piezas.</b>
+                {rev.existencias.map(x => <div key={x.sede}>{x.sede}: {Number(x.existencia)} pzas</div>)}</div>
+            </div>)}
+          {rev.capturas?.length > 0 && <div style={{ marginBottom: 6 }}>Capturas del conteo que se borrarán: {rev.capturas.map(x => `${x.sede} (${x.capturas} · ${Number(x.piezas)} pzas)`).join(', ')}</div>}
+          {Number(rev.precios_propuestos) > 0 && <div style={{ marginBottom: 6 }}>Precios propuestos (comentarios del levantamiento) que se borrarán: {rev.precios_propuestos}</div>}
+          {conHistoria
+            ? <div style={{ padding: 8, borderRadius: 8, background: 'var(--bd-a-bg, #fef3c7)', marginBottom: 6 }}>Tiene {rev.ventas} venta(s) y {rev.movimientos} movimiento(s) de inventario: esa historia no se borra, así que el producto se <b>dará de baja (pausado)</b> y saldrá del catálogo y de la captura.</div>
+            : <div style={{ marginBottom: 6 }}>Se borrará el producto con todo lo asociado: capturas, fotos, precios, existencias y comentarios. <b>No se puede deshacer.</b></div>}
+          <FormField label="Motivo (opcional, queda en la bitácora)" value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ej. duplicado, se capturó por error" />
+        </div>)}
+    </Modal>
+  )
+}
+
+function Corregir({ r, onClose, onGuardado, puedeEliminar }) {
+  const [borrar, setBorrar] = useState(false)
   const bloqueadoValores = r.autorizado
   const [f, setF] = useState({ nombre: r.producto ?? '', modelo: r.modelo ?? '', talla: r.talla ?? '', color: r.color ?? '', ancho: r.medida_ancho ?? '', alto: r.medida_alto ?? '', cantidad: String(r.cantidad ?? ''), precio: r.precio_observado ?? '' })
   const [ocupado, setOcupado] = useState(false)
@@ -42,7 +87,8 @@ function Corregir({ r, onClose, onGuardado }) {
   }
   return (
     <Modal open onClose={onClose} title={`Captura · ${r.sku || r.codigo || ''}`} cerrarAlClicFuera={false}
-      footer={<><button className="btn o" onClick={onClose}>Cerrar</button><button className="btn" disabled={ocupado || !f.nombre.trim()} onClick={guardar}>Guardar corrección</button></>}>
+      footer={<>{puedeEliminar && <button className="btn red o" style={{ marginRight: 'auto' }} onClick={() => setBorrar(true)}><Trash2 size={14} style={{ verticalAlign: -2 }} /> Eliminar producto</button>}<button className="btn o" onClick={onClose}>Cerrar</button><button className="btn" disabled={ocupado || !f.nombre.trim()} onClick={guardar}>Guardar corrección</button></>}>
+      {borrar && <Eliminar r={r} onClose={() => setBorrar(false)} onEliminado={() => { setBorrar(false); onGuardado() }} />}
       <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
         <div><div className="hint">Frente</div><Foto path={r.foto_path} size={150} grande /></div>
         <div><div className="hint">Atrás</div><Foto path={r.foto_atras_path} size={150} grande /></div>
@@ -57,8 +103,8 @@ function Corregir({ r, onClose, onGuardado }) {
       <FormField label="Nombre" required value={f.nombre} onChange={cam('nombre')} />
       <div style={{ display: 'flex', gap: 8 }}>
         <div style={{ flex: 1 }}><FormField label="Modelo" value={f.modelo} onChange={cam('modelo')} /></div>
-        <div style={{ flex: 1 }}><FormField label="Talla" value={f.talla} onChange={cam('talla')} /></div>
-        <div style={{ flex: 1 }}><FormField label="Color" value={f.color} onChange={cam('color')} /></div>
+        <div style={{ flex: 1 }}><ComboCatalogo catalogo={CAT_TALLA} label="Talla" value={f.talla} onChange={cam('talla')} /></div>
+        <div style={{ flex: 1 }}><ComboCatalogo catalogo={CAT_COLOR} label="Color" value={f.color} onChange={cam('color')} /></div>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <div style={{ flex: 1 }}><FormField label="Medida · ancho (cm)" type="number" min="0" step="any" value={f.ancho} onChange={cam('ancho')} /></div>
@@ -127,6 +173,7 @@ export default function FotografiasInventario() {
   const [sede, setSede] = useState('')
   const [texto, setTexto] = useState('')
   const [sel, setSel] = useState(null)
+  const { rol } = useApp()
   const cargar = async () => {
     const { data, error } = await rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 })
     if (error) toast.error(msgError(error)); else setFilas(data ?? [])
@@ -151,7 +198,7 @@ export default function FotografiasInventario() {
         <span className="hint">{visibles.length} registros</span>
       </div>
       {cargando ? <div className="hint">Cargando…</div> : vista === 'mosaico' ? <Mosaico filas={visibles} abrir={setSel} /> : vista === 'grid' ? <Grid filas={visibles} abrir={setSel} /> : <PorCodigo filas={visibles} abrir={setSel} />}
-      {sel && <Corregir key={sel.id} r={sel} onClose={() => setSel(null)} onGuardado={() => { setSel(null); cargar() }} />}
+      {sel && <Corregir key={sel.id} r={sel} puedeEliminar={rol === 'administrador'} onClose={() => setSel(null)} onGuardado={() => { setSel(null); cargar() }} />}
     </div>
   )
 }

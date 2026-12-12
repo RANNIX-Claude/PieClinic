@@ -12,19 +12,20 @@ import { CATALOGOS_SISTEMA, NOMBRES_CATALOGO, columnasDe, filtrarFilas, textoCel
 import PageHeader from '../../components/ui/PageHeader'
 import EmptyState from '../../components/ui/EmptyState'
 import { useDatos, EstadoConsulta, errMsg } from './comun'
+import EditorCatalogosClinica from '../../components/catalogos/EditorCatalogosClinica'
 
 const GRUPOS = [...new Set(CATALOGOS_SISTEMA.map(c => c.grupo))]
 
 export default function Catalogos() {
   const { sedeActivaId } = useApp()
   const [sel, setSel] = useState(CATALOGOS_SISTEMA[0])
-  const cont = useQuery({ queryKey: ['cat-conteos', sedeActivaId], queryFn: async () => Object.fromEntries(await Promise.all(CATALOGOS_SISTEMA.map(async c => [c.id, (await contarFilas(c.vista, { sedeId: sedeActivaId, sedeCol: c.sede ? 'sede_id' : false })).count]))) })
+  const cont = useQuery({ queryKey: ['cat-conteos', sedeActivaId], queryFn: async () => Object.fromEntries(await Promise.all(CATALOGOS_SISTEMA.map(async c => [c.id, (await contarFilas(c.vista, { sedeId: sedeActivaId, sedeCol: c.sede ? 'sede_id' : false, filtros: c.clinica ? { catalogo: c.clinica } : {} })).count]))) })
   const conteos = cont.data ?? {}
   const [q, setQ] = useState('')
   const [tecnicas, setTecnicas] = useState(false)
   const [subcat, setSubcat] = useState('')
   const datos = useDatos(['cat-vista', sel.vista, sel.sede ? sedeActivaId : null], () => leer(sel.vista, { sedeId: sedeActivaId, sedeCol: sel.sede ? 'sede_id' : false, orden: sel.orden, limite: 5000 }))
-  const filas = datos.data?.data ?? []
+  const filas = useMemo(() => (datos.data?.data ?? []).filter(f => !sel.clinica || f.catalogo === sel.clinica), [datos.data, sel])
   const subcats = useMemo(() => (sel.id === 'cat_config' ? [...new Set(filas.map(f => f.catalogo))] : []), [sel, filas])
   const base = useMemo(() => (sel.id === 'cat_config' && subcat ? filas.filter(f => f.catalogo === subcat) : filas), [sel, subcat, filas])
   const visibles = useMemo(() => filtrarFilas(base, q), [base, q])
@@ -36,7 +37,7 @@ export default function Catalogos() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Catálogos" subtitulo="Consulta todos los catálogos del sistema en un solo lugar. Para modificarlos, usa el botón «Editar» de cada uno." />
+      <PageHeader titulo="Catálogos" subtitulo="Todos los catálogos del sistema en un solo lugar. Tallas, colores y los catálogos de la clínica se editan aquí mismo; los demás, con el botón «Editar»." />
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(230px, 280px) 1fr', gap: 14, alignItems: 'start' }} className="cat-grid">
         <div className="card" style={{ padding: 8 }}>
           {GRUPOS.map(g => (
@@ -61,7 +62,7 @@ export default function Catalogos() {
                 <div style={{ fontWeight: 800 }}>{sel.nombre}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>{visibles.length.toLocaleString('es-MX')} de {base.length.toLocaleString('es-MX')} registro(s)</div>
               </div>
-              <Link className="btn o sm" to={sel.editar}><Pencil size={12} style={{ verticalAlign: -2 }} /> Editar en {sel.editarLabel}</Link>
+              {sel.editar && <Link className="btn o sm" to={sel.editar}><Pencil size={12} style={{ verticalAlign: -2 }} /> Editar en {sel.editarLabel}</Link>}
               <button type="button" className="btn sm" onClick={exportar} disabled={!visibles.length}><Download size={12} style={{ verticalAlign: -2 }} /> Exportar a Excel</button>
             </div>
             <div className="toolbar" style={{ marginTop: 10, marginBottom: 0 }}>
@@ -73,8 +74,8 @@ export default function Catalogos() {
               <label style={{ fontSize: 12.5, display: 'flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={tecnicas} onChange={e => setTecnicas(e.target.checked)} /> Columnas técnicas</label>
             </div>
           </div>
-          <EstadoConsulta q={datos} />
-          {!datos.isLoading && !datos.isError && !datos.data?.aviso && (
+          {sel.editable ? <EditorCatalogosClinica key={sel.id} catalogo={sel.clinica ?? (subcat || undefined)} /> : <EstadoConsulta q={datos} />}
+          {!sel.editable && !datos.isLoading && !datos.isError && !datos.data?.aviso && (
             visibles.length === 0
               ? <div className="card"><EmptyState title="Sin registros" description={q ? 'Nada coincide con la búsqueda.' : 'Este catálogo aún no tiene registros. Agrégalos desde su pantalla de edición.'} /></div>
               : (

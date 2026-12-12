@@ -5,6 +5,8 @@ import toast from 'react-hot-toast'
 import { rpc } from '../../../lib/api'
 import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
+import ComboCatalogo from '../../../components/ui/ComboCatalogo'
+import { CAT_TALLA, CAT_COLOR } from '../../../lib/catalogosClinica'
 
 const VACIO = { nombre: '', categoria: '', marca: '', modelo: '', color: '', talla: '', costo: '', precio: '', iva: '16' }
 const parecidoACodigo = t => /^[A-Za-z0-9-]{6,}$/.test(String(t ?? '').trim()) && /\d/.test(t)
@@ -40,8 +42,8 @@ export default function AltaProductoCaja({ inicial = '', lineas = [], onCerrar, 
         <FormField label="IVA" as="select" value={f.iva} onChange={set('iva')} options={[{ value: '16', label: '16 %' }, { value: 'exento', label: 'Exento' }, { value: 'tasa0', label: 'Tasa 0' }]} />
         <FormField label="Marca / proveedor" value={f.marca} onChange={set('marca')} />
         <FormField label="Modelo" value={f.modelo} onChange={set('modelo')} />
-        <FormField label="Color" value={f.color} onChange={set('color')} />
-        <FormField label="Talla" value={f.talla} onChange={set('talla')} />
+        <ComboCatalogo catalogo={CAT_COLOR} label="Color" value={f.color} onChange={set('color')} />
+        <ComboCatalogo catalogo={CAT_TALLA} label="Talla" value={f.talla} onChange={set('talla')} />
         <FormField label="Costo (opcional)" type="number" min="0" step="0.01" value={f.costo} onChange={set('costo')} />
         <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" className="btn o" onClick={onCerrar}>Cancelar</button>

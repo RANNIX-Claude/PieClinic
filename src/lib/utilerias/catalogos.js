@@ -1,7 +1,10 @@
 // Catálogos (clon adaptado de IRP «Catálogos»): visor de solo lectura de los catálogos del sistema con búsqueda y exportación.
-// La EDICIÓN no se duplica aquí: cada catálogo enlaza a la pantalla donde se edita (Configuración → Catálogos, Catálogo y precios, Proveedores…).
+// Tallas, colores y los catálogos de la clínica se EDITAN aquí mismo (editable: true, migración 422). Para los demás la edición no se duplica: cada catálogo enlaza a la pantalla donde se edita (Configuración → Catálogos, Catálogo y precios, Proveedores…).
 export const CATALOGOS_SISTEMA = [
-  { id: 'cat_config', vista: 'prp_catalogos', nombre: 'Catálogos de la clínica (estado civil, parentesco, orígenes, categorías…)', grupo: 'Configuración', sede: false, editar: '/configuracion', editarLabel: 'Configuración → Catálogos', orden: [{ columna: 'catalogo' }, { columna: 'orden' }] },
+  { id: 'tallas', vista: 'prp_catalogos', clinica: 'talla_producto', editable: true, nombre: 'Tallas de producto', grupo: 'Productos', sede: false },
+  { id: 'colores', vista: 'prp_catalogos', clinica: 'color_producto', editable: true, nombre: 'Colores de producto', grupo: 'Productos', sede: false },
+  { id: 'tipos_producto', vista: 'prp_tipos_producto', nombre: 'Tipos de producto', grupo: 'Productos', sede: false, editar: '/productos/tipos', editarLabel: 'Productos → Tipos' },
+  { id: 'cat_config', vista: 'prp_catalogos', editable: true, nombre: 'Catálogos de la clínica (estado civil, parentesco, orígenes, categorías…)', grupo: 'Configuración', sede: false, editar: '/configuracion', editarLabel: 'Configuración → Catálogos', orden: [{ columna: 'catalogo' }, { columna: 'orden' }] },
   { id: 'servicios', vista: 'prp_servicios', nombre: 'Servicios', grupo: 'Comercial', sede: false, editar: '/catalogo', editarLabel: 'Catálogo y precios' },
   { id: 'productos', vista: 'prp_productos', nombre: 'Productos', grupo: 'Comercial', sede: false, editar: '/catalogo', editarLabel: 'Catálogo y precios' },
   { id: 'precios', vista: 'prp_precios_historial', nombre: 'Histórico de precios', grupo: 'Comercial', sede: true, editar: '/catalogo', editarLabel: 'Catálogo y precios' },
@@ -13,7 +16,7 @@ export const CATALOGOS_SISTEMA = [
 ]
 
 /** Nombre legible de un catálogo de la clínica (clave de catalogos_clinica.catalogo). */
-export const NOMBRES_CATALOGO = { estado_civil: 'Estado civil', parentesco: 'Parentesco', origen_paciente: 'Origen del paciente', canal_contacto: 'Canal de contacto', categoria_servicio: 'Categorías de servicio', categoria_producto: 'Categorías de producto', categoria_proveedor: 'Categorías de proveedor', categoria_gasto: 'Categorías de gasto', categoria_ot: 'Categorías de mantenimiento (OT)', tipo_queja: 'Tipos de queja', transporte: 'Transporte', ciclo_autoclave: 'Ciclos de autoclave', origen_sistema_importacion: 'Origen de importación' }
+export const NOMBRES_CATALOGO = { estado_civil: 'Estado civil', parentesco: 'Parentesco', origen_paciente: 'Origen del paciente', canal_contacto: 'Canal de contacto', categoria_servicio: 'Categorías de servicio', categoria_producto: 'Categorías de producto', categoria_proveedor: 'Categorías de proveedor', categoria_gasto: 'Categorías de gasto', categoria_ot: 'Categorías de mantenimiento (OT)', tipo_queja: 'Tipos de queja', transporte: 'Transporte', ciclo_autoclave: 'Ciclos de autoclave', origen_sistema_importacion: 'Origen de importación', talla_producto: 'Tallas de producto', color_producto: 'Colores de producto' }
 
 export const textoCelda = v => {
   if (v === null || v === undefined) return ''
