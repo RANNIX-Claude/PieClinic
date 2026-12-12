@@ -33,6 +33,8 @@ import { filtrar as filtrarProductos, desdeURL, aURL, aplicados, ETIQUETAS } fro
 import MenuExportar from '../../components/ui/MenuExportar'
 import CriteriosProductos from './componentes/CriteriosProductos'
 import VistasProductos from './componentes/VistasProductos'
+import ComboCatalogo from '../../components/ui/ComboCatalogo'
+import { CAT_TALLA, CAT_COLOR } from '../../lib/catalogosClinica'
 
 const SIN = []
 const TIPOS_PRECIO = [['fijo', 'Fijo'], ['desde', 'Desde'], ['por_unidad', 'Por unidad'], ['a_valorar', 'A valorar'], ['gratis', 'Gratis']]
@@ -227,6 +229,29 @@ export default function Catalogo({ modo }) {
   )
 }
 
+/**
+ * Ventana de edición de UN producto, para abrirla desde otras pantallas (p. ej. Inventario inicial): carga el producto, su levantamiento
+ * de sucursal (si es provisional, «Dar de alta en …»), las líneas y los tipos, y muestra el mismo editor del catálogo (datos, talla, color, precio).
+ */
+export function EditorProducto({ productoId, onClose, onListo }) {
+  const { sedes } = useApp()
+  const [fila, setFila] = useState(null)
+  const [lev, setLev] = useState(null)
+  const [error, setError] = useState(null)
+  const lineas = useLeer('cat-lineas-prod', 'prp_productos', { sedeCol: false, columnas: 'categoria', limite: 10000 })
+  const tipos = useLeer('cat-tipos', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,activo,orden', orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 500 })
+  useEffect(() => {
+    let vivo = true
+    leer('prp_productos', { sedeCol: false, filtros: { id: productoId }, limite: 1 }).then(r => { if (!vivo) return; if (r.error || !r.data?.[0]) setError(textoError(r.error) || 'Producto no encontrado'); else setFila(r.data[0]) })
+    rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 }).then(r => vivo && setLev((r.data ?? []).filter(x => x.producto_id === productoId)))
+    return () => { vivo = false }
+  }, [productoId])
+  const categorias = useMemo(() => [...new Set(lineas.filas.map(x => x.categoria).filter(c => c && c !== 'Por clasificar'))].sort((a, b) => a.localeCompare(b, 'es')), [lineas.filas])
+  if (error) return <Modal open onClose={onClose} title="Producto"><div className="hint">{error}</div></Modal>
+  if (!fila || lev == null) return <Modal open onClose={onClose} title="Producto"><div className="hint">Cargando…</div></Modal>
+  return <EditorItem kind="producto" fila={fila} lev={lev} sedes={sedes} categorias={categorias} tiposProducto={tipos.filas} onClose={onClose} onListo={onListo} />
+}
+
 function Historial({ item, onClose }) {
   const h = useLeer('hist-item', 'prp_precios_historial', { sedeCol: false, filtros: { item_id: item.id }, orden: { columna: 'vigente_desde', asc: false }, limite: 200 })
   return (
@@ -285,7 +310,7 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
         requiere_seguimiento: !!f.requiere_seguimiento, regla_seguimiento: f.requiere_seguimiento && f.curaciones ? { curaciones: Number(f.curaciones), intervalo: f.intervalo || 'diario' } : {}, revision_dias_min: f.revision_dias_min ? Number(f.revision_dias_min) : null, revision_dias_max: f.revision_dias_max ? Number(f.revision_dias_max) : null,
         requiere_consentimiento: !!f.requiere_consentimiento, garantia_dias: f.garantia_dias !== '' && f.garantia_dias != null ? Number(f.garantia_dias) : null, admite_videoconsulta: !!f.admite_videoconsulta, admite_domicilio: !!f.admite_domicilio,
         recargo_domicilio: f.recargo_domicilio ? Number(f.recargo_domicilio) : null, descripcion_publica: f.descripcion_publica || null, anticipo_monto_fijo: f.anticipo_monto_fijo !== '' && f.anticipo_monto_fijo != null ? Number(f.anticipo_monto_fijo) : null, es_curacion_incluida: !!f.es_curacion_incluida, valoracion_acreditable: !!f.valoracion_acreditable, admite_caracteristicas: !!f.admite_caracteristicas }
-      : { ...comunes, sku: f.sku.trim(), codigo_barras: f.codigo_barras || null, marca: f.marca || null, tipo_producto_id: f.tipo_producto_id || null, presentacion: f.presentacion || null, tipo: f.tipo, maneja_lote: !!f.maneja_lote, maneja_caducidad: !!f.maneja_caducidad }
+      : { ...comunes, sku: f.sku.trim(), codigo_barras: f.codigo_barras || null, marca: f.marca || null, modelo: f.modelo || null, talla: f.talla || null, color: f.color || null, tipo_producto_id: f.tipo_producto_id || null, presentacion: f.presentacion || null, tipo: f.tipo, maneja_lote: !!f.maneja_lote, maneja_caducidad: !!f.maneja_caducidad }
     setGuardando(true)
     const r = await (id ? actualizar(tabla, id, datos) : insertar(tabla, datos)).catch(e => ({ error: e }))
     setGuardando(false)
@@ -350,6 +375,9 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
               placeholder={tiposProducto.length ? '— Sin tipo —' : '— Sin tipos dados de alta (Productos › Tipos de producto) —'}
               options={[...tiposProducto.filter(t => t.activo !== false || t.id === f.tipo_producto_id).map(t => ({ value: t.id, label: t.nombre }))]} />
             <div className="grid2"><FormField label="Fabricante (marca)" value={f.marca ?? ''} onChange={e => set('marca', e.target.value)} /><FormField label="Código de barras" value={f.codigo_barras ?? ''} onChange={e => set('codigo_barras', e.target.value)} /></div>
+            <div className="grid3"><FormField label="Modelo" value={f.modelo ?? ''} onChange={e => set('modelo', e.target.value)} />
+              <ComboCatalogo catalogo={CAT_TALLA} label="Talla" value={f.talla ?? ''} onChange={e => set('talla', e.target.value)} />
+              <ComboCatalogo catalogo={CAT_COLOR} label="Color" value={f.color ?? ''} onChange={e => set('color', e.target.value)} /></div>
             <div className="grid3"><FormField label="Tipo" as="select" value={f.tipo} onChange={e => set('tipo', e.target.value)} options={[{ value: 'venta', label: 'Venta' }, { value: 'insumo_clinico', label: 'Insumo clínico' }, { value: 'por_encargo', label: 'Por encargo' }]} />
               <FormField label="IVA" as="select" value={f.iva_tipo} onChange={e => set('iva_tipo', e.target.value)} options={IVA.map(([value, label]) => ({ value, label }))} /><FormField label="Presentación" value={f.presentacion ?? ''} onChange={e => set('presentacion', e.target.value)} /></div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 13 }}>{[['maneja_lote', 'Maneja lote'], ['maneja_caducidad', 'Maneja caducidad'], ['visible_portal', 'Visible en portal'], ['precio_por_sede', 'Precio por sucursal']].map(([k, l]) => <label key={k}><input type="checkbox" checked={!!f[k]} onChange={e => set(k, e.target.checked)} /> {l}</label>)}</div>
