@@ -3,7 +3,7 @@
 // Traspaso directo: borrador → enviado → recibido. Las transiciones solo ocurren por RPC; cada paso queda en la bitácora (traspaso_eventos).
 // Podólogo y operario ven aquí SOLO las solicitudes que ellos hicieron, con su bitácora.
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff, Receipt, ShieldCheck, Search } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
@@ -31,6 +31,7 @@ import { leer, leerUno } from '../../../lib/api'
 import { imprimirHtml } from '../../comercial/componentes/ticket'
 import { personasTraspaso, ticketTraspasoHtml } from '../../../lib/plataforma/ticketTraspaso'
 import { CODIGO_QR_TRASPASO } from './ValeTraspaso'
+import { VISTAS, filtrarVista } from '../../../lib/plataforma/traspasosRegistro'
 
 /** Nombres de quién pidió, quién envía y quién recibe (de la tabla traspasos + perfiles, que todos los de la clínica pueden leer). */
 function usePersonasTraspaso(id, version) {
@@ -64,18 +65,23 @@ const ESTADOS = { solicitado: 'Por autorizar', autorizado: 'Autorizado (por surt
 
 export default function Traspasos() {
   const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const vista = VISTAS[params.get('vista')] ? params.get('vista') : null   // sección TRASPASOS: solicitudes | surtir | transito | cerrados
   const { sedes, rol } = useApp()
   const puedeOperar = usePermiso('inventario.operar') && rol !== 'operario'   // solo la encargada de la sucursal (y Administración) opera traspasos
   const autoriza = rol === 'administrador' || rol === 'supervisor'           // la supervisora y los propietarios autorizan las solicitudes
   const soloMias = !puedeOperar && !autoriza                                   // podólogo y operario: solo ven SUS solicitudes
   const verCostos = usePermiso('inventario.ver_costos')
   const [editor, setEditor] = useState(null)   // { id|null }
-  const [detalle, setDetalle] = useState(null) // id
+  const [detalle, setDetalleSt] = useState(() => params.get('abrir'))   // ?abrir=<id>: llega desde «En conflicto» o «Productos traspasados»
+  const abrirParam = params.get('abrir')
+  useEffect(() => { if (abrirParam) setDetalleSt(abrirParam) }, [abrirParam])
+  const setDetalle = id => { setDetalleSt(id); if (!id && params.get('abrir')) { const p = new URLSearchParams(params); p.delete('abrir'); setParams(p, { replace: true }) } }
   const [mes, setMes] = useState('')
   const [camara, setCamara] = useState(false)
   const [errCam, setErrCam] = useState('')
   const t = useLectura('traspasos', 'prp_traspasos', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 1000 })
-  const filas = useMemo(() => t.filas.filter(f => !mes || (f.created_at ?? '').startsWith(mes)).map(f => ({ ...f, estadoTxt: ESTADOS[f.estado] ?? f.estado })), [t.filas, mes])
+  const filas = useMemo(() => filtrarVista(t.filas, vista).filter(f => !mes || (f.created_at ?? '').startsWith(mes)).map(f => ({ ...f, estadoTxt: ESTADOS[f.estado] ?? f.estado })), [t.filas, mes, vista])
   const k = useMemo(() => ({
     solic: t.filas.filter(f => f.estado === 'solicitado').length, aut: t.filas.filter(f => f.estado === 'autorizado').length, borr: t.filas.filter(f => f.estado === 'borrador').length, trans: t.filas.filter(f => f.estado === 'enviado').length,
     dif: t.filas.filter(f => f.estado === 'recibido_con_diferencias').length, valorTrans: t.filas.filter(f => f.estado === 'enviado').reduce((s, f) => s + num(f.valor_total), 0),
@@ -93,19 +99,19 @@ export default function Traspasos() {
   ], verCostos)
   return (
     <div className="pagina">
-      <PageHeader titulo="Traspasos entre sucursales" subtitulo="Al enviar se descuenta del origen a costo promedio; al recibir se suma al destino y las diferencias generan una reclamación"
+      <PageHeader titulo={vista ? VISTAS[vista].titulo : 'Traspasos entre sucursales'} subtitulo={vista ? VISTAS[vista].sub : 'Solicitud → autorización → surtir e imprimir vale → envío → recepción firmada; al enviar sale del origen y al recibir entra al destino. Lo que no llega queda «en conflicto» hasta aclararse'}
         acciones={<><button className="btn o" onClick={() => { setErrCam(''); setCamara(c => !c) }}>{camara ? <><CameraOff size={14} /> Cerrar cámara</> : <><ScanLine size={14} /> Escanear vale</>}</button>{puedeOperar && <button className="btn" onClick={() => setEditor({ id: null })}><Plus size={14} /> Nuevo traspaso</button>}<button className={`btn ${puedeOperar ? 'o' : ''}`} onClick={() => nav('/inventario/consulta')}><Search size={14} /> Solicitar un producto</button></>} />
       {camara && <div className="card" style={{ marginBottom: 12 }}><div style={{ fontSize: 13 }}>Apunta al QR del vale que viene en el paquete: se abre el traspaso para recibirlo.</div><EscanerCamara onError={m => { setErrCam(m); setCamara(false) }} onCodigo={txt => { const folio = folioDeCodigo(txt); const hit = t.filas.find(f => (f.folio ?? '').toUpperCase() === folio); if (hit) { setCamara(false); setDetalle(hit.id) } else toast.error(`No encontré el traspaso ${folio} entre los de tus sucursales`) }} />{errCam && <div style={{ color: 'var(--red)', fontSize: 13 }}>{errCam}</div>}</div>}
-      {autoriza && <PorAutorizar filas={t.filas} onAbrir={setDetalle} />}
-      {autoriza && <MonitoreoTraspasos filas={t.filas} onAbrir={setDetalle} />}
-      {!soloMias && <PorSurtir traspasos={t.filas} onAbrir={setDetalle} />}
+      {autoriza && (!vista || vista === 'solicitudes') && <PorAutorizar filas={t.filas} onAbrir={setDetalle} />}
+      {autoriza && !vista && <MonitoreoTraspasos filas={t.filas} onAbrir={setDetalle} />}
+      {!soloMias && (!vista || vista === 'surtir') && <PorSurtir traspasos={t.filas} onAbrir={setDetalle} />}
       {soloMias && <div className="card" style={{ marginBottom: 12, fontSize: 13 }}>Aquí ves <b>las solicitudes de traspaso que tú hiciste</b> y cada uno de sus movimientos (quién autorizó, quién empacó, quién lo lleva y cuándo llegó). Para pedir un producto: «Solicitar un producto», búscalo y escribe cuántas piezas necesitas.</div>}
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
         <KPICard title="Por autorizar" value={k.solic} subtitle="la autoriza la supervisora o un propietario" icon={ShieldCheck} color="var(--accent2)" loading={t.cargando} />
         <KPICard title="Autorizadas por surtir" value={k.aut} subtitle="la sucursal que tiene el producto lo empaca" icon={Inbox} loading={t.cargando} />
         <KPICard title="Empacados por enviar" value={k.borr} icon={FileEdit} loading={t.cargando} />
         <KPICard title="En tránsito" value={k.trans} subtitle={verCostos ? moneda(k.valorTrans) : `${qty(k.unidadesTrans)} unidades`} icon={Truck} color="var(--gold)" loading={t.cargando} />
-        <KPICard title="Con diferencias" value={k.dif} icon={AlertTriangle} color="var(--red)" subtitle="Ver reclamaciones en Mermas y conteos" loading={t.cargando} />
+        <KPICard title="Con diferencias" value={k.dif} icon={AlertTriangle} color="var(--red)" subtitle="se aclaran en Traspasos › En conflicto" loading={t.cargando} onClick={() => nav('/traspasos/conflictos')} />
         <KPICard title="Traspasos totales" value={t.filas.length} icon={Boxes} color="var(--green)" loading={t.cargando} />
       </div>
       <DataTable columnas={cols} filas={filas} cargando={t.cargando} error={msgError(t.error)} exportarNombre="traspasos" placeholderBusqueda="Buscar folio…"

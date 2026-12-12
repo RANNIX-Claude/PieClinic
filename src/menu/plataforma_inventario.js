@@ -6,7 +6,6 @@ export default {
     { label: 'Inventario', path: '/inventario', icon: 'Package', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Captura de precios', path: '/inventario/precios', icon: 'Tags', roles: ['administrador'] },
     { label: 'Movimientos', path: '/inventario/movimientos', icon: 'History', roles: ['administrador', 'podologo', 'recepcion'] },
-    { label: 'Traspasos', path: '/traspasos', icon: 'ArrowRightLeft', roles: ['administrador', 'recepcion'] },
     { label: 'Cargar compras', path: '/compras/cargar', icon: 'Upload', roles: ['administrador'] },
     { label: 'Reporte de compras', path: '/compras/reporte', icon: 'Receipt', roles: ['administrador'] },
     { label: 'Órdenes de compra', path: '/compras', icon: 'ShoppingCart', roles: ['administrador', 'recepcion'] },
