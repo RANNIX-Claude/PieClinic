@@ -21,7 +21,7 @@ export const ROLES_ASIGNABLES = [...ROLES_CLINICA, 'encargado', 'supervisor']
 export const esOperativo = rol => rol === 'operario' || rol === 'encargado'
 export const rolBase = rol => (esOperativo(rol) ? 'recepcion' : rol)
 // Funciones que se habilitan a un usuario además de su rol (perfiles.funciones). Cobrar exige además firmar con el PIN personal.
-export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepción de mercancía', podologia: 'Servicio de podología', encargado: 'Encargado de sucursal (obsoleta: ahora es un rol)' }
+export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepción de mercancía', podologia: 'Servicio de podología', encargado: 'Encargado de sucursal (obsoleta: ahora es un rol)', fotos_catalogo: 'Fotografías del catálogo (subir y cambiar fotos de productos)' }
 // El supervisor ve (solo lectura) lo de sus sedes y autoriza descuentos y devoluciones dentro del tope que fijan los dueños.
 // No cambia precios, catálogo ni configuración. La autoridad real es el RLS (073).
 export const CAPS_SUPERVISOR = new Set([

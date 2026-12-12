@@ -11,6 +11,7 @@ export default [
   { path: '/productos/importar', element: lazy(() => import('./ImportarProductos.jsx')), roles: rolesCon('productos.importar'), titulo: 'Importar productos', cap: 'productos.importar' },
   { path: '/productos/lineas', element: lazy(() => import('./LineasProducto.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Líneas de producto', cap: 'catalogo.ver' },
   { path: '/productos/tipos', element: lazy(() => import('./TiposProducto.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Tipos de producto', cap: 'catalogo.ver' },
+  { path: '/productos/fotos', element: lazy(() => import('./FotosProductos.jsx')), roles: ['administrador', 'recepcion'], titulo: 'Fotografías de productos' },
   { path: '/inventario/precios', element: lazy(() => import('./CapturaPrecios.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Captura de precios', cap: 'catalogo.editar' },
   { path: '/inventario/analisis', element: lazy(() => import('./AnalisisInventario.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Análisis de inventario', cap: 'inventario.ver_costos' },
   { path: '/inventario/producto/:id', element: lazy(() => import('./ExpedienteProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Expediente de producto', cap: 'inventario.ver' },
