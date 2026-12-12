@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { useApp } from '../../context/AppContext'
 import { exportarTabla, FORMATOS, nombreArchivo } from '../../lib/exportarTabla'
 import { bitacoraExportar } from '../../lib/bitacora'
+import { puedeExportar } from '../../lib/exportarPermiso'
 
 const ICONOS = { xlsx: FileSpreadsheet, csv: FileText, pdf: Printer }
 
@@ -16,7 +17,7 @@ export const tituloPantalla = () => document.querySelector('main h1, h1')?.inner
  *   titulo, nombre (archivo), criterios (texto), entidad (bitácora), onExcel (sustituye el Excel, p. ej. exportación del servidor)
  */
 export default function MenuExportar({ obtener, titulo, nombre, criterios, entidad, onExcel, deshabilitado, compacto, etiqueta = 'Exportar' }) {
-  const { organizacion, sedeActiva, perfil, user } = useApp()
+  const { organizacion, sedeActiva, perfil, user, rol } = useApp()
   const [abierto, setAbierto] = useState(null) // posición fija del menú (escapa de tarjetas con overflow oculto)
   const [ocupado, setOcupado] = useState(false)
   const ref = useRef(null)
@@ -29,6 +30,8 @@ export default function MenuExportar({ obtener, titulo, nombre, criterios, entid
     document.addEventListener('mousedown', f); document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k); window.removeEventListener('scroll', cerrar, true) }
   }, [abierto])
+
+  if (!puedeExportar(rol)) return null   // Operario y Podólogo no exportan (lib/exportarPermiso.js)
 
   async function ir(formato) {
     setAbierto(null); setOcupado(true)
