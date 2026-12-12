@@ -11,7 +11,7 @@ import toast from 'react-hot-toast'
 import { Search, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { rpc } from '../../../lib/api'
-import { moneda } from '../../../lib/formato'
+import { moneda, fechaHora } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
@@ -54,7 +54,7 @@ export default function InventarioInicial() {
 
   const filas = useMemo(() => {
     const t = sinAcentos(texto.trim())
-    return q.filas.filter(f => (!sede || f.sede_id === sede) && (!soloPendientes || (f.conteo_estado !== 'autorizado' && !f.aplicado)) && (!t || sinAcentos(`${f.nombre} ${f.sku} ${f.codigo_barras} ${f.categoria} ${f.marca}`).includes(t)))
+    return q.filas.filter(f => (!sede || f.sede_id === sede) && (!soloPendientes || (f.conteo_estado !== 'autorizado' && !f.aplicado)) && (!t || sinAcentos(`${f.nombre} ${f.sku} ${f.codigo_barras} ${f.categoria} ${f.marca} ${f.capturado_por ?? ''}`).includes(t)))
   }, [q.filas, sede, texto, soloPendientes])
 
   const tot = useMemo(() => ({
@@ -171,12 +171,14 @@ export default function InventarioInicial() {
 
       <div className="card" style={{ overflowX: 'auto' }}>
         {q.cargando ? 'Cargando…' : vista === 'sucursal' ? (
-          <table className="tabla" style={{ width: '100%', minWidth: 820 }}>
-            <thead><tr><th>Sucursal</th><th>Producto</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Importe</th><th style={{ textAlign: 'right' }}>Existencia hoy</th><th /></tr></thead>
+          <table className="tabla" style={{ width: '100%', minWidth: 1100 }}>
+            <thead><tr><th>Sucursal</th><th>Capturó</th><th>Fecha y hora de captura</th><th>Producto</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Importe</th><th style={{ textAlign: 'right' }}>Existencia hoy</th><th /></tr></thead>
             <tbody>
               {filas.slice(0, 500).map(f => (
                 <tr key={`${f.conteo_id}-${f.producto_id}`} onClick={puedeValidar ? () => setValidar(f) : undefined} style={puedeValidar ? { cursor: 'pointer' } : undefined} title={puedeValidar ? 'Clic para ver fotos, datos y precio y validarlo' : undefined}>
                   <td>{f.sede_nombre}</td>
+                  <td>{f.capturado_por ?? '—'}{num(f.capturas) > 1 ? <div style={{ fontSize: 11, color: 'var(--muted)' }}>{f.capturas} capturas</div> : null}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{fechaHora(f.capturado_en)}{f.ultima_captura && f.capturado_en && String(f.ultima_captura).slice(0, 16) !== String(f.capturado_en).slice(0, 16) ? <div style={{ fontSize: 11, color: 'var(--muted)' }}>modif. {fechaHora(f.ultima_captura)}</div> : null}</td>
                   <td><div style={{ fontWeight: 600 }}>{f.nombre}{f.producto_estado === 'provisional' ? ' · PROVISIONAL' : ''}</div><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{[f.sku, f.categoria].filter(Boolean).join(' · ')}</div></td>
                   <td style={{ textAlign: 'right' }}>{num(f.piezas)}</td>
                   <td style={{ textAlign: 'right' }}>{f.precio_aplicar != null ? moneda(f.precio_aplicar) : '—'}{f.precio_propuesto != null && num(f.precio_propuesto) !== num(f.precio_vigente) ? <div style={{ fontSize: 11, color: '#b45309' }}>propuesto{f.precio_vigente != null ? ` (hoy ${moneda(f.precio_vigente)})` : ''}</div> : null}</td>
@@ -184,7 +186,7 @@ export default function InventarioInicial() {
                   <td style={{ textAlign: 'right' }}>{num(f.existencia_sistema)}</td>
                   <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>{celdaAplicar(f)}</td>
                 </tr>))}
-              {!filas.length && <tr><td colSpan={7}>Sin resultados.</td></tr>}
+              {!filas.length && <tr><td colSpan={9}>Sin resultados.</td></tr>}
             </tbody>
           </table>
         ) : (
