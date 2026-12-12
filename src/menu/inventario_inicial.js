@@ -1,0 +1,12 @@
+// Sección INVENTARIO INICIAL (decisión del dueño, 2026-12-12): separada de INVENTARIO y, para el administrador, la primera del menú
+// (luego INVENTARIO y después el resto en su orden de siempre; ver menuParaRol en lib/registro.js).
+export default {
+  grupo: 'INVENTARIO INICIAL', orden: 10,
+  items: [
+    { label: 'Inventario inicial (consolidado)', path: '/inventario/inicial', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
+    { label: 'Inventario inicial (móvil)', path: '/inventario-movil/inicial', icon: 'ScanLine', roles: ['administrador'] },   // avance por persona y autorización; el supervisor entra por RUTAS_SUPERVISOR
+    { label: 'Conteo inicial', path: '/conteo-inicial', icon: 'ScanLine', roles: ['administrador', 'recepcion'] },
+    { label: 'Diferencias de precios', path: '/inventario/diferencias-precios', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
+    { label: 'Inventario móvil (revisión)', path: '/inventario-movil/admin', icon: 'ScanLine', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
+  ],
+}

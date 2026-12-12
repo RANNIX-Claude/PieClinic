@@ -8,7 +8,7 @@ const modRutas = import.meta.glob('../routes/*.jsx', { eager: true })
 const modMenu = import.meta.glob('../menu/*.js', { eager: true })
 
 /** Orden fijo de los grupos del menú (mockups). RANNIX va aparte y al final. */
-export const GRUPOS_ORDEN = ['INICIO', 'AGENDA', 'PACIENTES', 'CLÍNICA', 'VENTAS', 'INVENTARIO', 'TRASPASOS', 'FINANZAS', 'EQUIPO', 'ANÁLISIS', 'AUDITORÍA', 'ADMIN', 'PROMOCIONES', 'UTILERÍAS', 'RANNIX']
+export const GRUPOS_ORDEN = ['INICIO', 'AGENDA', 'PACIENTES', 'CLÍNICA', 'VENTAS', 'INVENTARIO INICIAL', 'INVENTARIO', 'TRASPASOS', 'FINANZAS', 'EQUIPO', 'ANÁLISIS', 'AUDITORÍA', 'ADMIN', 'PROMOCIONES', 'UTILERÍAS', 'RANNIX']
 
 /** Todas las rutas declaradas por los módulos (aplanadas). Una ruta repetida avisa en consola. */
 export function obtenerRutas() {
@@ -54,6 +54,8 @@ export function menuParaRol(rol, liberacion) {
   }
   let orden = [...GRUPOS_ORDEN, ...[...grupos.keys()].filter(g => !GRUPOS_ORDEN.includes(g))]
   if (esOperativo(rol)) orden = ['VENTAS', ...orden.filter(g => g !== 'VENTAS' && g !== 'INICIO'), 'INICIO']
+  // Administrador (y Superadministrador): primero INVENTARIO INICIAL, luego INVENTARIO y después el resto en su orden (decisión del dueño, 2026-12-12).
+  else if (rol === 'administrador') orden = ['INVENTARIO INICIAL', 'INVENTARIO', ...orden.filter(g => g !== 'INVENTARIO INICIAL' && g !== 'INVENTARIO')]
   return orden.filter(g => grupos.has(g)).map(grupo => ({ grupo, items: grupos.get(grupo) }))
 }
 
