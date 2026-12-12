@@ -5,10 +5,10 @@ const num = v => Number(v ?? 0)
 /**
  * traspasos: filas de prp_traspasos; lineas: filas de prp_traspaso_lineas; nombres: { producto_id: { nombre, sku } }.
  * Devuelve [{ origen, solicitudes, productos: [{ producto_id, nombre, sku, total, existencia, faltante, destinos: [{ id, folio, destino, cantidad }] }] }].
- * Considera solo traspasos en estado «solicitado». `faltante` = lo pedido que la existencia del origen no alcanza a cubrir.
+ * Considera solo traspasos en estado «autorizado» (la solicitud ya pasó por la supervisora o un propietario, migración 380). `faltante` = lo pedido que la existencia del origen no alcanza a cubrir.
  */
 export function consolidarPorSurtir(traspasos, lineas, nombres = {}) {
-  const sol = new Map(traspasos.filter(t => t.estado === 'solicitado').map(t => [t.id, t]))
+  const sol = new Map(traspasos.filter(t => t.estado === 'autorizado').map(t => [t.id, t]))
   const porOrigen = new Map()
   for (const l of lineas) {
     const t = sol.get(l.traspaso_id)

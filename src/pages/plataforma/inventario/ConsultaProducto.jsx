@@ -19,7 +19,7 @@ export default function ConsultaProducto() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const { sedes, sedeActivaId } = useApp()
-  const puedeSolicitar = usePermiso('inventario.operar')
+  const puedeSolicitar = usePermiso('inventario.ver')   // 380: podólogo, operario, encargada, supervisora y propietarios piden; la supervisora o un propietario autoriza
   const [q, setQ] = useState('')
   const [filas, setFilas] = useState([])
   const [cargando, setCargando] = useState(false)
@@ -70,8 +70,8 @@ export default function ConsultaProducto() {
       {grupos.map(g => <Modelo key={g.clave} g={g} sedesRed={sedesRed} sedeActivaId={sedeActivaId} pedir={pedir} setPedir={setPedir} puedeSolicitar={puedeSolicitar} />)}
 
       {puedeSolicitar && lineas.length > 0 && (
-        <Solicitud lineas={lineas} sedes={sedes} sedeActivaId={sedeActivaId} onLimpiar={() => setPedir({})}
-          onListo={() => { setPedir({}); qc.invalidateQueries({ queryKey: [CLAVE] }); toast.success('Solicitud enviada: la sucursal que surte la verá en Traspasos'); nav('/traspasos') }} />
+        <Solicitud lineas={lineas} sedes={sedes} sedesRed={sedesRed} sedeActivaId={sedeActivaId} onLimpiar={() => setPedir({})}
+          onListo={() => { setPedir({}); qc.invalidateQueries({ queryKey: [CLAVE] }); toast.success('Solicitud enviada: la autoriza la supervisora o un propietario; sigue su avance en Traspasos'); nav('/traspasos') }} />
       )}
     </div>
   )
@@ -109,14 +109,14 @@ function Modelo({ g, sedesRed, sedeActivaId, pedir, setPedir, puedeSolicitar }) 
   )
 }
 
-function Solicitud({ lineas, sedes, sedeActivaId, onLimpiar, onListo }) {
-  const [destino, setDestino] = useState(sedeActivaId ?? '')
+function Solicitud({ lineas, sedes, sedesRed = [], sedeActivaId, onLimpiar, onListo }) {
+  const [destino, setDestino] = useState(sedeActivaId ?? (sedes.length === 1 ? sedes[0].id : ''))
   const [origen, setOrigen] = useState('')
   const [fecha, setFecha] = useState('')
   const [nota, setNota] = useState('')
   const [ocupado, setOcupado] = useState(false)
   // origen sugerido: la sucursal (distinta al destino) con más piezas de lo pedido
-  const candidatos = sedes.filter(s => s.id !== destino)
+  const candidatos = (sedesRed.length ? sedesRed : sedes).filter(s => s.id !== destino)
   const piezasEn = sid => lineas.reduce((a, l) => a + Math.min(l.v.porSede[sid] ?? 0, l.cantidad), 0)
   const sugerido = [...candidatos].sort((a, b) => piezasEn(b.id) - piezasEn(a.id))[0]?.id ?? ''
   const origenEf = origen || sugerido
@@ -139,7 +139,7 @@ function Solicitud({ lineas, sedes, sedeActivaId, onLimpiar, onListo }) {
           <td style={{ textAlign: 'right', color: (l.v.porSede[origenEf] ?? 0) < l.cantidad ? 'var(--red)' : 'var(--muted)', fontSize: 12 }}>{origenEf ? `hay ${qty(l.v.porSede[origenEf] ?? 0)} en el origen` : ''}</td></tr>)}
       </tbody></table></div>
       <div className="toolbar" style={{ gap: 10, flexWrap: 'wrap' }}>
-        {!sedeActivaId && <label style={{ fontSize: 13 }}>La necesita<br /><select value={destino} onChange={e => setDestino(e.target.value)}><option value="">Elige sucursal…</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>}
+        {!sedeActivaId && sedes.length !== 1 && <label style={{ fontSize: 13 }}>La necesita<br /><select value={destino} onChange={e => setDestino(e.target.value)}><option value="">Elige sucursal…</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>}
         <label style={{ fontSize: 13 }}>Que surta<br /><select value={origenEf} onChange={e => setOrigen(e.target.value)}>{candidatos.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
         <label style={{ fontSize: 13 }}>Para cuándo lo necesito<br /><input type="date" min={hoyISO()} value={fecha} onChange={e => setFecha(e.target.value)} /></label>
         <label style={{ fontSize: 13, flex: 1, minWidth: 200 }}>Nota (opcional)<br /><input style={{ width: '100%' }} value={nota} onChange={e => setNota(e.target.value)} placeholder="Ej. cliente espera en sucursal" /></label>

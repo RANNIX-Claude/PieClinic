@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { consolidarPorSurtir } from './porSurtir.js'
 
 const tr = [
-  { id: 't1', folio: 'T-1', estado: 'solicitado', sede_origen: 'Centenario', sede_origen_id: 'A', sede_destino: 'Sede B' },
-  { id: 't2', folio: 'T-2', estado: 'solicitado', sede_origen: 'Centenario', sede_origen_id: 'A', sede_destino: 'Sede C' },
+  { id: 't1', folio: 'T-1', estado: 'autorizado', sede_origen: 'Centenario', sede_origen_id: 'A', sede_destino: 'Sede B' },
+  { id: 't2', folio: 'T-2', estado: 'autorizado', sede_origen: 'Centenario', sede_origen_id: 'A', sede_destino: 'Sede C' },
   { id: 't3', folio: 'T-3', estado: 'enviado', sede_origen: 'Centenario', sede_origen_id: 'A', sede_destino: 'Sede B' },
 ]
 const li = [

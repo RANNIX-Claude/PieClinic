@@ -1,11 +1,11 @@
-// Traspasos · Por surtir: solicitudes pendientes de todas las sucursales sumadas por producto, para que quien surte (p. ej. Centenario, que actúa
+// Traspasos · Por surtir: solicitudes AUTORIZADAS (migración 380) de todas las sucursales sumadas por producto, para que quien surte (p. ej. Centenario, que actúa
 // como almacén) prepare los paquetes de una vez. Solo lectura; cada folio abre el traspaso para atenderlo.
 import { useMemo, useState } from 'react'
 import { useLectura, useProductos, num, qty } from './comun'
 import { consolidarPorSurtir } from '../../../lib/plataforma/porSurtir'
 
 export default function PorSurtir({ traspasos, onAbrir }) {
-  const hay = traspasos.some(t => t.estado === 'solicitado')
+  const hay = traspasos.some(t => t.estado === 'autorizado')
   const lin = useLectura('tr-por-surtir', 'prp_traspaso_lineas', { sedeCol: false, limite: 20000 }, hay)
   const { mapa } = useProductos()
   const [abierto, setAbierto] = useState(true)

@@ -6,9 +6,11 @@ const perfiles = { u1: { nombre: 'Ana', apellidos: 'López' }, u2: { nombre: 'Be
 
 test('quién pidió, envía y recibe', () => {
   assert.equal(nombrePersona(perfiles.u2), 'Beto')
-  assert.deepEqual(personasTraspaso({ solicitado_por: 'u1', solicito_id: 'u2', enviado_por: 'u2', recibio_por: 'u3' }, perfiles), { pidio: 'Ana López', envia: 'Beto', recibe: 'Carla Ruiz' })
+  assert.deepEqual(personasTraspaso({ solicitado_por: 'u1', solicito_id: 'u2', enviado_por: 'u2', recibio_por: 'u3' }, perfiles), { pidio: 'Ana López', envia: 'Beto', recibe: 'Carla Ruiz', autorizo: '', empaco: '', lleva: '' })
   // sin solicitud de la sucursal destino: quien lo capturó; sin envío: el responsable de envío; sin recepción: vacío (raya para escribir)
-  assert.deepEqual(personasTraspaso({ solicito_id: 'u2', responsable_envio_id: 'u1' }, perfiles), { pidio: 'Beto', envia: 'Ana López', recibe: '' })
+  assert.deepEqual(personasTraspaso({ solicito_id: 'u2', responsable_envio_id: 'u1' }, perfiles), { pidio: 'Beto', envia: 'Ana López', recibe: '', autorizo: '', empaco: '', lleva: 'Ana López' })
+  // 380: quién autorizó, empacó y lo lleva
+  assert.deepEqual(personasTraspaso({ solicitado_por: 'u1', autorizado_por: 'u3', empacado_por: 'u2', responsable_envio_id: 'u3' }, perfiles), { pidio: 'Ana López', envia: 'Carla Ruiz', recibe: '', autorizo: 'Carla Ruiz', empaco: 'Beto', lleva: 'Carla Ruiz' })
 })
 
 test('el ticket lleva origen, destino, fechas, personas, piezas y firmas', () => {
