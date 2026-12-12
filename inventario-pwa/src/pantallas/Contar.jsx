@@ -202,7 +202,9 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
     else setVista(null)
     return () => { if (url) URL.revokeObjectURL(url) }
   }, [hoja.archivo, hoja.fotoPath])
-  const cambio = k => e => setHoja({ ...hoja, [k]: e.target.value })
+  // Lo que se teclea a mano deja de ser «automático»: una lectura posterior de la foto ya no lo pisa (se perdía un precio de 300 que quedaba en 2).
+  const AUTO = { precio: 'precioAuto', nombre: 'nombreAuto', talla: 'tallaAuto', color: 'colorAuto', modelo: 'modeloAuto', descripcion: 'descripcionAuto' }
+  const cambio = k => e => { const v = e.target.value; setHoja(h => ({ ...h, [k]: v, ...(AUTO[k] ? { [AUTO[k]]: false } : {}) })) }
   const paso = d => setHoja({ ...hoja, cantidad: String(Math.max(0, (Number(hoja.cantidad) || 0) + d)) })
   // Fotos de un producto NUEVO (frente y atrás): se lee el texto en el teléfono (sin IA externa) y se PRECARGAN nombre, modelo, talla, color,
   // descripción y precio de venta; lo escrito a mano nunca se pisa.
