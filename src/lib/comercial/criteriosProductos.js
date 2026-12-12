@@ -135,7 +135,10 @@ export function sugerirTipo(p, tipos) {
     if (t.activo === false) continue
     for (const kw0 of t.palabras_clave ?? []) {
       const kw = plano(kw0).replace(/[^a-z0-9ñ]+/g, ' ').trim()
-      const pos = kw ? txt.indexOf(' ' + kw) : -1
+      if (!kw) continue
+      // palabra completa (se admite plural: faja → fajas, collarin → collarines); «media» ya no atrapa «mediano»
+      const m = new RegExp(` ${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)? `).exec(txt)
+      const pos = m ? m.index : -1
       if (pos < 0) continue
       const gana = !mejor || pos < mejor.pos || (pos === mejor.pos && (kw.length > mejor.palabra.length || (kw.length === mejor.palabra.length && (t.orden ?? 0) < (mejor.tipo.orden ?? 0))))
       if (gana) mejor = { tipo: t, palabra: kw, pos }
