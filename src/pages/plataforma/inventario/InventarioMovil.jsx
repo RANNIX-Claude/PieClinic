@@ -4,7 +4,7 @@
 // Todo va por las funciones invm_* (sin costos; solo su sucursal). A ciegas (parámetro invm_ciego): no se muestra la existencia registrada.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Camera, CameraOff, Receipt, PackagePlus, Timer } from 'lucide-react'
+import { Camera, CameraOff, Receipt, PackagePlus, Timer, ListChecks } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
@@ -17,6 +17,7 @@ import EscanerCamara from '../../../components/ui/EscanerCamara'
 import PageHeader from '../../../components/ui/PageHeader'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
+import ResumenCaptura from '../../../components/inventarioMovil/ResumenCaptura.jsx'
 import CedulaCaptura from '../../../components/inventarioMovil/CedulaCaptura.jsx'
 import { msgError } from './comun'
 
@@ -33,6 +34,8 @@ export default function InventarioMovil() {
   const [proveedores, setProveedores] = useState([])
   const [verRitmo, setVerRitmo] = useState(false)
   const [cedula, setCedula] = useState(null)
+  const [verResumen, setVerResumen] = useState(false)
+  const [resumen, setResumen] = useState(null)
   const campo = useRef(null)
 
   const cargar = useCallback(async () => {
@@ -41,6 +44,7 @@ export default function InventarioMovil() {
     setCtx(c.data); setErrCtx(null)
     const r = await rpc('invm_mis_capturas', { p_limite: 30 })
     setRecientes(r.data ?? [])
+    rpc('invm_resumen').then(x => setResumen(x.error ? { error: msgError(x.error) } : x.data))
     rpc('invm_proveedores').then(p => { if (!p.error) setProveedores(p.data ?? []) })
   }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -101,9 +105,11 @@ export default function InventarioMovil() {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn ghost" onClick={() => setHoja(hojaNueva(`INT-${Date.now().toString(36).toUpperCase()}`))}><PackagePlus size={16} style={{ verticalAlign: -3 }} /> Producto sin código</button>
           <Link className="btn ghost" to="/inventario-movil/venta"><Receipt size={16} style={{ verticalAlign: -3 }} /> Reportar venta</Link>
+          <button className={`btn ${verResumen ? '' : 'ghost'}`} onClick={() => setVerResumen(v => !v)}><ListChecks size={16} style={{ verticalAlign: -3 }} /> Mi resumen</button>
           <button className={`btn ${verRitmo ? '' : 'ghost'}`} onClick={() => setVerRitmo(v => !v)}><Timer size={16} style={{ verticalAlign: -3 }} /> Mi ritmo</button>
         </div>
       </div>
+      {verResumen && <div className="card" style={{ marginTop: 12 }}><h3 style={{ marginTop: 0, fontSize: 15 }}>Mi resumen · lo que llevo contado</h3><ResumenCaptura datos={resumen?.error ? null : resumen} cargando={!resumen} error={resumen?.error} /></div>}
       {verRitmo && <div className="card" style={{ marginTop: 12 }}><h3 style={{ marginTop: 0, fontSize: 15 }}>Mi ritmo de captura</h3><Productividad /></div>}
 
       <h3 style={{ margin: '18px 4px 8px', fontSize: 15 }}>Lo último que contaste</h3>

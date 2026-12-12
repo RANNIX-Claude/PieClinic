@@ -12,6 +12,7 @@ export default {
     { label: 'Proveedores', path: '/proveedores', icon: 'Truck', roles: ['administrador'] },
     { label: 'Mermas y conteos', path: '/mermas-conteos', icon: 'ClipboardCheck', roles: ['administrador', 'recepcion'] },
     { label: 'Conteo inicial', path: '/conteo-inicial', icon: 'ScanLine', roles: ['administrador', 'recepcion'] },
+    { label: 'Inventario inicial (móvil)', path: '/inventario-movil/inicial', icon: 'ScanLine', roles: ['administrador'] },   // avance por persona y autorización; el supervisor entra por RUTAS_SUP
     { label: 'Inventario inicial (consolidado)', path: '/inventario/inicial', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Diferencias de precios', path: '/inventario/diferencias-precios', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Vista de fotografías', path: '/inventario/fotografias', icon: 'PackageSearch', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR

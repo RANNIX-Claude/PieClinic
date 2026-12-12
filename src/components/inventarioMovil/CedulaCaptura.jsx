@@ -69,7 +69,7 @@ export default function CedulaCaptura({ c, onCerrar, onCorregir }) {
 
         {onCorregir && c.abierta !== false && !c.pendiente
           ? <button type="button" className="hcm-b bloque" style={{ marginTop: 16 }} onClick={() => onCorregir(c)}>✏️ Corregir esta captura</button>
-          : <div className="hcm-av info">{c.pendiente ? 'Todavía no se envía: se corrige cuando llegue al servidor.' : 'Este conteo ya se cerró: solo Administración puede corregirlo.'}</div>}
+          : onCorregir ? <div className="hcm-av info">{c.pendiente ? 'Todavía no se envía: se corrige cuando llegue al servidor.' : 'Este conteo ya se cerró: solo Administración puede corregirlo.'}</div> : null}
         <button type="button" className="hcm-b o bloque" style={{ marginTop: 10 }} onClick={onCerrar}>Cerrar</button>
       </div>
     </div>

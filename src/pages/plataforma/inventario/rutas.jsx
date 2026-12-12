@@ -27,6 +27,7 @@ export default [
   { path: '/inventario-movil', element: lazy(() => import('./InventarioMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Contar inventario' },
   { path: '/inventario-movil/venta', element: lazy(() => import('./ReporteVentaMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Reportar venta' },
   { path: '/inventario-movil/admin', element: lazy(() => import('./InventarioMovilAdmin.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario móvil · revisión' },
+  { path: '/inventario-movil/inicial', element: lazy(() => import('./InventarioInicialMovil.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial · móvil' },
   { path: '/inventario/inicial', element: lazy(() => import('./InventarioInicial.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial' },
   { path: '/inventario/diferencias-precios', element: lazy(() => import('./DiferenciasPrecios.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Diferencias de precios' },
   { path: '/inventario/fotografias', element: lazy(() => import('./FotografiasInventario.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Vista de fotografías' },

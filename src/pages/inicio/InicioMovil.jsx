@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays, CalendarPlus, Receipt, Users, Clock, Package, Stethoscope, Camera, Percent, UserCheck, HeartPulse, BarChart3, Bell,
-  TrendingUp, TrendingDown, ShieldCheck, Gauge, Settings, History, Wallet, ChevronRight, Phone,
+  TrendingUp, TrendingDown, ShieldCheck, Gauge, Settings, History, Wallet, ChevronRight, Phone, ClipboardCheck,
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { leer, contarFilas } from '../../lib/api'
@@ -33,6 +33,7 @@ const ACCIONES = {
     { label: 'Comisiones', path: '/comisiones', icon: Percent, color: 'var(--accent)' },
   ],
   administrador: [
+    { label: 'Inventario inicial', path: '/inventario-movil/inicial', icon: ClipboardCheck, color: 'var(--accent)' },
     { label: 'Tablero', path: '/analisis/ejecutivo', icon: BarChart3, color: 'var(--accent)' },
     { label: 'Agenda', path: '/agenda', icon: CalendarDays, color: 'var(--accent2)' },
     { label: 'Caja', path: '/caja', icon: Receipt, color: 'var(--green)' },

@@ -6,6 +6,7 @@ import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.
 import { limpiarCodigo } from '../../../src/lib/plataforma/inventarioMovil.js'
 import { faltantes, errorFormato } from '../../../src/lib/plataforma/capturaMovil.js'
 import HojaCaptura from '../../../src/components/inventarioMovil/HojaCaptura.jsx'
+import ResumenCaptura from '../../../src/components/inventarioMovil/ResumenCaptura.jsx'
 import CedulaCaptura from '../../../src/components/inventarioMovil/CedulaCaptura.jsx'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
@@ -39,6 +40,9 @@ export default function Contar() {
   const [camara, setCamara] = useState(false)
   const [hoja, setHoja] = useState(null)
   const [cedula, setCedula] = useState(null)
+  const [verResumen, setVerResumen] = useState(false)
+  const [resumen, setResumen] = useState(null)
+  const abrirResumen = async () => { const abrir = !verResumen; setVerResumen(abrir); if (abrir) { setResumen(null); const x = await rpc('invm_resumen'); setResumen(x.error ? { error: 'Sin señal: el resumen se ve cuando haya conexión.' } : x.data) } }
   const [busqueda, setBusqueda] = useState(null)   // búsqueda por nombre para ligar el código escaneado a un producto existente
   const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
@@ -157,6 +161,9 @@ export default function Contar() {
       <button className="btn" type="submit" style={{ width: 110 }}>Buscar</button>
     </form>
     <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
+
+    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={abrirResumen}>📊 Mi resumen · {verResumen ? 'ocultar' : 'productos, marcas y líneas'}</button>
+    {verResumen && <div className="card" style={{ marginTop: 10 }}><ResumenCaptura datos={resumen?.error ? null : resumen} cargando={!resumen} error={resumen?.error} /></div>}
 
     <h3 style={{ marginTop: 18 }}>Lo último que contaste</h3>
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (
