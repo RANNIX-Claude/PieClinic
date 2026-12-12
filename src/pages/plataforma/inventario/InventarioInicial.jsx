@@ -1,6 +1,7 @@
 // Inventario inicial · CONSOLIDADO del grupo (Administración y supervisión): el 100 % de lo capturado por las sucursales, con piezas, precio y monto en pesos.
 // «Aplicar» consolida: aprueba los precios propuestos (catálogo), cierra las zonas y mete la existencia a cada sucursal (inventario_sede). Una sucursal con
 // productos provisionales sin completar no se aplica (se pide completarlos en «Productos provisionales»). Migración 365.
+// «Aplicar» por PRODUCTO (401): su precio propuesto pasa al catálogo y lo contado entra a la existencia de esa sucursal, sin esperar a la sucursal completa.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -27,12 +28,14 @@ export default function InventarioInicial() {
   const [vista, setVista] = useState('sucursal')   // sucursal | producto
   const [ocupado, setOcupado] = useState(false)
   const [resultado, setResultado] = useState(null)
+  const [aplicando, setAplicando] = useState(null)   // conteo-producto que se está aplicando
+  const [soloPendientes, setSoloPendientes] = useState(false)
 
   const sedes = useMemo(() => {
     const m = new Map()
     for (const f of q.filas) {
-      const s = m.get(f.sede_id) ?? { id: f.sede_id, nombre: f.sede_nombre, productos: 0, piezas: 0, importe: 0, costo: 0, provisionales: 0, estado: f.conteo_estado }
-      s.productos++; s.piezas += num(f.piezas); s.importe += num(f.importe); s.costo += num(f.importe_costo)
+      const s = m.get(f.sede_id) ?? { id: f.sede_id, nombre: f.sede_nombre, productos: 0, piezas: 0, importe: 0, costo: 0, provisionales: 0, aplicados: 0, estado: f.conteo_estado }
+      s.productos++; if (f.aplicado) s.aplicados++; s.piezas += num(f.piezas); s.importe += num(f.importe); s.costo += num(f.importe_costo)
       if (f.producto_estado === 'provisional') s.provisionales++
       m.set(f.sede_id, s)
     }
@@ -41,8 +44,8 @@ export default function InventarioInicial() {
 
   const filas = useMemo(() => {
     const t = sinAcentos(texto.trim())
-    return q.filas.filter(f => (!sede || f.sede_id === sede) && (!t || sinAcentos(`${f.nombre} ${f.sku} ${f.codigo_barras} ${f.categoria} ${f.marca}`).includes(t)))
-  }, [q.filas, sede, texto])
+    return q.filas.filter(f => (!sede || f.sede_id === sede) && (!soloPendientes || (f.conteo_estado !== 'autorizado' && !f.aplicado)) && (!t || sinAcentos(`${f.nombre} ${f.sku} ${f.codigo_barras} ${f.categoria} ${f.marca}`).includes(t)))
+  }, [q.filas, sede, texto, soloPendientes])
 
   const tot = useMemo(() => ({
     productos: new Set(filas.map(f => f.producto_id)).size, piezas: filas.reduce((s, f) => s + num(f.piezas), 0),
@@ -80,6 +83,34 @@ export default function InventarioInicial() {
       toast.success(`Sucursales aplicadas: ${buenas}`)
       await q.refrescar()
     } catch (e) { toast.error(e.message) } finally { setOcupado(false) }
+  }
+
+  // Aplicar UN producto de una sucursal: precio propuesto al catálogo y lo contado a la existencia de esa sucursal.
+  const aplicarProducto = async f => {
+    const ok = await confirmar({
+      titulo: `Aplicar «${f.nombre}»`,
+      mensaje: `${f.sede_nombre}: la existencia queda en ${num(f.piezas)} pza(s) (hoy ${num(f.existencia_sistema)})${f.precio_propuesto != null && num(f.precio_propuesto) !== num(f.precio_vigente) ? ` y el precio de venta pasa a ${moneda(f.precio_propuesto)}${f.precio_vigente != null ? ` (hoy ${moneda(f.precio_vigente)})` : ''}` : ''}. El ajuste queda en movimientos.`,
+      textoConfirmar: 'Aplicar producto',
+    })
+    if (!ok) return
+    const clave = `${f.conteo_id}-${f.producto_id}`
+    setAplicando(clave)
+    try {
+      const { data, error } = await rpc('inventario_inicial_aplicar_producto', { p_conteo: f.conteo_id, p_producto: f.producto_id })
+      if (error) throw new Error(msgError(error))
+      toast.success(`Aplicado: existencia ${num(data?.contado)}${data?.precio != null ? ` · precio ${moneda(data.precio)}` : ''}`)
+      await q.refrescar()
+    } catch (e) { toast.error(e.message) } finally { setAplicando(null) }
+  }
+  const celdaAplicar = f => {
+    if (f.conteo_estado === 'autorizado') return <span style={{ fontSize: 12, color: '#15803d' }}>Aplicado</span>
+    if (f.aplicado) return <span style={{ fontSize: 12, color: '#15803d' }} title={f.aplicado_en ? new Date(f.aplicado_en).toLocaleString('es-MX') : ''}><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Aplicado</span>
+    if (!esAdmin) return null
+    if (f.producto_estado === 'provisional') return <Link className="btn o sm" to="/productos-provisionales" title="Complétalo para poder aplicarlo">Completar</Link>
+    return <>
+      <button className="btn sm" disabled={ocupado || aplicando != null} onClick={() => aplicarProducto(f)}>{aplicando === `${f.conteo_id}-${f.producto_id}` ? 'Aplicando…' : 'Aplicar'}</button>
+      {f.aplicado_en && <div style={{ fontSize: 11, color: '#b45309' }}>se aplicó con {num(f.aplicado_cantidad)}; cambió</div>}
+    </>
   }
 
   if (q.error) return <div className="card" style={{ color: 'var(--red)' }}>{msgError(q.error)}</div>
@@ -123,6 +154,7 @@ export default function InventarioInicial() {
           <input aria-label="Buscar producto" placeholder="Buscar producto, SKU, código o línea…" value={texto} onChange={e => setTexto(e.target.value)} style={{ ...CTL, padding: '8px 10px 8px 32px', width: '100%' }} />
         </div>
         <select style={CTL} value={sede} onChange={e => setSede(e.target.value)} aria-label="Sucursal"><option value="">Todas las sucursales</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+        <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={soloPendientes} onChange={e => setSoloPendientes(e.target.checked)} /> Solo por aplicar</label>
         <select style={CTL} value={vista} onChange={e => setVista(e.target.value)} aria-label="Vista"><option value="sucursal">Detalle por sucursal</option><option value="producto">Consolidado por producto</option></select>
       </div>
 
@@ -137,7 +169,7 @@ export default function InventarioInicial() {
                 <td>{ESTADO[s.estado] ?? s.estado}</td>
                 <td style={{ textAlign: 'right' }}>{s.productos}</td><td style={{ textAlign: 'right' }}>{s.piezas.toLocaleString('es-MX')}</td>
                 <td style={{ textAlign: 'right' }}>{moneda(s.importe)}</td><td style={{ textAlign: 'right' }}>{moneda(s.costo)}</td>
-                <td>{s.provisionales || '—'}</td>
+                <td>{s.provisionales || '—'}{s.aplicados > 0 && s.estado !== 'autorizado' ? <div style={{ fontSize: 11.5, color: '#15803d' }}>{s.aplicados} de {s.productos} ya aplicados</div> : null}</td>
                 <td>{esAdmin && s.estado !== 'autorizado' && <button className="btn sm" disabled={ocupado || s.provisionales > 0} onClick={() => aplicar(s.id)}>Aplicar</button>}</td>
               </tr>))}
             {!sedes.length && <tr><td colSpan={8}>Aún no hay capturas del inventario inicial.</td></tr>}
@@ -148,7 +180,7 @@ export default function InventarioInicial() {
       <div className="card" style={{ overflowX: 'auto' }}>
         {q.cargando ? 'Cargando…' : vista === 'sucursal' ? (
           <table className="tabla" style={{ width: '100%', minWidth: 820 }}>
-            <thead><tr><th>Sucursal</th><th>Producto</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Importe</th><th style={{ textAlign: 'right' }}>Existencia hoy</th></tr></thead>
+            <thead><tr><th>Sucursal</th><th>Producto</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Importe</th><th style={{ textAlign: 'right' }}>Existencia hoy</th><th /></tr></thead>
             <tbody>
               {filas.slice(0, 500).map(f => (
                 <tr key={`${f.conteo_id}-${f.producto_id}`}>
@@ -158,8 +190,9 @@ export default function InventarioInicial() {
                   <td style={{ textAlign: 'right' }}>{f.precio_aplicar != null ? moneda(f.precio_aplicar) : '—'}{f.precio_propuesto != null && num(f.precio_propuesto) !== num(f.precio_vigente) ? <div style={{ fontSize: 11, color: '#b45309' }}>propuesto{f.precio_vigente != null ? ` (hoy ${moneda(f.precio_vigente)})` : ''}</div> : null}</td>
                   <td style={{ textAlign: 'right' }}>{moneda(f.importe)}</td>
                   <td style={{ textAlign: 'right' }}>{num(f.existencia_sistema)}</td>
+                  <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{celdaAplicar(f)}</td>
                 </tr>))}
-              {!filas.length && <tr><td colSpan={6}>Sin resultados.</td></tr>}
+              {!filas.length && <tr><td colSpan={7}>Sin resultados.</td></tr>}
             </tbody>
           </table>
         ) : (

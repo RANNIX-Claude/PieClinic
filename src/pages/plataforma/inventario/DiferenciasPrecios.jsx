@@ -88,12 +88,18 @@ export default function DiferenciasPrecios() {
     <div className="pagina">
       <PageHeader titulo="Diferencias de precios" subtitulo="Cada sucursal conserva el precio que capturó. Cuando un mismo producto tiene precios distintos, usted elige el correcto y se aplica al catálogo; a los productos nuevos se les asigna el proveedor." />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 12 }}>
-        <KPICard title="Con precios distintos" value={nConf} subtitle="deben resolverse antes de aplicar" />
-        <KPICard title="Productos nuevos" value={nNuevos} subtitle="falta elegir proveedor" />
+        <KPICard title="Con precios distintos" value={nConf} subtitle={nConf ? 'deben resolverse antes de aplicar' : 'ninguno: las sucursales coinciden'} />
+        <KPICard title="Productos nuevos" value={nNuevos} subtitle="capturados en sucursal: elegir proveedor y confirmar precio" />
       </div>
+      {filas && nConf === 0 && nNuevos > 0 && (
+        <div className="card" style={{ marginBottom: 12, fontSize: 13.5, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <CheckCircle2 size={16} style={{ color: '#15803d', flex: 'none', marginTop: 2 }} />
+          <div><b>No hay precios distintos entre sucursales.</b> Lo que ves abajo NO son diferencias: son los <b>{nNuevos} productos nuevos</b> que las sucursales dieron de alta al contar.
+            A cada uno elígele su proveedor y confirma el precio (el que capturó la sucursal ya viene marcado), luego «Guardar».</div>
+        </div>)}
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <select aria-label="Mostrar" value={filtro} onChange={e => setFiltro(e.target.value)}>
-          <option value="todos">Todos</option><option value="conflictos">Solo precios distintos</option><option value="nuevos">Solo productos nuevos</option>
+          <option value="todos">Todos ({(filas ?? []).length})</option><option value="conflictos">Solo precios distintos ({nConf})</option><option value="nuevos">Solo productos nuevos ({nNuevos})</option>
         </select>
         {nConf > 0 && <span style={{ color: '#b45309', display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><AlertTriangle size={14} /> «Aplicar» del inventario inicial no avanza en las sucursales con precios distintos.</span>}
       </div>
