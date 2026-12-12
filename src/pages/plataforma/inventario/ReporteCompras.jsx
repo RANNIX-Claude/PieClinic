@@ -1,5 +1,6 @@
 // Reporte de compras cargadas (compras_documentos + compras_renglones): por factura y con su detalle (producto, modelo, color, talla, cantidad, precio de compra).
-// Filtros por fechas, sucursal y proveedor; exporta a Excel desde cada tabla. ?doc=<id> abre el detalle de una compra (lo usa Cargar compras al registrar).
+// Filtros por fechas, sucursal, proveedor, línea y producto; vistas por factura, por producto (cuándo y a quién se ha comprado cada uno), por proveedor y detalle.
+// Cada fila lleva a su expediente (producto o proveedor) o a la factura. Exporta a Excel desde cada tabla. ?doc=<id> abre el detalle de una compra (lo usa Cargar compras al registrar).
 // Solo administración (trae costos; el RLS de las tablas ya lo impone).
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -16,7 +17,6 @@ import DataTable from '../../../components/ui/DataTable'
 import { useLectura, useProductos, num, qty } from './comun'
 
 const FUENTE = { xml: 'XML (SAT)', pdf: 'PDF', imagen: 'Foto (OCR/IA)', excel: 'Excel', manual: 'Sin factura' }
-const primeroDelMes = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10) }
 
 export default function ReporteCompras() {
   const nav = useNavigate()
@@ -25,10 +25,12 @@ export default function ReporteCompras() {
   const puede = usePermiso('inventario.ver_costos')
   const tab = sp.get('tab') || 'facturas'
   const docId = sp.get('doc')
-  const [desde, setDesde] = useState(docId ? '' : primeroDelMes())
+  const [desde, setDesde] = useState('')   // sin fecha por omisión: la carga inicial y las compras viejas deben verse
   const [hasta, setHasta] = useState('')
   const [sede, setSede] = useState('')
-  const [prov, setProv] = useState('')
+  const [prov, setProv] = useState(sp.get('proveedor') || '')
+  const [linea, setLinea] = useState('')
+  const [texto, setTexto] = useState('')
 
   const docs = useLectura('compras-docs', 'prp_compras_documentos', { sedeCol: false, orden: { columna: 'fecha', asc: false }, limite: 3000 }, puede)
   const reng = useLectura('compras-reng', 'compras_renglones', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 20000 }, puede)
@@ -38,18 +40,46 @@ export default function ReporteCompras() {
     (!desde || d.fecha >= desde) && (!hasta || d.fecha <= hasta) && (!sede || d.sede_id === sede) && (!prov || d.proveedor_nombre === prov)), [docs.filas, desde, hasta, sede, prov])
   const idsDocs = useMemo(() => new Set(docsFiltrados.map(d => d.id)), [docsFiltrados])
   const mapaDocs = useMemo(() => Object.fromEntries(docs.filas.map(d => [d.id, d])), [docs.filas])
-  const detalle = useMemo(() => reng.filas.filter(r => idsDocs.has(r.documento_id)).map(r => {
+  const detalleTodo = useMemo(() => reng.filas.filter(r => idsDocs.has(r.documento_id)).map(r => {
     const d = mapaDocs[r.documento_id] ?? {}, p = mapa[r.producto_id] ?? {}
-    return { ...r, fecha: d.fecha, folio: d.folio ? `${d.serie ?? ''}${d.folio}` : '—', sede_nombre: d.sede_nombre, proveedor_nombre: d.proveedor_nombre,
+    return { ...r, fecha: d.fecha, folio: d.folio ? `${d.serie ?? ''}${d.folio}` : '—', sede_nombre: d.sede_nombre, proveedor_nombre: d.proveedor_nombre, proveedor_id: d.proveedor_id, archivo_path: d.archivo_path,
              sku: p.sku, modelo: p.modelo, color: p.color, talla: p.talla, codigo_barras: p.codigo_barras, producto: p.nombre ?? r.descripcion, categoria: p.categoria }
   }), [reng.filas, idsDocs, mapaDocs, mapa])
+  const lineasLista = useMemo(() => [...new Set(detalleTodo.map(r => r.categoria).filter(Boolean))].sort(), [detalleTodo])
+  // línea y producto filtran renglones; si hay alguno de los dos, las facturas y cifras se limitan a las que traen esos productos
+  const t = texto.trim().toLowerCase()
+  const detalle = useMemo(() => detalleTodo.filter(r => (!linea || r.categoria === linea) &&
+    (!t || [r.producto, r.sku, r.codigo_barras, r.clave_proveedor, r.descripcion].some(v => String(v ?? '').toLowerCase().includes(t)))), [detalleTodo, linea, t])
+  const docsVista = useMemo(() => { if (!linea && !t) return docsFiltrados; const ids = new Set(detalle.map(r => r.documento_id)); return docsFiltrados.filter(d => ids.has(d.id)) }, [docsFiltrados, detalle, linea, t])
+  // Por producto: cuántas veces y cuándo se compró, a quién, piezas y último precio
+  const porProducto = useMemo(() => {
+    const m = {}
+    for (const r of detalle) {
+      const x = m[r.producto_id] ??= { producto_id: r.producto_id, producto: r.producto, sku: r.sku, categoria: r.categoria, compras: new Set(), piezas: 0, importe: 0, primera: r.fecha, ultima: r.fecha, ultimo_precio: r.costo_unitario, proveedores: new Set() }
+      x.compras.add(r.documento_id); x.piezas += num(r.cantidad); x.importe += num(r.importe); if (r.proveedor_nombre) x.proveedores.add(r.proveedor_nombre)
+      if ((r.fecha ?? '') < (x.primera ?? '')) x.primera = r.fecha
+      if ((r.fecha ?? '') >= (x.ultima ?? '')) { x.ultima = r.fecha; x.ultimo_precio = r.costo_unitario }
+    }
+    return Object.values(m).map(x => ({ ...x, compras: x.compras.size, proveedores: [...x.proveedores].join(', ') || 'Proveedor no visible' })).sort((a, b) => String(b.ultima ?? '').localeCompare(String(a.ultima ?? '')))
+  }, [detalle])
+  // Por proveedor: facturas, piezas, importe, productos distintos y última compra
+  const porProveedor = useMemo(() => {
+    const m = {}
+    for (const d of docsVista) {
+      const key = d.proveedor_id ?? 'sin'
+      const x = m[key] ??= { id: key, proveedor_id: d.proveedor_id, proveedor: d.proveedor_nombre ?? 'Proveedor no visible', facturas: 0, piezas: 0, subtotal: 0, total: 0, ultima: d.fecha, productos: new Set() }
+      x.facturas++; x.piezas += num(d.piezas); x.subtotal += num(d.subtotal); x.total += num(d.total || d.subtotal); if ((d.fecha ?? '') > (x.ultima ?? '')) x.ultima = d.fecha
+    }
+    for (const r of detalle) m[r.proveedor_id ?? 'sin']?.productos.add(r.producto_id)
+    return Object.values(m).map(x => ({ ...x, productos: x.productos.size })).sort((a, b) => b.piezas - a.piezas)
+  }, [docsVista, detalle])
 
   const k = useMemo(() => ({
-    facturas: docsFiltrados.length,
-    subtotal: docsFiltrados.reduce((a, d) => a + num(d.subtotal), 0),
-    total: docsFiltrados.reduce((a, d) => a + num(d.total || d.subtotal), 0),
-    piezas: docsFiltrados.reduce((a, d) => a + num(d.piezas), 0),
-  }), [docsFiltrados])
+    facturas: docsVista.length,
+    subtotal: docsVista.reduce((a, d) => a + num(d.subtotal), 0),
+    total: docsVista.reduce((a, d) => a + num(d.total || d.subtotal), 0),
+    piezas: linea || t ? detalle.reduce((a, r) => a + num(r.cantidad), 0) : docsVista.reduce((a, d) => a + num(d.piezas), 0),
+  }), [docsVista, detalle, linea, t])
   const proveedoresLista = useMemo(() => [...new Set(docs.filas.map(d => d.proveedor_nombre).filter(Boolean))].sort(), [docs.filas])
 
   const abrirArchivo = async p => { const u = await urlFirmada(BUCKETS.comprobantes, p, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir el archivo') }
@@ -86,6 +116,22 @@ export default function ReporteCompras() {
     { key: 'costo_unitario', label: 'Precio de compra', align: 'right', render: r => moneda(r.costo_unitario), valor: r => num(r.costo_unitario) },
     { key: 'importe', label: 'Importe', align: 'right', render: r => moneda(r.importe), valor: r => num(r.importe) },
   ]
+  const verFactura = { key: 'archivo', label: 'Factura', exportar: false, sortable: false, render: r => r.archivo_path ? <button className="btn o sm" onClick={e => { e.stopPropagation(); abrirArchivo(r.archivo_path) }}><FileText size={12} /> Ver</button> : '—' }
+  const colsProd = [
+    { key: 'producto', label: 'Producto', render: x => <b>{x.producto}</b> }, { key: 'sku', label: 'SKU (ID)' }, { key: 'categoria', label: 'Línea', filtro: true },
+    { key: 'compras', label: 'Veces comprado', align: 'right' }, { key: 'primera', label: 'Primera compra', render: x => fecha(x.primera) }, { key: 'ultima', label: 'Última compra', render: x => fecha(x.ultima) },
+    { key: 'proveedores', label: 'Proveedor(es)' },
+    { key: 'piezas', label: 'Piezas', align: 'right', render: x => qty(x.piezas), valor: x => num(x.piezas) },
+    { key: 'ultimo_precio', label: 'Último precio', align: 'right', render: x => moneda(x.ultimo_precio), valor: x => num(x.ultimo_precio) },
+    { key: 'importe', label: 'Importe', align: 'right', render: x => moneda(x.importe), valor: x => num(x.importe) },
+  ]
+  const colsProv = [
+    { key: 'proveedor', label: 'Proveedor', render: x => <b>{x.proveedor}</b> }, { key: 'facturas', label: 'Facturas', align: 'right' }, { key: 'productos', label: 'Productos distintos', align: 'right' },
+    { key: 'piezas', label: 'Piezas', align: 'right', render: x => qty(x.piezas), valor: x => num(x.piezas) },
+    { key: 'subtotal', label: 'Subtotal', align: 'right', render: x => moneda(x.subtotal), valor: x => num(x.subtotal) },
+    { key: 'total', label: 'Total', align: 'right', render: x => moneda(x.total), valor: x => num(x.total) },
+    { key: 'ultima', label: 'Última compra', render: x => fecha(x.ultima) },
+  ]
   const doc = docId ? mapaDocs[docId] : null
   const detDoc = doc ? reng.filas.filter(r => r.documento_id === doc.id).map(r => ({ ...r, ...(mapa[r.producto_id] ? { sku: mapa[r.producto_id].sku, modelo: mapa[r.producto_id].modelo, color: mapa[r.producto_id].color, talla: mapa[r.producto_id].talla, codigo_barras: mapa[r.producto_id].codigo_barras, producto: mapa[r.producto_id].nombre } : { producto: r.descripcion }) })).sort((a, b) => a.orden - b.orden) : []
 
@@ -116,6 +162,8 @@ export default function ReporteCompras() {
         <label>Hasta<input type="date" value={hasta} onChange={e => setHasta(e.target.value)} /></label>
         <label>Sucursal<select value={sede} onChange={e => setSede(e.target.value)}><option value="">Todas</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
         <label>Proveedor<select value={prov} onChange={e => setProv(e.target.value)}><option value="">Todos</option>{proveedoresLista.map(p => <option key={p}>{p}</option>)}</select></label>
+        <label>Línea de producto<select value={linea} onChange={e => setLinea(e.target.value)}><option value="">Todas</option>{lineasLista.map(l => <option key={l}>{l}</option>)}</select></label>
+        <label>Producto<input value={texto} onChange={e => setTexto(e.target.value)} placeholder="Nombre, SKU o código" /></label>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, marginBottom: 12 }}>
@@ -125,10 +173,14 @@ export default function ReporteCompras() {
         <KPICard title="Total con IVA" value={moneda(k.total)} icon={Wallet} />
       </div>
 
-      <Tabs value={tab} onChange={t => { sp.set('tab', t); setSp(sp) }} items={[{ id: 'facturas', label: 'Por factura' }, { id: 'detalle', label: 'Detalle por producto' }]} />
-      {tab === 'facturas' && <DataTable columnas={colsDocs} filas={docsFiltrados} cargando={docs.cargando} error={docs.error} exportarNombre="compras" vacio="No hay compras cargadas en el periodo."
+      <Tabs value={tab} onChange={t => { sp.set('tab', t); setSp(sp) }} items={[{ id: 'facturas', label: 'Por factura' }, { id: 'productos', label: 'Por producto' }, { id: 'proveedores', label: 'Por proveedor' }, { id: 'detalle', label: 'Detalle' }]} />
+      {tab === 'facturas' && <DataTable columnas={colsDocs} filas={docsVista} cargando={docs.cargando} error={docs.error} exportarNombre="compras" vacio="No hay compras cargadas en el periodo."
         onFila={d => { sp.set('doc', d.id); setSp(sp); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
-      {tab === 'detalle' && <DataTable columnas={colsDet} filas={detalle} cargando={reng.cargando} error={reng.error} exportarNombre="compras_detalle" tamanoPagina={50} vacio="No hay renglones en el periodo." />}
+      {tab === 'productos' && <DataTable columnas={colsProd} filas={porProducto} cargando={reng.cargando} error={reng.error} exportarNombre="compras_por_producto" tamanoPagina={50}
+        onFila={x => nav(`/inventario/producto/${x.producto_id}?tab=compras`)} vacio="No hay productos comprados con esos filtros." />}
+      {tab === 'proveedores' && <DataTable columnas={colsProv} filas={porProveedor} cargando={docs.cargando} error={docs.error} exportarNombre="compras_por_proveedor"
+        onFila={x => (x.proveedor_id ? nav(`/proveedores/${x.proveedor_id}?tab=compras`) : setProv(''))} vacio="No hay compras con esos filtros." />}
+      {tab === 'detalle' && <DataTable columnas={[...colsDet, verFactura]} filas={detalle} onFila={r => nav(`/inventario/producto/${r.producto_id}?tab=compras`)} cargando={reng.cargando} error={reng.error} exportarNombre="compras_detalle" tamanoPagina={50} vacio="No hay renglones en el periodo." />}
     </div>
   )
 }

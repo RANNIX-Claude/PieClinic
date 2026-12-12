@@ -1,7 +1,7 @@
 // Expediente de proveedor (clon de ExpedienteProveedor de IRP): resumen, datos (CLABE aparte solo Administración), documentos, productos que surte, compras, CxP y nombres vinculados.
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ShoppingCart, Wallet, Receipt, CalendarClock } from 'lucide-react'
+import { ArrowLeft, ShoppingCart, Wallet, Receipt, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar, insertar, borrar, rpc } from '../../../lib/api'
@@ -44,6 +44,9 @@ export default function ExpedienteProveedor() {
   const pp = useLectura('prov-pp', 'proveedor_productos', { sedeCol: false, filtros: { proveedor_id: id } })
   const docs = useLectura('prov-docs', 'proveedor_documentos', { sedeCol: false, filtros: { proveedor_id: id }, orden: { columna: 'created_at', asc: false } }, esAdmin)
   const banco = useLectura('prov-banco', 'proveedores_bancarios', { sedeCol: false, filtros: { proveedor_id: id } }, esAdmin)
+  const verCostos = usePermiso('inventario.ver_costos')
+  // Facturas de este proveedor cargadas en Compras → Cargar compra (XML, PDF, foto o captura), con su detalle de productos
+  const facs = useLectura('prov-facs', 'prp_compras_documentos', { sedeCol: false, filtros: { proveedor_id: id }, orden: { columna: 'fecha', asc: false }, limite: 2000 }, verCostos)
   const [editar, setEditar] = useState(false)
   const [vincProd, setVincProd] = useState(false)
   const [subirDoc, setSubirDoc] = useState(false)
@@ -54,11 +57,13 @@ export default function ExpedienteProveedor() {
     const hace12 = new Date(); hace12.setFullYear(hace12.getFullYear() - 1); const lim = hace12.toISOString().slice(0, 10)
     const validas = ocs.filas.filter(o => o.estado !== 'cancelada')
     const ult12 = validas.filter(o => o.fecha >= lim)
-    return { ordenes: ult12.length, total: ult12.reduce((s, o) => s + num(o.total), 0), ultima: validas[0]?.fecha,
+    const facs12 = facs.filas.filter(d => d.fecha >= lim)
+    return { ordenes: ult12.length, total: ult12.reduce((s, o) => s + num(o.total), 0), ultima: [validas[0]?.fecha, facs.filas[0]?.fecha].filter(Boolean).sort().pop(),
+      facturas12: facs12.length, facturado12: facs12.reduce((a, d) => a + num(d.total || d.subtotal), 0), piezas12: facs12.reduce((a, d) => a + num(d.piezas), 0),
       pedidosAbiertos: peds.filas.filter(x => !['entregado', 'cancelado'].includes(x.estado)).length, pagado12: pagos.filas.filter(x => x.fecha >= lim).reduce((a, x) => a + num(x.monto), 0),
       saldo: cxp.filas.filter(c => !['pagada', 'cancelada'].includes(c.estado)).reduce((s, c) => s + num(c.saldo), 0),
       prox: cxp.filas.filter(c => !['pagada', 'cancelada'].includes(c.estado)).map(c => c.fecha_vencimiento).sort()[0] }
-  }, [ocs.filas, cxp.filas, peds.filas, pagos.filas])
+  }, [ocs.filas, cxp.filas, peds.filas, pagos.filas, facs.filas])
 
   if (cargando) return <div className="pagina"><LoadingSpinner /></div>
   if (error || !p) return <div className="pagina"><EmptyState title={error ? 'No se pudo cargar' : 'Proveedor no encontrado'} description={error ? msgError(error) : 'No existe o no pertenece a esta clínica.'} action={<button className="btn o" onClick={() => nav('/proveedores')}>Volver a proveedores</button>} /></div>
@@ -86,7 +91,7 @@ export default function ExpedienteProveedor() {
             <button className={`btn ${p.activo ? 'red' : 'o'}`} disabled={ocupado} onClick={baja}>{p.activo ? 'Dar de baja' : 'Reactivar'}</button></>}
         </>} />
       <Tabs value={tab} onChange={t => setSp({ tab: t })} items={[
-        { id: 'resumen', label: 'Resumen' }, { id: 'datos', label: 'Datos generales' }, { id: 'compras', label: 'Compras', badge: ocs.filas.length || null },
+        { id: 'resumen', label: 'Resumen' }, { id: 'datos', label: 'Datos generales' }, { id: 'compras', label: 'Compras', badge: (ocs.filas.length + facs.filas.length) || null },
         { id: 'cxp', label: 'Cuentas por pagar' }, { id: 'pedidos', label: 'Pedidos especiales', badge: k.pedidosAbiertos || null },
         { id: 'facturas', label: 'Facturas recibidas' }, { id: 'pagos', label: 'Pagos realizados', badge: pagos.filas.length || null }, { id: 'productos', label: 'Productos que surte', badge: pp.filas.length || null },
         { id: 'documentos', label: 'Documentos', oculto: !esAdmin }, { id: 'nombres', label: 'Nombres vinculados', oculto: !esAdmin },
@@ -98,7 +103,8 @@ export default function ExpedienteProveedor() {
           <KPICard title="Saldo por pagar" value={moneda(k.saldo)} icon={Wallet} color="var(--gold)" subtitle={k.prox ? `vence ${fecha(k.prox)}` : undefined} loading={cxp.cargando} />
           <KPICard title="Pagado (12 meses)" value={moneda(k.pagado12)} icon={Wallet} color="var(--green)" loading={pagos.cargando} />
           <KPICard title="Pedidos especiales abiertos" value={k.pedidosAbiertos} icon={ShoppingCart} subtitle={`${peds.filas.length} en total`} loading={peds.cargando} />
-          <KPICard title="Última compra" value={k.ultima ? fecha(k.ultima) : '—'} icon={CalendarClock} loading={ocs.cargando} />
+          {verCostos && <KPICard title="Facturas de compra (12 meses)" value={k.facturas12} icon={FileText} subtitle={`${qty(k.piezas12)} piezas · ${moneda(k.facturado12)}`} loading={facs.cargando} />}
+          <KPICard title="Última compra" value={k.ultima ? fecha(k.ultima) : '—'} icon={CalendarClock} loading={ocs.cargando || facs.cargando} />
         </div>)}
       {tab === 'datos' && (
         <div className="card">
@@ -112,6 +118,17 @@ export default function ExpedienteProveedor() {
           {p.notas && <div style={{ fontSize: 13, marginTop: 6 }}>{p.notas}</div>}
           {esAdmin && <DatosBancarios proveedorId={id} datos={b} enmascarada={p.clabe_enmascarada} correr={correr} ocupado={ocupado} />}
         </div>)}
+      {tab === 'compras' && verCostos && <><h3 style={{ margin: '8px 0' }}>Facturas de compra</h3>
+        <DataTable cargando={facs.cargando} error={msgError(facs.error)} filas={facs.filas} exportarNombre={`facturas_compra_${p.clave}`} onFila={d => nav(`/compras/reporte?doc=${d.id}`)}
+          columnas={[
+            { key: 'fecha', label: 'Fecha', render: d => fecha(d.fecha) }, { key: 'folio', label: 'Factura', valor: d => (d.folio ? `${d.serie ?? ''}${d.folio}` : '—') },
+            { key: 'sede_nombre', label: 'Entró en', filtro: true }, { key: 'renglones', label: 'Productos', align: 'right' },
+            { key: 'piezas', label: 'Piezas', align: 'right', render: d => qty(d.piezas), valor: d => num(d.piezas) },
+            { key: 'subtotal', label: 'Subtotal', align: 'right', render: d => moneda(d.subtotal), valor: d => num(d.subtotal) },
+            { key: 'total', label: 'Total', align: 'right', render: d => moneda(d.total), valor: d => num(d.total) },
+            { key: 'archivo', label: 'Factura', exportar: false, sortable: false, render: d => d.archivo_path ? <button className="btn o sm" onClick={async e => { e.stopPropagation(); const u = await urlFirmada(BUCKETS.comprobantes, d.archivo_path, 300); if (u) window.open(u, '_blank', 'noopener'); else window.alert('No se pudo abrir la factura.') }}><FileText size={12} /> Ver</button> : '—' },
+          ]} vacio={{ title: 'Sin facturas cargadas', description: 'Las facturas de este proveedor se cargan en Compras → Cargar compra.' }} />
+        <h3 style={{ margin: '16px 0 8px' }}>Órdenes de compra</h3></>}
       {tab === 'compras' && <DataTable cargando={ocs.cargando} error={msgError(ocs.error)} filas={ocs.filas} exportarNombre={`compras_${p.clave}`} onFila={o => nav(`/compras?oc=${o.id}`)}
         columnas={[
           { key: 'folio', label: 'Orden', render: o => <b>{o.folio}</b> }, { key: 'fecha', label: 'Fecha', render: o => fecha(o.fecha) }, { key: 'sede_nombre', label: 'Sede', filtro: true },
