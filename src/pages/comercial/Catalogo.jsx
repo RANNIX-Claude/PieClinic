@@ -24,12 +24,16 @@ import FichaProducto from '../plataforma/inventario/FichaProducto'
 import GaleriaProducto from '../plataforma/inventario/GaleriaProducto'
 import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusqueda'
 import EscanerCamara from '../../components/ui/EscanerCamara'
-import { ScanLine, X } from 'lucide-react'
+import { ScanLine, X, List, LayoutGrid, QrCode } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
+import { filtrar as filtrarProductos, desdeURL, aURL } from '../../lib/comercial/criteriosProductos'
+import CriteriosProductos from './componentes/CriteriosProductos'
+import VistasProductos from './componentes/VistasProductos'
 
+const SIN = []
 const TIPOS_PRECIO = [['fijo', 'Fijo'], ['desde', 'Desde'], ['por_unidad', 'Por unidad'], ['a_valorar', 'A valorar'], ['gratis', 'Gratis']]
 const ETQ_TIPO = Object.fromEntries(TIPOS_PRECIO)
 const IVA = [['exento', 'Exento'], ['16', '16 %'], ['tasa0', 'Tasa 0 %']]
@@ -38,7 +42,9 @@ const CATEGORIAS = ['Quiropodia', 'Ungueal', 'Pie en riesgo', 'Biomecánica', 'D
 /** modo: 'servicios' | 'productos' | undefined (ambos, como antes). Los productos viven en su sección PRODUCTOS (/productos/catalogo). */
 export default function Catalogo({ modo }) {
   const [sp, setSp] = useSearchParams()
-  const marcaFiltro = sp.get('marca') || ''
+  // Criterios de consulta de productos: viven en la URL para poder compartir la consulta o regresar a ella.
+  const criterios = useMemo(() => desdeURL(sp), [sp])
+  const setCriterios = c => setSp(aURL(c), { replace: true })
   const { sedes, sedeActivaId, sedeActiva } = useApp()
   const qc = useQueryClient()
   const puedeEditar = usePermiso('catalogo.editar')
@@ -52,6 +58,9 @@ export default function Catalogo({ modo }) {
   const [codigo, setCodigo] = useState('')
   const [entradaCodigo, setEntradaCodigo] = useState('')
   const [camara, setCamara] = useState(false)
+  // Forma de ver los productos: tabla, mosaico (con fotografía) o QR. Se recuerda en este equipo.
+  const [vista, setVistaEstado] = useState(() => localStorage.getItem('pf-catalogo-vista') || 'tabla')
+  const setVista = v => { setVistaEstado(v); localStorage.setItem('pf-catalogo-vista', v) }
   const buscarCodigo = async txt => {
     const c = normalizarCodigo(txt)
     setEntradaCodigo('')
@@ -79,13 +88,29 @@ export default function Catalogo({ modo }) {
   // Precio de venta de la sucursal activa (precio propio vigente; si no tiene, el de lista).
   const precioSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const h of hp.filas) if (h.item_tipo === 'producto' && h.situacion === 'vigente' && h.sede_id === sedeActivaId) m[h.item_id] = Number(h.precio); return m }, [hp.filas, sedeActivaId])
   const existencia = useMemo(() => { const m = {}; for (const i of inv.filas) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas])
+  const existenciaSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const i of inv.filas) if (i.sede_id === sedeActivaId) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas, sedeActivaId])
+  // PROVEEDOR ACTUAL de cada producto = el mayorista que se lo vende hoy a la clínica: el de la compra más reciente en proveedor_productos
+  // (los anteriores quedan en el expediente). No confundir con la MARCA, que es el fabricante. Solo administrador y supervisor (regla de costos).
+  const provProd = useLeer('cat-provprod', 'proveedor_productos', { sedeCol: false, columnas: 'producto_id,proveedor_id,ultima_compra,updated_at', limite: 20000 }, modo !== 'servicios' && verCostos)
+  const tiposProd = useLeer('cat-tipos', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,activo,orden', orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 500 }, modo !== 'servicios')
+  const deptos = useLeer('cat-deptos', 'departamentos', { sedeCol: false, columnas: 'id,nombre', limite: 500 }, modo !== 'servicios')
+  const provs = useLeer('cat-provs', 'prp_proveedores', { sedeCol: false, columnas: 'id,nombre', limite: 3000 }, modo !== 'servicios' && verCostos)
+  const proveedoresDe = useMemo(() => {
+    const nom = Object.fromEntries(provs.filas.map(x => [x.id, x.nombre]))
+    const ult = {}
+    const clave = x => `${x.ultima_compra ?? ''}|${x.updated_at ?? ''}`
+    for (const x of provProd.filas) if (nom[x.proveedor_id] && (!ult[x.producto_id] || clave(x) > clave(ult[x.producto_id]))) ult[x.producto_id] = x
+    return Object.fromEntries(Object.entries(ult).map(([k, x]) => [k, nom[x.proveedor_id]]))
+  }, [verCostos && !provProd.cargando ? provProd.filas : SIN, verCostos && !provs.cargando ? provs.filas : SIN]) // eslint-disable-line react-hooks/exhaustive-deps
+  const deptoNom = useMemo(() => Object.fromEntries(deptos.filas.map(d => [d.id, d.nombre])), [deptos.cargando ? SIN : deptos.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ctxCriterios = useMemo(() => ({ precio: p => precioSede[p.id] ?? p.precio_lista, existencia: p => existencia[p.id] ?? 0, existenciaSede: p => existenciaSede[p.id] ?? 0, proveedores: p => (proveedoresDe[p.id] ? [proveedoresDe[p.id]] : []), departamento: p => deptoNom[p.departamento_id] ?? '' }), [precioSede, existencia, existenciaSede, proveedoresDe, deptoNom])
 
   const programados = hp.filas.filter(p => p.situacion === 'programado').length
   const ultimoCambio = hp.filas.reduce((m, p) => (p.cambiado_en > m ? p.cambiado_en : m), '')
   const categorias = [...new Set(serv.filas.map(s => s.categoria))].sort()
 
   const servicios = serv.filas.filter(s => (!filtro.cat || s.categoria === filtro.cat) && (!filtro.tipo || s.tipo_precio === filtro.tipo) && (!filtro.estado || s.estado === filtro.estado) && (!filtro.sede || s.precio_por_sede))
-  const productos = codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : prod.filas.filter(p => (!marcaFiltro || (p.marca ?? '').toLowerCase() === marcaFiltro.toLowerCase()) && (!filtro.cat || p.categoria === filtro.cat) &&(!filtro.estado || (filtro.estado === 'activo' ? p.estado !== 'pausado' : p.estado === filtro.estado)))
+  const productos = useMemo(() => (codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : filtrarProductos(prod.filas, criterios, ctxCriterios)), [codigo, prod.filas, criterios, ctxCriterios])
 
   const alternar = async (kind, f) => {
     const tabla = kind === 'servicio' ? 'servicios' : 'productos'
@@ -107,8 +132,10 @@ export default function Catalogo({ modo }) {
         {puedeEditar && <button className="btn o" onClick={() => alternar('servicio', s)}>{s.estado === 'pausado' ? 'Reactivar' : 'Pausar'}</button>}</div>) },
   ]
   const colProd = columnasVisibles([
-    { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color', filtro: true }, { key: 'talla', label: 'Talla', filtro: true },
-    { key: 'categoria', label: 'Línea', filtro: true }, { key: 'marca', label: 'Marca' },
+    { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color' }, { key: 'talla', label: 'Talla' },
+    { key: 'tipo_producto', label: 'Tipo', render: p => p.tipo_producto ?? <span style={{ color: 'var(--muted)' }}>Sin tipo</span>, valor: p => p.tipo_producto ?? '' },
+    { key: 'categoria', label: 'Línea' }, { key: 'marca', label: 'Fabricante (marca)' },
+    colCosto({ key: 'proveedor', label: 'Proveedor actual', render: p => proveedoresDe[p.id] ?? '—', valor: p => proveedoresDe[p.id] ?? '' }),
     { key: 'precio_lista', label: sedeActiva ? `Precio venta · ${sedeActiva.nombre}` : 'Precio venta', align: 'right', render: p => {
       const v = precioSede[p.id] ?? p.precio_lista
       const visto = levPorProd[p.id]?.find(x => x.precio_observado != null)
@@ -118,7 +145,7 @@ export default function Catalogo({ modo }) {
     { key: 'iva_tipo', label: 'IVA', render: p => IVA.find(i => i[0] === p.iva_tipo)?.[1] },
     { key: 'existencia', label: 'Existencia', align: 'right', render: p => { const pend = p.estado === 'provisional' ? (levPorProd[p.id] ?? []).reduce((t, x) => t + Number(x.cantidad), 0) : 0; return <>{existencia[p.id] ?? (inv.error ? '—' : 0)}{pend > 0 && <small title={`Capturado en ${levPorProd[p.id].map(x => x.sede).join(', ')}; entra al inventario al aprobar el conteo`} style={{ color: 'var(--bd-a-fg, #b45309)' }}> (+{pend} por aprobar)</small>}</> }, valor: p => existencia[p.id] ?? 0 },
     { key: 'precio_por_sede', label: 'Precio por sede', render: p => (p.precio_por_sede ? 'Sí' : 'No') },
-    { key: 'estado', label: 'Estatus', render: p => <StatusBadge estado={p.estado} />, filtro: true },
+    { key: 'estado', label: 'Estatus', render: p => <StatusBadge estado={p.estado} /> },
     { key: 'acc', label: '', sortable: false, exportar: false, render: p => (
       <div style={{ display: 'flex', gap: 4 }} onClick={e => e.stopPropagation()}>
         <button className="btn o" title="Ver ficha del producto" aria-label="Ver" onClick={() => setFicha(p)}><Eye size={14} /></button>
@@ -134,24 +161,25 @@ export default function Catalogo({ modo }) {
         subtitulo={modo === 'productos' ? 'Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia total'
           : modo === 'servicios' ? 'Servicios · tipos de precio, vigencia, histórico y precio por sucursal' : 'Servicios y productos · tipos de precio, vigencia, histórico y precio por sucursal'}
         acciones={puedeEditar && <>{modo !== 'productos' && <button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button>}{modo !== 'servicios' && <button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button>}</>} />
-      <div className="grid-kpis" style={{ marginBottom: 12 }}>
+      {modo !== 'productos' && <div className="grid-kpis" style={{ marginBottom: 12 }}>
         {modo !== 'productos' && <KPICard title="Servicios activos" value={serv.filas.filter(s => s.estado === 'activo').length} subtitle={`${serv.filas.filter(s => s.estado === 'pausado').length} pausados`} loading={serv.cargando} />}
         {modo !== 'servicios' && <KPICard title="Productos activos" value={prod.filas.filter(p => p.estado !== 'pausado').length} subtitle={`${prod.filas.filter(p => p.estado === 'sin_existencia').length} sin existencia`} color="var(--green)" loading={prod.cargando} />}
         {modo === 'productos' && <KPICard title="Productos sin precio de lista" value={prod.filas.filter(p => p.estado !== 'pausado' && !(Number(p.precio_lista) > 0)).length} subtitle="activos, pendientes de que administración fije precio" color="var(--red)" loading={prod.cargando} />}
         <KPICard title="Precios con vigencia futura" value={programados} color="var(--gold)" loading={hp.cargando} />
         <KPICard title="Último cambio de precios" value={ultimoCambio ? fecha(ultimoCambio) : '—'} loading={hp.cargando} />
-      </div>
-      {marcaFiltro && <div style={{ margin: '0 0 8px', fontSize: 13 }}>Línea: <b>{marcaFiltro}</b> <button className="btn o sm" onClick={() => setSp({})}>Quitar filtro</button></div>}
+      </div>}
       <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios', oculto: modo === 'productos' }, { id: 'productos', label: 'Productos', oculto: modo === 'servicios' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />
-      {(tab === 'servicios' || tab === 'productos') && (
+      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} conProveedor={verCostos}
+        extras={[{ titulo: 'Precios con vigencia futura', valor: programados, color: 'var(--gold)' }, { titulo: 'Último cambio de precios', valor: ultimoCambio ? fecha(ultimoCambio) : '—' }]} />}
+      {tab === 'servicios' && (
         <div className="toolbar" style={{ margin: '10px 0' }}>
-          <select value={filtro.cat} onChange={e => setFiltro(f => ({ ...f, cat: e.target.value }))}><option value="">Categoría: todas</option>{(tab === 'servicios' ? categorias : [...new Set(prod.filas.map(p => p.categoria))]).map(c => <option key={c}>{c}</option>)}</select>
+          <select value={filtro.cat} onChange={e => setFiltro(f => ({ ...f, cat: e.target.value }))}><option value="">Categoría: todas</option>{categorias.map(c => <option key={c}>{c}</option>)}</select>
           {tab === 'servicios' && <select value={filtro.tipo} onChange={e => setFiltro(f => ({ ...f, tipo: e.target.value }))}><option value="">Tipo de precio: todos</option>{TIPOS_PRECIO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
           {tab === 'servicios' && <label style={{ fontSize: 13 }}><input type="checkbox" checked={!!filtro.sede} onChange={e => setFiltro(f => ({ ...f, sede: e.target.checked ? 'si' : '' }))} /> Solo con precio por sucursal</label>}
           <select value={filtro.estado} onChange={e => setFiltro(f => ({ ...f, estado: e.target.value }))}><option value="activo">Activos</option><option value="pausado">Pausados</option><option value="">Todos</option></select>
         </div>
       )}
-      <div className="card" style={{ padding: 0, marginTop: tab === 'servicios' || tab === 'productos' ? 0 : 10 }}>
+      <div className="card" style={{ padding: 0, marginTop: tab === 'servicios' ? 0 : 10 }}>
         {tab === 'servicios' && (<><AvisoError error={serv.error} /><DataTable columnas={colServ} filas={servicios} cargando={serv.cargando} exportarNombre="servicios" vacio={{ title: 'Sin servicios', description: 'Crea el primero con «Nuevo servicio».' }} /></>)}
         {tab === 'productos' && (<><AvisoError error={prod.error} />
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
@@ -163,10 +191,15 @@ export default function Catalogo({ modo }) {
             </div>
             <button className="btn o" onClick={() => setCamara(v => !v)}><ScanLine size={14} style={{ verticalAlign: -3 }} /> {camara ? 'Cerrar cámara' : 'Escanear con cámara'}</button>
             {codigo && <span style={{ fontSize: 13, background: 'rgba(0,0,0,.06)', borderRadius: 14, padding: '4px 10px' }}>Código: <b>{codigo}</b> <button className="btn o sm" aria-label="Quitar código" onClick={() => setCodigo('')}><X size={12} /></button></span>}
+            <div role="group" aria-label="Forma de ver los productos" style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+              {[['tabla', 'Tabla', List], ['mosaico', 'Mosaico', LayoutGrid], ['qr', 'QR', QrCode]].map(([v, l, Ic]) => (
+                <button key={v} type="button" className={`btn ${vista === v ? '' : 'o'} sm`} aria-pressed={vista === v} title={`Ver en ${l.toLowerCase()}`} onClick={() => setVista(v)}><Ic size={13} style={{ verticalAlign: -2 }} /> {l}</button>))}
+            </div>
           </div>
           {camara && <div className="card" style={{ marginBottom: 10 }}><div style={{ fontSize: 13 }}>Apunta la cámara al código de barras del producto.</div>
             <EscanerCamara onError={m => { toast.error(m); setCamara(false) }} onCodigo={txt => { setCamara(false); buscarCodigo(txt) }} /></div>}
-          <DataTable placeholderBusqueda="Buscar nombre, SKU o código…" columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" onFila={p => setFicha(p)} vacio={{ title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} /></>)}
+          {vista !== 'tabla' ? <VistasProductos vista={vista} productos={productos} cargando={prod.cargando} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} onAbrir={p => setFicha(p)} /> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" onFila={p => setFicha(p)}
+            vacio={prod.filas.length ? { title: 'Ningún producto cumple los criterios', description: codigo ? `No hay productos con el código ${codigo}.` : 'Quita o cambia algún criterio de arriba (las listas solo ofrecen valores que sí tienen productos).' } : { title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} />}</>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
           columnas={[{ key: 'item_nombre', label: 'Concepto' }, { key: 'item_tipo', label: 'Tipo', filtro: true }, { key: 'vigente_desde', label: 'Vigente desde', render: p => fecha(p.vigente_desde) }, { key: 'vigente_hasta', label: 'Vigente hasta', render: p => (p.vigente_hasta ? fecha(p.vigente_hasta) : 'vigente') },
             { key: 'sede_nombre', label: 'Sucursal', render: p => p.sede_nombre ?? 'Todas (lista)', valor: p => p.sede_nombre ?? 'Todas (lista)', filtro: true }, { key: 'tipo_precio', label: 'Tipo de precio', render: p => ETQ_TIPO[p.tipo_precio] },
@@ -174,7 +207,7 @@ export default function Catalogo({ modo }) {
             { key: 'situacion', label: 'Situación', render: p => <StatusBadge estado={p.situacion} variante={p.situacion === 'vigente' ? 'v' : p.situacion === 'programado' ? 'a' : 'n'} />, filtro: true }]} /></>)}
         {tab === 'importar' && <ImportarPrecios servicios={serv.filas} productos={prod.filas} onListo={refrescar} />}
       </div>
-      {edit && <EditorItem kind={edit.kind} fila={edit.fila} lev={edit.kind === 'producto' ? levPorProd[edit.fila?.id] : null} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar() }} />}
+      {edit && <EditorItem tiposProducto={tiposProd.filas} kind={edit.kind} fila={edit.fila} lev={edit.kind === 'producto' ? levPorProd[edit.fila?.id] : null} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar() }} />}
       {hist && <Historial item={hist} onClose={() => setHist(null)} />}
       {ficha && <FichaProducto producto={ficha} borrarAlAbrir={!!ficha._borrar} onClose={() => setFicha(null)} onEditar={p => { setFicha(null); setEdit({ kind: 'producto', fila: p }) }} onCambio={refrescar} />}
     </div>
@@ -219,7 +252,7 @@ async function copiarFotoALaGaleria(x) {
   } catch (e) { toast('Dado de alta, pero no se pudo copiar la foto a la galería: súbela en «Imágenes del producto».'); return false }
 }
 
-function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
+function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], onClose, onListo }) {
   const esServ = kind === 'servicio'
   const tabla = esServ ? 'servicios' : 'productos'
   const [id, setId] = useState(fila?.id ?? null)
@@ -239,7 +272,7 @@ function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
         requiere_seguimiento: !!f.requiere_seguimiento, regla_seguimiento: f.requiere_seguimiento && f.curaciones ? { curaciones: Number(f.curaciones), intervalo: f.intervalo || 'diario' } : {}, revision_dias_min: f.revision_dias_min ? Number(f.revision_dias_min) : null, revision_dias_max: f.revision_dias_max ? Number(f.revision_dias_max) : null,
         requiere_consentimiento: !!f.requiere_consentimiento, garantia_dias: f.garantia_dias !== '' && f.garantia_dias != null ? Number(f.garantia_dias) : null, admite_videoconsulta: !!f.admite_videoconsulta, admite_domicilio: !!f.admite_domicilio,
         recargo_domicilio: f.recargo_domicilio ? Number(f.recargo_domicilio) : null, descripcion_publica: f.descripcion_publica || null, anticipo_monto_fijo: f.anticipo_monto_fijo !== '' && f.anticipo_monto_fijo != null ? Number(f.anticipo_monto_fijo) : null, es_curacion_incluida: !!f.es_curacion_incluida, valoracion_acreditable: !!f.valoracion_acreditable, admite_caracteristicas: !!f.admite_caracteristicas }
-      : { ...comunes, sku: f.sku.trim(), codigo_barras: f.codigo_barras || null, marca: f.marca || null, presentacion: f.presentacion || null, tipo: f.tipo, maneja_lote: !!f.maneja_lote, maneja_caducidad: !!f.maneja_caducidad }
+      : { ...comunes, sku: f.sku.trim(), codigo_barras: f.codigo_barras || null, marca: f.marca || null, tipo_producto_id: f.tipo_producto_id || null, presentacion: f.presentacion || null, tipo: f.tipo, maneja_lote: !!f.maneja_lote, maneja_caducidad: !!f.maneja_caducidad }
     setGuardando(true)
     const r = await (id ? actualizar(tabla, id, datos) : insertar(tabla, datos)).catch(e => ({ error: e }))
     setGuardando(false)
@@ -300,7 +333,10 @@ function EditorItem({ kind, fila, lev, sedes, categorias, onClose, onListo }) {
             <div className="grid2"><FormField label="Recargo domicilio" type="number" min="0" value={f.recargo_domicilio ?? ''} onChange={e => set('recargo_domicilio', e.target.value)} /><FormField label="Anticipo fijo (opcional)" type="number" min="0" value={f.anticipo_monto_fijo ?? ''} onChange={e => set('anticipo_monto_fijo', e.target.value)} hint="Si se deja vacío: 30 % del precio" /></div>
             <FormField label="Descripción pública (portal)" as="textarea" rows={2} value={f.descripcion_publica ?? ''} onChange={e => set('descripcion_publica', e.target.value)} />
           </>) : (<>
-            <div className="grid2"><FormField label="Marca" value={f.marca ?? ''} onChange={e => set('marca', e.target.value)} /><FormField label="Código de barras" value={f.codigo_barras ?? ''} onChange={e => set('codigo_barras', e.target.value)} /></div>
+            <FormField label="Tipo de producto" as="select" value={f.tipo_producto_id ?? ''} onChange={e => set('tipo_producto_id', e.target.value)}
+              placeholder={tiposProducto.length ? '— Sin tipo —' : '— Sin tipos dados de alta (Productos › Tipos de producto) —'}
+              options={[...tiposProducto.filter(t => t.activo !== false || t.id === f.tipo_producto_id).map(t => ({ value: t.id, label: t.nombre }))]} />
+            <div className="grid2"><FormField label="Fabricante (marca)" value={f.marca ?? ''} onChange={e => set('marca', e.target.value)} /><FormField label="Código de barras" value={f.codigo_barras ?? ''} onChange={e => set('codigo_barras', e.target.value)} /></div>
             <div className="grid3"><FormField label="Tipo" as="select" value={f.tipo} onChange={e => set('tipo', e.target.value)} options={[{ value: 'venta', label: 'Venta' }, { value: 'insumo_clinico', label: 'Insumo clínico' }, { value: 'por_encargo', label: 'Por encargo' }]} />
               <FormField label="IVA" as="select" value={f.iva_tipo} onChange={e => set('iva_tipo', e.target.value)} options={IVA.map(([value, label]) => ({ value, label }))} /><FormField label="Presentación" value={f.presentacion ?? ''} onChange={e => set('presentacion', e.target.value)} /></div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 13 }}>{[['maneja_lote', 'Maneja lote'], ['maneja_caducidad', 'Maneja caducidad'], ['visible_portal', 'Visible en portal'], ['precio_por_sede', 'Precio por sucursal']].map(([k, l]) => <label key={k}><input type="checkbox" checked={!!f[k]} onChange={e => set(k, e.target.checked)} /> {l}</label>)}</div>

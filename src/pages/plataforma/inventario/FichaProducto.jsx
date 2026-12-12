@@ -82,7 +82,8 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
         <div style={{ flex: '1 1 320px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <Dato k="SKU (ID interno)" v={<code>{p.sku}</code>} />
           <Dato k="Código de barras" v={p.codigo_barras ? <code>{p.codigo_barras}</code> : 'Sin código de fábrica'} />
-          <Dato k="Marca" v={p.marca} />
+          <Dato k="Tipo de producto" v={p.tipo_producto ?? 'Sin tipo'} />
+          <Dato k="Fabricante (marca)" v={p.marca} />
           <Dato k="Línea" v={p.categoria} />
           <Dato k="Modelo" v={p.modelo} />
           <Dato k="Color" v={p.color} />

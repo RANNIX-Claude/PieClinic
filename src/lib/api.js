@@ -84,6 +84,17 @@ export async function actualizar(tabla, id, cambios) {
   const { data, error } = await supabase.from(tabla).update(cambios).eq('id', id).select().maybeSingle()
   return { data: data ?? null, error: error ?? null }
 }
+/** Mismo cambio a muchas filas (por id), en lotes de 200 para no exceder el largo de la URL. Devuelve { n, error }. */
+export async function actualizarVarios(tabla, ids, cambios) {
+  exigirEscritura()
+  let n = 0
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await supabase.from(tabla).update(cambios).in('id', ids.slice(i, i + 200))
+    if (error) return { n, error }
+    n += Math.min(200, ids.length - i)
+  }
+  return { n, error: null }
+}
 export async function borrar(tabla, id) {
   exigirEscritura()
   const { error } = await supabase.from(tabla).delete().eq('id', id)
