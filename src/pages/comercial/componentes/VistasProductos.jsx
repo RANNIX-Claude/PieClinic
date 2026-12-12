@@ -1,7 +1,9 @@
-// Vistas del Catálogo de productos además de la tabla: MOSAICO (fotografía, nombre, precio y existencia total) y QR
-// (tarjeta con el QR del código de barras o SKU). Paginadas de 48 en 48: solo se firman las fotos de la página visible.
-import { useEffect, useMemo, useState } from 'react'
-import QRCode from 'qrcode'
+// Vistas del Catálogo de productos además de la tabla: MOSAICO (fotografía, nombre, precio y existencia total) y CÓDIGOS
+// (tarjeta con el código de barras: el de fábrica, o el SKU si no tiene; vista interna 'qr' por compatibilidad con lo guardado en el equipo).
+// Paginadas de 48 en 48: solo se firman las fotos de la página visible.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import JsBarcode from 'jsbarcode'
+import { codigoEtiqueta } from '../../../lib/plataforma/etiquetas'
 import { Package } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { BUCKETS } from '../../../lib/urlFirmada'
@@ -35,10 +37,22 @@ function useFotos(productos) {
   return urls
 }
 
-function Qr({ valor, tam = 132 }) {
-  const [src, setSrc] = useState('')
-  useEffect(() => { let vivo = true; QRCode.toDataURL(valor, { margin: 1, width: tam * 2, errorCorrectionLevel: 'M' }).then(u => vivo && setSrc(u)).catch(() => {}); return () => { vivo = false } }, [valor, tam])
-  return src ? <img src={src} width={tam} height={tam} alt={`QR ${valor}`} style={{ background: '#fff' }} /> : <div style={{ width: tam, height: tam }} />
+// Código de barras del producto (EAN-13/EAN-8 si es válido, si no CODE128), igual que en la ficha y las etiquetas.
+function Barras({ p }) {
+  const ref = useRef(null)
+  const c = codigoEtiqueta(p)
+  const [mal, setMal] = useState(false)
+  useEffect(() => {
+    if (!ref.current || !c.valor) return
+    try { JsBarcode(ref.current, c.valor, { format: c.formato, height: 60, width: 1.8, fontSize: 13, margin: 6, background: '#ffffff' }); setMal(false) } catch { setMal(true) }
+  }, [c.valor, c.formato])
+  if (!c.valor || mal) return <span style={{ color: 'var(--muted)', fontSize: 12, padding: 40 }}>Sin código</span>
+  return (
+    <div style={{ textAlign: 'center', width: '100%' }}>
+      <svg ref={ref} role="img" aria-label={`Código de barras ${c.valor}`} style={{ maxWidth: '100%', height: 96, background: '#fff', borderRadius: 6 }} />
+      {c.origen === 'sku' && <div style={{ fontSize: 10.5, color: '#b45309' }}>Sin código de fábrica: es su SKU</div>}
+    </div>
+  )
 }
 
 export default function VistasProductos({ vista, productos, precio, existencia, onAbrir, cargando }) {
@@ -57,7 +71,6 @@ export default function VistasProductos({ vista, productos, precio, existencia, 
         {visibles.map(p => {
           const ex = existencia(p)
           const pr = Number(precio(p) ?? 0)
-          const codigo = p.codigo_barras || p.sku
           return (
             <button type="button" key={p.id} onClick={() => onAbrir(p)} className="card" title="Ver ficha del producto"
               style={{ textAlign: 'left', padding: 10, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 6, border: '1px solid var(--border, #e5e5e5)', background: 'var(--card, #fff)', font: 'inherit', color: 'inherit' }}>
@@ -68,11 +81,10 @@ export default function VistasProductos({ vista, productos, precio, existencia, 
                     : <Package size={40} style={{ color: 'var(--muted)', opacity: 0.5 }} aria-label="Sin fotografía" />}
                 </div>
               ) : (
-                <div style={{ display: 'flex', justifyContent: 'center' }}>{codigo ? <Qr valor={codigo} /> : <span style={{ color: 'var(--muted)', fontSize: 12, padding: 40 }}>Sin código</span>}</div>
+                <div style={{ display: 'flex', justifyContent: 'center', minHeight: 110, alignItems: 'center' }}><Barras p={p} /></div>
               )}
               <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.25, minHeight: 32 }}>{p.nombre}</div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{[p.sku, p.tipo_producto, p.categoria, p.marca, p.color, p.talla].filter(Boolean).join(' · ')}</div>
-              {vista === 'qr' && codigo && <div style={{ fontSize: 11, fontFamily: 'monospace' }}>{codigo}</div>}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', fontSize: 13 }}>
                 <b>{pr > 0 ? moneda(pr) : <span style={{ color: 'var(--red)', fontWeight: 400 }}>Sin precio</span>}</b>
                 <span title="Existencia total en todas las sucursales" style={{ color: ex > 0 ? 'inherit' : 'var(--muted)' }}>{ex} pza{ex === 1 ? '' : 's'}</span>

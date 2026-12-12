@@ -24,7 +24,7 @@ import FichaProducto from '../plataforma/inventario/FichaProducto'
 import GaleriaProducto from '../plataforma/inventario/GaleriaProducto'
 import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusqueda'
 import EscanerCamara from '../../components/ui/EscanerCamara'
-import { ScanLine, X, List, LayoutGrid, QrCode } from 'lucide-react'
+import { ScanLine, X, List, LayoutGrid, Barcode } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
@@ -59,7 +59,7 @@ export default function Catalogo({ modo }) {
   const [codigo, setCodigo] = useState('')
   const [entradaCodigo, setEntradaCodigo] = useState('')
   const [camara, setCamara] = useState(false)
-  // Forma de ver los productos: tabla, mosaico (con fotografía) o QR. Se recuerda en este equipo.
+  // Forma de ver los productos: tabla, mosaico (con fotografía) o códigos de barras (clave 'qr', se conserva por lo guardado). Se recuerda en este equipo.
   const [vista, setVistaEstado] = useState(() => localStorage.getItem('pf-catalogo-vista') || 'tabla')
   const setVista = v => { setVistaEstado(v); localStorage.setItem('pf-catalogo-vista', v) }
   const buscarCodigo = async txt => {
@@ -205,7 +205,7 @@ export default function Catalogo({ modo }) {
             <div role="group" aria-label="Forma de ver los productos" style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
               {vista !== 'tabla' && <MenuExportar nombre="productos" entidad="productos" criterios={textoCriterios} deshabilitado={!productos.length}
                 obtener={() => { const cs = colProd.filter(c => c.exportar !== false && c.label); return { columnas: cs.map(c => c.label), filas: productos.map(p => cs.map(c => (c.valor ? c.valor(p) : p[c.key]))) } }} />}
-              {[['tabla', 'Tabla', List], ['mosaico', 'Mosaico', LayoutGrid], ['qr', 'QR', QrCode]].map(([v, l, Ic]) => (
+              {[['tabla', 'Tabla', List], ['mosaico', 'Mosaico', LayoutGrid], ['qr', 'Códigos', Barcode]].map(([v, l, Ic]) => (
                 <button key={v} type="button" className={`btn ${vista === v ? '' : 'o'} sm`} aria-pressed={vista === v} title={`Ver en ${l.toLowerCase()}`} onClick={() => setVista(v)}><Ic size={13} style={{ verticalAlign: -2 }} /> {l}</button>))}
             </div>
           </div>
