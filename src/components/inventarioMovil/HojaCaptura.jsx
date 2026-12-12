@@ -91,7 +91,29 @@ function FotoRegistrada({ path, titulo, bucket = BUCKETS.invMovil }) {
   )
 }
 
-export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar, proveedores = [] }) {
+// Combo: elige de la lista que ya existe en el catálogo o «➕ Agregar nuevo…» para escribir uno que no está (se da de alta al guardar).
+function Combo({ valor, opciones, onChange, placeholder, etiqueta, falta }) {
+  const [nuevo, setNuevo] = useState(false)
+  const v = String(valor ?? '')
+  const lista = [...new Set((opciones ?? []).filter(Boolean))]
+  const igual = lista.find(o => o.toLowerCase() === v.trim().toLowerCase())
+  const escribiendo = nuevo || (v.trim() !== '' && !igual)
+  return (
+    <>
+      <select className={`hcm-i ${falta ? 'falta' : ''}`} aria-label={etiqueta} value={escribiendo ? '__nuevo' : (igual ?? '')}
+        onChange={e => { const x = e.target.value; if (x === '__nuevo') { setNuevo(true); onChange('') } else { setNuevo(false); onChange(x) } }}>
+        <option value="">— Elegir —</option>
+        {lista.map(o => <option key={o} value={o}>{o}</option>)}
+        <option value="__nuevo">➕ Agregar nuevo…</option>
+      </select>
+      {escribiendo && <input className={`hcm-i ${falta ? 'falta' : ''}`} style={{ marginTop: 6 }} value={v} onChange={e => onChange(e.target.value)} placeholder={placeholder ?? 'Escribe el nuevo…'} aria-label={`${etiqueta} nuevo`} autoFocus={nuevo && v === ''} />}
+    </>
+  )
+}
+
+export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar, proveedores = [], listas = null }) {
+  const opFab = listas?.fabricantes ?? [], opProv = listas?.proveedores ?? proveedores, opColor = listas?.colores ?? []
+  const opTalla = (listas?.tallas ?? []).filter(t => !TALLAS_RAPIDAS.some(r => r.toLowerCase() === t.toLowerCase()))
   const [leyendo, setLeyendo] = useState(null)
   const [sug, setSug] = useState(null)               // lectura combinada de las fotos (nombres, líneas, talla, precios…)
   const [confirmar, setConfirmar] = useState(null)   // inconsistencias a confirmar antes de guardar
@@ -183,19 +205,19 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
             {sug?.lineas?.length > 0 && <div className="hcm-sub">Toca para agregar al nombre: <span className="hcm-chips">{sug.lineas.map(l => <button key={l} type="button" className="hcm-b o sm" onClick={() => poner('nombre', `${(hoja.nombre || '').trim()} ${l}`.trim())}>+ {l}</button>)}</span></div>}
 
             <label className="hcm-l">Fabricante <span className="hcm-op">(la marca que lo fabrica)</span></label>
-            <input className="hcm-i" value={hoja.fabricante ?? ''} onChange={cambio('fabricante')} placeholder="Marca o fabricante…" aria-label="Fabricante" />
+            <Combo etiqueta="Fabricante" valor={hoja.fabricante} opciones={opFab} onChange={v => poner('fabricante', v)} placeholder="Marca o fabricante nuevo…" />
 
             <label className="hcm-l">Proveedor <span className="hcm-op">(a quién se le compra; no es el fabricante)</span></label>
-            <input className="hcm-i" list="hcm-proveedores" value={hoja.proveedor ?? ''} onChange={cambio('proveedor')} placeholder="Escribe o elige…" aria-label="Proveedor" />
-            <datalist id="hcm-proveedores">{proveedores.map(p => <option key={p} value={p} />)}</datalist>
+            <Combo etiqueta="Proveedor" valor={hoja.proveedor} opciones={opProv} onChange={v => poner('proveedor', v)} placeholder="Proveedor nuevo (se da de alta)…" />
 
             <label className="hcm-l">Talla <span className="hcm-req">*</span> <span className="hcm-op">— si no tiene, elige «{SIN_TALLA}»</span></label>
             <div className="hcm-chips">{TALLAS_RAPIDAS.map(t => <button key={t} type="button" className={`hcm-b sm ${hoja.talla === t ? '' : 'o'}`} onClick={() => poner('talla', hoja.talla === t ? '' : t)}>{t}</button>)}</div>
-            <input className={`hcm-i ${mal(!String(hoja.talla ?? '').trim())}`} style={{ marginTop: 6 }} value={hoja.talla ?? ''} onChange={cambio('talla')} placeholder="Otra talla: 27, 4, XCH…" aria-label="Talla" />
+            {opTalla.length > 0 || hoja.talla ? <div style={{ marginTop: 6 }}><Combo etiqueta="Otra talla" valor={TALLAS_RAPIDAS.includes(hoja.talla) ? '' : hoja.talla} opciones={opTalla} onChange={v => poner('talla', v)} placeholder="Otra talla: 27, 4, XCH…" falta={!String(hoja.talla ?? '').trim() && intento} /></div>
+              : <input className={`hcm-i ${mal(!String(hoja.talla ?? '').trim())}`} style={{ marginTop: 6 }} value={hoja.talla ?? ''} onChange={cambio('talla')} placeholder="Otra talla: 27, 4, XCH…" aria-label="Talla" />}
             {tallaLeida && <div className="hcm-sub">Talla leída en la etiqueta: <b>{tallaLeida}</b></div>}
 
             <div className="hcm-fila">
-              <div><label className="hcm-l">Color <span className="hcm-op">(opcional)</span></label><input className="hcm-i" value={hoja.color ?? ''} onChange={cambio('color')} placeholder="Negro…" aria-label="Color" /></div>
+              <div><label className="hcm-l">Color <span className="hcm-op">(opcional)</span></label><Combo etiqueta="Color" valor={hoja.color} opciones={opColor} onChange={v => poner('color', v)} placeholder="Color nuevo…" /></div>
               <div><label className="hcm-l">Modelo <span className="hcm-op">(opcional)</span></label><input className="hcm-i" value={hoja.modelo ?? ''} onChange={cambio('modelo')} placeholder="RK-200…" aria-label="Modelo" /></div>
             </div>
             <label className="hcm-l">Dato complementario · medida en cm <span className="hcm-op">(opcional; p. ej. faja de 12 cm de ancho)</span></label>

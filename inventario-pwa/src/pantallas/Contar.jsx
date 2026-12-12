@@ -48,9 +48,10 @@ export default function Contar() {
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
   const [guardando, setGuardando] = useState(false)
   const [proveedores, setProveedores] = useState([])   // nombres para sugerir al dar de alta un producto nuevo
+  const [listas, setListas] = useState(null)
 
   const cargar = useCallback(async () => {
-    const sinSenal = async () => { const g = await leerKV('ctx'); if (g) { setCtx(g); ctxRef.current = g; setErrCtx(null); setServidor((await leerKV('recientes')) ?? []); setProveedores((await leerKV('proveedores')) ?? []); return true } return false }
+    const sinSenal = async () => { const g = await leerKV('ctx'); if (g) { setCtx(g); ctxRef.current = g; setErrCtx(null); setServidor((await leerKV('recientes')) ?? []); setProveedores((await leerKV('proveedores')) ?? []); setListas((await leerKV('listas')) ?? null); return true } return false }
     if (navigator.onLine === false && await sinSenal()) return
     const c = await rpc('invm_contexto')
     if (c.error) { if (esErrorDeRed(c.error.message) && await sinSenal()) return; setErrCtx(c.error.message); return }
@@ -58,6 +59,7 @@ export default function Contar() {
     const rc = (await rpc('invm_mis_capturas', { p_limite: 30 })).data ?? []
     setServidor(rc); guardarKV('recientes', rc)
     rpc('invm_proveedores').then(r => { if (!r.error) { setProveedores(r.data ?? []); guardarKV('proveedores', r.data ?? []) } })
+    rpc('invm_listas').then(r => { if (!r.error) { setListas(r.data); guardarKV('listas', r.data) } })
     if (await catalogoVencido()) descargarCatalogo()   // el catálogo para trabajar sin señal se renueva solo
   }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -92,12 +94,12 @@ export default function Contar() {
       if (!l) return setPregunta({ codigo: c, sinSenal: true })
       const prev = cola.find(q => q.tipo === 'guardar' && q.producto === l.i)
       return setHoja({ nuevo: false, codigo: c, id: l.i, nombre: l.n, precioLista: l.p, existenciaSistema: null, ciego: true, sinSenal: true,
-        cantidad: prev ? String(prev.cantidad) : '1', precio: prev?.precio != null ? String(prev.precio) : '', fotoPath: prev?.params?.p_foto_path ?? null, archivo: prev?.foto ?? null, fotoAtrasPath: prev?.params?.p_foto_atras_path ?? null, archivoAtras: prev?.fotoAtras ?? null })
+        cantidad: prev ? String(prev.cantidad) : '1', precio: prev?.precio != null ? String(prev.precio) : l.p != null ? String(Number(l.p)) : '', fotoPath: prev?.params?.p_foto_path ?? null, archivo: prev?.foto ?? null, fotoAtrasPath: prev?.params?.p_foto_atras_path ?? null, archivoAtras: prev?.fotoAtras ?? null })
     }
     setCamara(false)
     if (!d) return setPregunta({ codigo: c })
     setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
-      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
+      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : d.precio_lista != null ? String(Number(d.precio_lista)) : '', fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
   }
   const ligar = async p => {
     const codigo = busqueda.codigo
@@ -201,7 +203,7 @@ export default function Contar() {
         </div>
       </div>)}
     {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrir(x.codigo || x.sku) }} />}
-    {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} proveedores={proveedores} />}
+    {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} proveedores={proveedores} listas={listas} />}
   </>)
 }
 

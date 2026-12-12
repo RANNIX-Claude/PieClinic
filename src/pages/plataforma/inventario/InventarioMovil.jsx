@@ -32,6 +32,7 @@ export default function InventarioMovil() {
   const [hoja, setHoja] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const [proveedores, setProveedores] = useState([])
+  const [listas, setListas] = useState(null)
   const [verRitmo, setVerRitmo] = useState(false)
   const [cedula, setCedula] = useState(null)
   const [verResumen, setVerResumen] = useState(false)
@@ -46,6 +47,7 @@ export default function InventarioMovil() {
     setRecientes(r.data ?? [])
     rpc('invm_resumen').then(x => setResumen(x.error ? { error: msgError(x.error) } : x.data))
     rpc('invm_proveedores').then(p => { if (!p.error) setProveedores(p.data ?? []) })
+    rpc('invm_listas').then(p => { if (!p.error) setListas(p.data) })
   }, [])
   useEffect(() => { cargar() }, [cargar])
 
@@ -58,7 +60,7 @@ export default function InventarioMovil() {
     if (!r.data) return setHoja(hojaNueva(c))
     const d = r.data
     setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
-      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '',
+      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : d.precio_lista != null ? String(Number(d.precio_lista)) : '',
       fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
   }
   const enviar = e => { e.preventDefault(); const c = codigo; setCodigo(''); abrirCodigo(c) }
@@ -125,7 +127,7 @@ export default function InventarioMovil() {
       )}
 
       {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrirCodigo(x.codigo || x.sku) }} />}
-      {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} guardando={guardando} onGuardar={guardar} onCerrar={() => setHoja(null)} proveedores={proveedores} />}
+      {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} guardando={guardando} onGuardar={guardar} onCerrar={() => setHoja(null)} proveedores={proveedores} listas={listas} />}
     </div>
   )
 }
