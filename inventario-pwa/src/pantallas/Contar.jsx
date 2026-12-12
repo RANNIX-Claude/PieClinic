@@ -7,6 +7,7 @@ import { limpiarCodigo } from '../../../src/lib/plataforma/inventarioMovil.js'
 import { faltantes, errorFormato } from '../../../src/lib/plataforma/capturaMovil.js'
 import HojaCaptura from '../../../src/components/inventarioMovil/HojaCaptura.jsx'
 import ResumenCaptura from '../../../src/components/inventarioMovil/ResumenCaptura.jsx'
+import MisProductos from '../../../src/components/inventarioMovil/MisProductos.jsx'
 import CedulaCaptura from '../../../src/components/inventarioMovil/CedulaCaptura.jsx'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
@@ -41,6 +42,7 @@ export default function Contar() {
   const [hoja, setHoja] = useState(null)
   const [cedula, setCedula] = useState(null)
   const [verResumen, setVerResumen] = useState(false)
+  const [verProductos, setVerProductos] = useState(false)
   const [resumen, setResumen] = useState(null)
   const abrirResumen = async () => { const abrir = !verResumen; setVerResumen(abrir); if (abrir) { setResumen(null); const x = await rpc('invm_resumen'); setResumen(x.error ? { error: 'Sin señal: el resumen se ve cuando haya conexión.' } : x.data) } }
   const [busqueda, setBusqueda] = useState(null)   // búsqueda por nombre para ligar el código escaneado a un producto existente
@@ -166,6 +168,8 @@ export default function Contar() {
 
     <button className="btn o bloque" style={{ marginTop: 10 }} onClick={abrirResumen}>📊 Mi resumen · {verResumen ? 'ocultar' : 'productos, marcas y líneas'}</button>
     {verResumen && <div className="card" style={{ marginTop: 10 }}><ResumenCaptura datos={resumen?.error ? null : resumen} cargando={!resumen} error={resumen?.error} /></div>}
+    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setVerProductos(v => !v)}>🧾 Lo que llevo · {verProductos ? 'ocultar' : 'producto por producto'}</button>
+    {verProductos && <div className="card" style={{ marginTop: 10 }}><MisProductos /></div>}
 
     <h3 style={{ marginTop: 18 }}>Lo último que contaste</h3>
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (

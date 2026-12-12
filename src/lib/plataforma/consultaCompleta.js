@@ -14,16 +14,34 @@ export function existenciasPorSede(filas = []) {
   return m
 }
 
-/** Por cada sucursal: cuántos de los productos consultados tiene con existencia y cuántas piezas. */
-export function resumenPorSede(productos = [], porSede = {}, sedes = []) {
+/**
+ * Por cada sucursal: cuántos de los productos consultados tiene con existencia, cuántas piezas y cuánto valen
+ * a precio de compra (`costoDe(p)`: último precio de compra o, si no hay, costo promedio) y a precio de venta (`ventaDe(p)`).
+ * Los productos con existencia sin precio cuentan en `sinCosto` / `sinPrecio` para avisar que el valor está incompleto.
+ */
+export function resumenPorSede(productos = [], porSede = {}, sedes = [], { costoDe = () => null, ventaDe = () => null } = {}) {
+  const r2 = x => Math.round(x * 100) / 100
   return sedes.map(s => {
-    let productosCon = 0, piezas = 0
+    let productosCon = 0, piezas = 0, valorCompra = 0, valorVenta = 0, sinCosto = 0, sinPrecio = 0
     for (const p of productos) {
       const e = n(porSede[p.id]?.[s.id])
-      if (e > 0) { productosCon++; piezas += e }
+      if (e > 0) {
+        productosCon++; piezas += e
+        const c = costoDe(p), v = ventaDe(p)
+        if (c == null || c === '') sinCosto++; else valorCompra += e * n(c)
+        if (!(n(v) > 0)) sinPrecio++; else valorVenta += e * n(v)
+      }
     }
-    return { id: s.id, nombre: s.nombre, productos: productosCon, piezas }
+    return { id: s.id, nombre: s.nombre, productos: productosCon, piezas, valorCompra: r2(valorCompra), valorVenta: r2(valorVenta), sinCosto, sinPrecio }
   })
+}
+
+/** Suma de todas las sucursales (cómo está el negocio). `productos` = productos distintos con existencia en alguna. */
+export function totalNegocio(resumen = [], productosDistintos = 0) {
+  const r2 = x => Math.round(x * 100) / 100
+  const t = resumen.reduce((a, r) => ({ piezas: a.piezas + r.piezas, valorCompra: a.valorCompra + r.valorCompra, valorVenta: a.valorVenta + r.valorVenta, sinCosto: a.sinCosto + r.sinCosto, sinPrecio: a.sinPrecio + r.sinPrecio }),
+    { piezas: 0, valorCompra: 0, valorVenta: 0, sinCosto: 0, sinPrecio: 0 })
+  return { ...t, productos: productosDistintos, valorCompra: r2(t.valorCompra), valorVenta: r2(t.valorVenta) }
 }
 
 /**

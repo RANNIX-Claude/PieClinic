@@ -2,7 +2,8 @@
 // Un solo lugar para ver el inventario de toda la red con fotografía, en Grid (tabla), Mosaico o QR:
 //   · búsqueda por modelo, ID (SKU / código de barras / clave alterna) y descripción (todas las palabras, en cualquier orden);
 //   · criterios en cascada: tipo, proveedor (mayorista que lo vende hoy), departamento, línea, fabricante (marca), color, talla, estatus, existencia y rango de precio;
-//   · SUCURSAL: limita la consulta a lo que hay en esa sucursal; la tabla trae una columna de existencia por sucursal y la franja dice cuántos productos y piezas hay en cada una;
+//   · SUCURSAL: limita la consulta a lo que hay en esa sucursal; la tabla trae una columna de existencia por sucursal y la franja dice, por sucursal y del negocio
+//     completo, cuántos productos y piezas hay y cuánto valen a precio de compra (último; si no hay, costo promedio) y a precio de venta (dic-2026);
 //   · al abrir un producto: ficha con pestañas (características, precios y compras —precio de compra, costo promedio, precio de venta y margen—, existencia por sucursal y movimientos).
 // Podólogo, operario y encargada NO entran aquí: ellos usan «Consulta de producto» (dónde está y solicitar traspaso), sin costos.
 import { useMemo, useState } from 'react'
@@ -21,7 +22,7 @@ import CriteriosProductos from '../../comercial/componentes/CriteriosProductos'
 import VistasProductos from '../../comercial/componentes/VistasProductos'
 import GaleriaProducto from './GaleriaProducto'
 import { filtrar as filtrarProductos, desdeURL, aURL } from '../../../lib/comercial/criteriosProductos'
-import { existenciasPorSede, resumenPorSede, ultimaCompra, margenPct } from '../../../lib/plataforma/consultaCompleta'
+import { existenciasPorSede, resumenPorSede, totalNegocio, ultimaCompra, margenPct } from '../../../lib/plataforma/consultaCompleta'
 import { useLectura, msgError, num, qty, TIPO_MOV } from './comun'
 
 const SIN = []
@@ -87,7 +88,10 @@ export default function ConsultaCompleta() {
   // Con sucursal elegida, el universo es lo que esa sucursal maneja con existencia.
   const universo = useMemo(() => (suc ? productos.filter(p => num(porSede[p.id]?.[suc]) > 0) : productos), [productos, porSede, suc])
   const filtradas = useMemo(() => filtrarProductos(universo, criterios, ctx), [universo, criterios, ctx])
-  const resumen = useMemo(() => resumenPorSede(filtradas, porSede, sedes), [filtradas, porSede, sedes])
+  // Precio de compra de cada pieza: el de la última compra; si nunca se ha comprado, el costo promedio.
+  const costoDe = p => compra[p.id]?.costo ?? (p.costo_promedio != null ? Number(p.costo_promedio) : null)
+  const resumen = useMemo(() => resumenPorSede(filtradas, porSede, sedes, { costoDe, ventaDe: p => p.precio_lista }), [filtradas, porSede, sedes, compra]) // eslint-disable-line react-hooks/exhaustive-deps
+  const total = useMemo(() => totalNegocio(suc ? resumen.filter(r => r.id === suc) : resumen, filtradas.filter(p => existenciaDe(p) > 0).length), [resumen, filtradas, suc]) // eslint-disable-line react-hooks/exhaustive-deps
   // Columnas de sucursal en el Grid: la elegida, o las que tienen piezas de lo consultado (con 20+ sucursales, las vacías solo estorban).
   const sedesRed = useMemo(() => { if (suc) return sedes.filter(s => s.id === suc); const con = new Set(resumen.filter(r => r.piezas > 0).map(r => r.id)); return con.size ? sedes.filter(s => con.has(s.id)) : sedes }, [sedes, suc, resumen])
   const resumenVisible = useMemo(() => { const con = resumen.filter(r => r.piezas > 0 || r.id === suc); return con.length ? con : resumen }, [resumen, suc])
@@ -113,7 +117,7 @@ export default function ConsultaCompleta() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Consulta completa de productos" subtitulo="Inventario de toda la red con fotografía, precios de compra y venta y existencia por sucursal · solo propietarios y supervisión" />
+      <PageHeader titulo="Consulta completa de productos" subtitulo="Cómo están tus sucursales: piezas y valor a precio de compra y de venta, por sucursal y de todo el negocio. Elige una sucursal para ver cuántas piezas tiene de cada producto · solo propietarios y supervisión" />
       <div className="card" style={{ padding: 10, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <label style={{ fontSize: 13 }}>Sucursal{' '}
           <select value={suc} onChange={e => setSuc(e.target.value)} aria-label="Filtrar por sucursal" data-testid="cc-sucursal">
@@ -128,13 +132,22 @@ export default function ConsultaCompleta() {
       <CriteriosProductos filas={universo} filtradas={filtradas} criterios={criterios} onCambio={setCriterios} ctx={ctx} conProveedor
         sedeNombre={suc ? sedes.find(s => s.id === suc)?.nombre : null} />
       <div className="card" style={{ padding: 10, marginBottom: 10 }} data-testid="cc-por-sucursal">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 10 }} data-testid="cc-total">
+          {[[suc ? 'Productos en la sucursal' : 'Productos con existencia', total.productos.toLocaleString('es-MX')], ['Piezas', qty(total.piezas)],
+            ['Valor a precio de compra', moneda(total.valorCompra)], ['Valor a precio de venta', moneda(total.valorVenta)],
+            ['Utilidad esperada', `${moneda(total.valorVenta - total.valorCompra)}${total.valorVenta > 0 ? ` · ${(((total.valorVenta - total.valorCompra) / total.valorVenta) * 100).toFixed(0)} %` : ''}`]].map(([k, v]) => (
+            <div key={k} style={{ background: 'var(--bg-soft, #f6f7f9)', borderRadius: 10, padding: '8px 10px' }}><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{k}</div><div style={{ fontWeight: 800, fontSize: 17 }}>{v}</div></div>))}
+        </div>
+        {(total.sinCosto > 0 || total.sinPrecio > 0) && <div style={{ fontSize: 12, color: '#b45309', marginBottom: 8 }}>Valores incompletos: {total.sinCosto > 0 && `${total.sinCosto} producto(s) con existencia sin precio de compra`}{total.sinCosto > 0 && total.sinPrecio > 0 && ' · '}{total.sinPrecio > 0 && `${total.sinPrecio} sin precio de venta`} (se suman en cero).</div>}
         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '.03em' }}>Lo consultado, por sucursal{resumenVisible.length < resumen.length ? ` · ${resumen.length - resumenVisible.length} sucursal(es) sin piezas de lo consultado` : ''}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {resumenVisible.map(r => (
             <button key={r.id} type="button" className="card" onClick={() => setSuc(suc === r.id ? '' : r.id)} title={suc === r.id ? 'Ver todas' : `Ver solo ${r.nombre}`}
-              style={{ padding: '6px 10px', minWidth: 140, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit', border: suc === r.id ? '2px solid var(--accent)' : '1px solid var(--border, #e5e5e5)' }}>
+              style={{ padding: '6px 10px', minWidth: 170, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit', border: suc === r.id ? '2px solid var(--accent)' : '1px solid var(--border, #e5e5e5)' }}>
               <div style={{ fontWeight: 700, fontSize: 13 }}>{r.nombre}</div>
               <div style={{ fontSize: 12 }}><b>{r.productos.toLocaleString('es-MX')}</b> productos · <b>{qty(r.piezas)}</b> pzas</div>
+              <div style={{ fontSize: 12 }}>Compra <b>{moneda(r.valorCompra)}</b></div>
+              <div style={{ fontSize: 12 }}>Venta <b>{moneda(r.valorVenta)}</b></div>
             </button>))}
         </div>
       </div>
