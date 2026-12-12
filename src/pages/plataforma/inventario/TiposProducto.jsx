@@ -24,7 +24,14 @@ export default function TiposProducto() {
   const qc = useQueryClient()
   const puedeEditar = usePermiso('catalogo.editar')
   const tipos = useLectura('tipos-producto', 'prp_tipos_producto', { sedeCol: false, orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 1000 })
-  const { productos, cargando: cargandoProd } = useProductos()
+  const { productos: prodVista, cargando: cargandoVista } = useProductos()
+  // El tipo se lee de productos.tipo_producto_id (no de la vista prp_productos, que cambia según la instancia).
+  const prodTipo = useLectura('tipos-prod-tipo', 'productos', { sedeId: null, sedeCol: false, columnas: 'id,tipo_producto_id', limite: 5000 })
+  const productos = useMemo(() => {
+    const tipoDe = Object.fromEntries(prodTipo.filas.map(x => [x.id, x.tipo_producto_id]))
+    return prodVista.map(p => ({ ...p, tipo_producto_id: tipoDe[p.id] ?? p.tipo_producto_id ?? null }))
+  }, [prodVista, prodTipo.filas])
+  const cargandoProd = cargandoVista || prodTipo.cargando
   const [edit, setEdit] = useState(null)          // tipo en edición ({} = nuevo)
   const [ocupado, setOcupado] = useState(false)
   const [verSugerencias, setVerSugerencias] = useState(false)

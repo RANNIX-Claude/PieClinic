@@ -78,7 +78,16 @@ export default function Catalogo({ modo }) {
   const refrescar = () => qc.invalidateQueries({ queryKey: ['comercial'] })
 
   const serv = useLeer('cat-serv', 'prp_servicios', { sedeCol: false, orden: { columna: 'codigo' }, limite: 1000 })
-  const prod = useLeer('cat-prod', 'prp_productos', { sedeCol: false, orden: { columna: 'sku' }, limite: 5000 })
+  const prodBase = useLeer('cat-prod', 'prp_productos', { sedeCol: false, orden: { columna: 'sku' }, limite: 5000 })
+  // Tipo de producto (371/373): se lee directo de productos.tipo_producto_id para no depender de la versión de la vista prp_productos.
+  const prodTipo = useLeer('cat-prod-tipo', 'productos', { sedeCol: false, columnas: 'id,tipo_producto_id', limite: 5000 }, modo !== 'servicios')
+  const tiposProd = useLeer('cat-tipos', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,activo,orden', orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 500 }, modo !== 'servicios')
+  const prodFilas = useMemo(() => {
+    const tipoDe = Object.fromEntries(prodTipo.filas.map(x => [x.id, x.tipo_producto_id]))
+    const nombreTipo = Object.fromEntries(tiposProd.filas.map(t => [t.id, t.nombre]))
+    return prodBase.filas.map(p => { const t = tipoDe[p.id] ?? p.tipo_producto_id ?? null; return { ...p, tipo_producto_id: t, tipo_producto: t ? nombreTipo[t] ?? p.tipo_producto ?? null : null } })
+  }, [prodBase.cargando ? SIN : prodBase.filas, prodTipo.cargando ? SIN : prodTipo.filas, tiposProd.cargando ? SIN : tiposProd.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+  const prod = { ...prodBase, filas: prodFilas }
   const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', limite: 5000 })
   const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 })
   // Levantamiento de las sucursales (inventario móvil): lo capturado por producto, aún sin aprobar. Solo lo ven quienes ven costos (administrador, supervisor).
@@ -92,7 +101,6 @@ export default function Catalogo({ modo }) {
   // PROVEEDOR ACTUAL de cada producto = el mayorista que se lo vende hoy a la clínica: el de la compra más reciente en proveedor_productos
   // (los anteriores quedan en el expediente). No confundir con la MARCA, que es el fabricante. Solo administrador y supervisor (regla de costos).
   const provProd = useLeer('cat-provprod', 'proveedor_productos', { sedeCol: false, columnas: 'producto_id,proveedor_id,ultima_compra,updated_at', limite: 20000 }, modo !== 'servicios' && verCostos)
-  const tiposProd = useLeer('cat-tipos', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,activo,orden', orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 500 }, modo !== 'servicios')
   const deptos = useLeer('cat-deptos', 'departamentos', { sedeCol: false, columnas: 'id,nombre', limite: 500 }, modo !== 'servicios')
   const provs = useLeer('cat-provs', 'prp_proveedores', { sedeCol: false, columnas: 'id,nombre', limite: 3000 }, modo !== 'servicios' && verCostos)
   const proveedoresDe = useMemo(() => {
