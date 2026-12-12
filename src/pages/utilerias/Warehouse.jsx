@@ -94,9 +94,9 @@ export default function Warehouse() {
           <button className="btn sm" onClick={zip} disabled={!!ocupado || !objetos.length}><Package size={13} style={{ verticalAlign: -2 }} /> {ocupado === 'zip' ? 'Armando paquete…' : 'Paquete BI (ZIP de CSV)'}</button>
         </>} />
       <div className="grid-kpis">
-        <KPICard title="Dimensiones" icon={Database} value={dims} subtitle="Tiempo, sede, servicio, producto, podólogo, paciente (anonimizado)…" />
-        <KPICard title="Tablas de hechos" icon={Database} color="var(--accent2)" value={hechos} subtitle="Citas, ventas, pagos, ingresos, gastos, inventario, consultas…" />
-        <KPICard title="Tableros" icon={Database} color="var(--green)" value={tableros} subtitle="KPIs mensuales, por servicio, podólogo, método de pago…" />
+        <KPICard title="Dimensiones" icon={Database} value={dims} subtitle="Tiempo, sede, producto, línea, marca, proveedor, empleado, paciente (anonimizado)…" />
+        <KPICard title="Tablas de hechos" icon={Database} color="var(--accent2)" value={hechos} subtitle="Ventas, compras, recepciones, inventario, traspasos, RH, finanzas, citas…" />
+        <KPICard title="Tableros" icon={Database} color="var(--green)" value={tableros} subtitle="Por tema: dirección, ventas, compras, inventario, traspasos y recursos humanos" />
       </div>
       <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '10px 0' }}>
         Las llaves de tiempo son <code>fecha_key</code> (AAAAMMDD) y se unen con <code>dw_dim_tiempo</code>. El paciente va anonimizado (sin nombre, CURP ni contacto).
@@ -107,6 +107,7 @@ export default function Warehouse() {
       {!cat.isLoading && !cat.isError && (
         <DataTable filas={objetos} filaKey="objeto" tamanoPagina={40} exportarNombre="catalogo_dw" placeholderBusqueda="Buscar objeto…"
           columnas={[
+            { key: 'tema', label: 'Tema', filtro: true, ancho: 140 },
             { key: 'tipo', label: 'Tipo', filtro: true, ancho: 110 },
             { key: 'objeto', label: 'Objeto', render: f => <code>{f.objeto}</code> },
             { key: 'grano', label: 'Grano' },
@@ -138,7 +139,7 @@ export default function Warehouse() {
       <EstadoConsulta q={met} />
       {!met.isLoading && !met.isError && (
         <DataTable filas={met.data?.data ?? []} filaKey="metrica" tamanoPagina={25} exportarNombre="metricas_dw" buscador={false}
-          columnas={[{ key: 'metrica', label: 'Métrica', render: f => <b>{f.metrica}</b> }, { key: 'formula', label: 'Fórmula' }, { key: 'fuente', label: 'Fuente', render: f => <code>{f.fuente}</code> }, { key: 'unidad', label: 'Unidad', ancho: 90 }]} />
+          columnas={[{ key: 'tema', label: 'Tema', filtro: true, ancho: 140 }, { key: 'metrica', label: 'Métrica', render: f => <b>{f.metrica}</b> }, { key: 'formula', label: 'Fórmula' }, { key: 'fuente', label: 'Fuente', render: f => <code>{f.fuente}</code> }, { key: 'unidad', label: 'Unidad', ancho: 90 }]} />
       )}
     </div>
   )
