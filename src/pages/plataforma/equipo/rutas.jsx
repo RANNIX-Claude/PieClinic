@@ -4,6 +4,7 @@ import { rolesCon } from '../../../lib/permisos'
 
 export default [
   { path: '/rh', element: lazy(() => import('./RH.jsx')), roles: rolesCon('rh.ver'), titulo: 'RH y nómina', cap: 'rh.ver' },
+  { path: '/rh/nuevo', element: lazy(() => import('./RH.jsx')), roles: rolesCon('rh.editar'), titulo: 'Alta de empleado', cap: 'rh.editar' },
   { path: '/rh/empleado/:id', element: lazy(() => import('./ExpedienteEmpleado.jsx')), roles: rolesCon('rh.ver'), titulo: 'Expediente de empleado', cap: 'rh.ver' },
   { path: '/rh/asignacion', element: lazy(() => import('./AsignacionPersonal.jsx')), roles: rolesCon('personal.asignar'), titulo: 'Asignación de personal', cap: 'personal.asignar' },
   { path: '/rh/rotacion', element: lazy(() => import('./RotacionPersonal.jsx')), roles: rolesCon('personal.asignar'), titulo: 'Rotación de personal', cap: 'personal.asignar' },

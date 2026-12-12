@@ -66,7 +66,7 @@ export default function Recibos({ propios = false }) {
   )
 }
 
-function Contenido({ r, org, esAdmin }) {
+export function Contenido({ r, org, esAdmin }) {
   return (
     <div style={{ fontSize: 13 }}>
       <div style={{ marginBottom: 8 }}><b>{r.nombre_completo}</b> · No. {r.numero_empleado} · {etiquetaPuesto(r.puesto)}<br />{org?.nombre} · Periodo {fecha(r.desde)} al {fecha(r.hasta)} · {r.dias_trabajados} días trabajados<br />Pago a: {r.banco ?? '—'} {enmascararClabe(r.clabe, esAdmin)}</div>

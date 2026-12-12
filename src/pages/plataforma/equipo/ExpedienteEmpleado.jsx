@@ -1,5 +1,5 @@
 // Expediente del empleado (clon de ExpedienteEmpleado de IRP): datos, contrato y sueldo, documentos, asistencia,
-// vacaciones, incidencias y recibos. Ver el expediente queda en bitácora. CLABE enmascarada salvo Administración (P-111).
+// vacaciones, incidencias, nómina, comisiones, capacitación, evaluaciones, beneficios e historial (estándar IRP, migración 390). Ver el expediente queda en bitácora. CLABE enmascarada salvo Administración (P-111).
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Pencil, Upload, Trash2, FileText } from 'lucide-react'
@@ -23,6 +23,7 @@ import { Medidor } from './rh/TabEmpleados'
 import ModalEmpleado from './rh/ModalEmpleado'
 import TabVacaciones from './rh/TabVacaciones'
 import { RotacionEmpleado } from './RotacionPersonal'
+import { Resumen, Contratos, Nomina, ComisionesEmpleado, Capacitacion, Evaluaciones, Beneficios, Historial } from './rh/ExpedienteSecciones'
 
 
 function Documentos({ empleadoId }) {
@@ -78,7 +79,7 @@ export default function ExpedienteEmpleado() {
   const { rol, sedes } = useApp()
   const esAdmin = rol === 'administrador'
   const editar = usePermiso('rh.editar')
-  const [tab, setTab] = useState('datos')
+  const [tab, setTab] = useState('resumen')
   const [edit, setEdit] = useState(false)
   const q = useVista(['emp', id], 'prp_empleados', { filtros: { id }, limite: 1 }, { conSede: false })
   const qExp = useVista(['emp-exp', id], 'prp_expediente_empleado', { filtros: { empleado_id: id }, limite: 1 }, { conSede: false })
@@ -86,7 +87,6 @@ export default function ExpedienteEmpleado() {
   const qHor = useVista(['emp-hor', id], 'prp_horarios_laborales', { filtros: { empleado_id: id, activo: true }, orden: [{ columna: 'dia_semana' }] }, { conSede: false, habilitado: tab === 'contrato' })
   const qAs = useVista(['emp-asis', id], 'prp_asistencia', { filtros: { empleado_id: id, fecha: { gte: new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10) } }, orden: [{ columna: 'fecha', asc: false }], limite: 100 }, { conSede: false, habilitado: tab === 'asistencia' })
   const qIn = useVista(['emp-inc', id], 'prp_incidencias_rh', { filtros: { empleado_id: id }, orden: [{ columna: 'fecha', asc: false }], limite: 200 }, { conSede: false, habilitado: tab === 'incidencias' })
-  const qRe = useVista(['emp-rec', id], 'prp_prenomina', { filtros: { empleado_id: id, periodo_estado: ['autorizada', 'pagada'] }, orden: [{ columna: 'desde', asc: false }], limite: 100 }, { conSede: false, habilitado: tab === 'recibos' })
   const e = q.data?.[0]
   useEffect(() => { if (e?.id) bitacoraVer('empleados', e.id, { expediente: true }, e.sede_id) }, [e?.id]) // eslint-disable-line
   const x = qExp.data?.[0]
@@ -109,7 +109,8 @@ export default function ExpedienteEmpleado() {
             <KPICard title="Salario del periodo" value={moneda(e.salario_periodo)} subtitle={`${e.periodicidad_pago} · bono ${moneda(e.bono_periodo)}`} color="var(--green)" />
             <div className="card" style={{ padding: 12 }}><div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>Expediente completo</div><Medidor datos={x?.datos_presentes} total={x?.datos_total} docs={x?.documentos_presentes} docsTotal={x?.documentos_total} /></div>
           </div>
-          <Tabs value={tab} onChange={setTab} items={[{ id: 'datos', label: 'Datos personales' }, { id: 'contrato', label: 'Contrato y sueldo' }, { id: 'documentos', label: 'Documentos' }, { id: 'asistencia', label: 'Asistencia' }, { id: 'rotacion', label: 'Rotación' }, { id: 'vacaciones', label: 'Vacaciones' }, { id: 'incidencias', label: 'Incidencias' }, { id: 'recibos', label: 'Recibos' }]} />
+          <Tabs value={tab} onChange={setTab} items={[{ id: 'resumen', label: 'Resumen' }, { id: 'datos', label: 'Datos personales' }, { id: 'contrato', label: 'Contrato y sueldo' }, { id: 'nomina', label: 'Nómina' }, { id: 'comisiones', label: 'Comisiones' }, { id: 'documentos', label: 'Documentos' }, { id: 'asistencia', label: 'Asistencia' }, { id: 'rotacion', label: 'Rotación' }, { id: 'vacaciones', label: 'Vacaciones' }, { id: 'incidencias', label: 'Incidencias' }, { id: 'capacitacion', label: 'Capacitación' }, { id: 'evaluaciones', label: 'Evaluaciones' }, { id: 'beneficios', label: 'Beneficios' }, { id: 'historial', label: 'Historial' }]} />
+          {tab === 'resumen' && <Resumen e={e} x={x} irA={setTab} />}
           {tab === 'datos' && <div className="grid2">
             <div className="card"><h3>Identificación</h3><Dato k="RFC" v={e.rfc} /><Dato k="CURP" v={e.curp} /><Dato k="NSS" v={e.nss} /><Dato k="Fecha de nacimiento" v={fecha(e.fecha_nacimiento)} /><Dato k="Lugar de nacimiento" v={e.lugar_nacimiento} /><Dato k="Nacionalidad" v={e.nacionalidad} /><Dato k="Estado civil" v={e.estado_civil} /><Dato k="Escolaridad" v={e.escolaridad} />{e.cedula && <Dato k="Cédula profesional" v={e.cedula} />}</div>
             <div className="card"><h3>Contacto</h3><Dato k="Correo" v={e.email} /><Dato k="Celular" v={telefono(e.telefono)} /><Dato k="Teléfono fijo" v={telefono(e.telefono_fijo)} />
@@ -117,6 +118,7 @@ export default function ExpedienteEmpleado() {
               <Dato k="Contacto de emergencia" v={emer.nombre ? `${emer.nombre} (${emer.parentesco ?? '—'}) · ${telefono(emer.telefono)}` : null} /><Dato k="Notas" v={e.notas} /></div>
           </div>}
           {tab === 'contrato' && <>
+            <div style={{ marginBottom: 14 }}><Contratos empleadoId={e.id} /></div>
             <div className="grid2">
               <div className="card"><h3>Contrato</h3><Dato k="Esquema" v={e.esquema_contratacion === 'nomina' ? 'Nómina' : 'Honorarios / RESICO'} /><Dato k="Sede de contrato" v={e.sede_nombre} /><Dato k="Otras sedes" v={e.sedes?.length ? e.sedes.map(s => sedes.find(z => z.id === s)?.nombre ?? s).join(', ') : 'Solo la de contrato'} /><Dato k="Ingreso" v={fecha(e.fecha_ingreso)} /><Dato k="Jornada" v={e.tipo_jornada} /><Dato k="Supervisor" v={e.supervisor} /><Dato k="Centro de trabajo" v={e.centro_trabajo} /></div>
               <div className="card"><h3>Pago</h3><Dato k="Periodicidad" v={e.periodicidad_pago} /><Dato k="Salario del periodo" v={moneda(e.salario_periodo)} /><Dato k="Bono del periodo" v={moneda(e.bono_periodo)} /><Dato k="Banco" v={e.banco} /><Dato k="CLABE" v={enmascararClabe(e.clabe, esAdmin)} /></div>
@@ -135,8 +137,12 @@ export default function ExpedienteEmpleado() {
           {tab === 'vacaciones' && <TabVacaciones empleadoId={e.id} />}
           {tab === 'incidencias' && <Estado q={qIn}><DataTable exportarNombre="incidencias_empleado" filas={qIn.data ?? []} vacio={{ title: 'Sin incidencias', description: 'Este empleado no tiene incidencias.' }}
             columnas={[{ key: 'fecha', label: 'Fecha', render: i => fecha(i.fecha) }, { key: 'tipo', label: 'Tipo', filtro: true }, { key: 'dias', label: 'Días', align: 'right' }, { key: 'descuenta', label: 'Descuenta', render: i => (i.descuenta ? 'Sí' : 'No') }, { key: 'monto', label: 'Monto', align: 'right', render: i => (i.monto == null ? '—' : moneda(i.monto)) }, { key: 'estado', label: 'Estado', render: i => <StatusBadge estado={i.estado} /> }]} /></Estado>}
-          {tab === 'recibos' && <Estado q={qRe}><DataTable exportarNombre="recibos_empleado" filas={qRe.data ?? []} vacio={{ title: 'Sin recibos', description: 'Aparecen al autorizar la nómina.' }}
-            columnas={[{ key: 'desde', label: 'Periodo', render: r => `${fecha(r.desde)} – ${fecha(r.hasta)}` }, { key: 'percepcion_total', label: 'Percepción', align: 'right', render: r => moneda(r.percepcion_total) }, { key: 'deduccion_total', label: 'Deducción', align: 'right', render: r => moneda(r.deduccion_total) }, { key: 'neto', label: 'Neto', align: 'right', render: r => <b>{moneda(r.neto)}</b> }, { key: 'recibo_firmado', label: 'Firma', render: r => (r.recibo_firmado ? <span className="bd v">Firmado</span> : <span className="bd a">Pendiente</span>) }]} /></Estado>}
+          {tab === 'nomina' && <Nomina empleadoId={e.id} esAdmin={esAdmin} />}
+          {tab === 'comisiones' && <ComisionesEmpleado empleadoId={e.id} />}
+          {tab === 'capacitacion' && <Capacitacion empleadoId={e.id} />}
+          {tab === 'evaluaciones' && <Evaluaciones empleadoId={e.id} />}
+          {tab === 'beneficios' && <Beneficios empleadoId={e.id} />}
+          {tab === 'historial' && <Historial empleadoId={e.id} />}
           <ModalEmpleado abierto={edit} empleado={e} onClose={() => setEdit(false)} />
         </>}
       </Estado>
