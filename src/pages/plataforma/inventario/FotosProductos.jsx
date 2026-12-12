@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { ImagePlus, Link2, Package, Search, RefreshCw, ClipboardPaste, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { Camera, ImagePlus, Link2, Package, Search, RefreshCw, ClipboardPaste, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { supabase } from '../../../lib/supabase'
 import { insertar, leer, actualizar, llamarFuncion } from '../../../lib/api'
@@ -20,6 +20,7 @@ import { usePuedeFotos, limpiarUrl } from '../../../lib/plataforma/fotosCatalogo
 import PageHeader from '../../../components/ui/PageHeader'
 import EmptyState from '../../../components/ui/EmptyState'
 import FichaProducto from './FichaProducto'
+import CamaraFoto from '../../../components/ui/CamaraFoto'
 import { useLectura, useProductos, CLAVE } from './comun'
 
 const POR_PAGINA = 24
@@ -74,6 +75,7 @@ export default function FotosProductos() {
   const [ficha, setFicha] = useState(null)
   const [proceso, setProceso] = useState(null)        // { hechas, total } al procesar la cola
   const [fotosLocales, setFotosLocales] = useState({}) // producto_id → objectURL de lo recién subido (vista inmediata)
+  const [camara, setCamara] = useState(null)          // producto al que se le toma foto con la cámara en vivo
 
   const refrescar = useCallback(() => { qc.invalidateQueries({ queryKey: [CLAVE] }); qc.invalidateQueries({ queryKey: ['comercial'] }) }, [qc])
   const activos = useMemo(() => productos.filter(p => p.estado !== 'pausado'), [productos])
@@ -237,7 +239,7 @@ export default function FotosProductos() {
               {visibles.map(p => (
                 <Tarjeta key={p.id} p={p} activa={activo?.id === p.id} onActivar={() => setActivo(p)} ocupado={ocupado[p.id]}
                   foto={fotosLocales[p.id] ?? (p.imagen_path ? firmadas[p.imagen_path] : null)} ligas={urlsPor[p.id] ?? []}
-                  onAbrir={() => setFicha(p)} onArchivo={f => cargarBlob(p, f, 'Subiendo el archivo…')}
+                  onAbrir={() => setFicha(p)} onArchivo={f => cargarBlob(p, f, 'Subiendo el archivo…')} onCamara={() => setCamara(p)}
                   onUrl={(u, ahora) => agregarUrl(p, u, ahora)} onReintentar={u => procesarUna(p, u).then(() => { urls.refrescar?.(); refrescar() })} />
               ))}
             </div>
@@ -249,12 +251,14 @@ export default function FotosProductos() {
           <button className="btn o sm" disabled={pagina >= paginas - 1} onClick={() => setPagina(x => x + 1)}>Siguiente</button>
         </div>
       )}
+      <CamaraFoto open={!!camara} onClose={() => setCamara(null)} titulo={camara ? `Foto de ${camara.nombre}` : 'Tomar foto'}
+        onFoto={async blob => { if (camara) await cargarBlob(camara, blob, 'Subiendo la foto…') }} />
       {ficha && <FichaProducto producto={ficha} onClose={() => { setFicha(null); refrescar() }} onCambio={refrescar} />}
     </div>
   )
 }
 
-function Tarjeta({ p, activa, onActivar, ocupado, foto, ligas, onAbrir, onArchivo, onUrl, onReintentar }) {
+function Tarjeta({ p, activa, onActivar, ocupado, foto, ligas, onAbrir, onArchivo, onCamara, onUrl, onReintentar }) {
   const [url, setUrl] = useState('')
   const [arrastre, setArrastre] = useState(false)
   const archivo = useRef(null)
@@ -281,6 +285,7 @@ function Tarjeta({ p, activa, onActivar, ocupado, foto, ligas, onAbrir, onArchiv
           </div>
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} onClick={e => e.stopPropagation()}>
             <button type="button" className="btn o sm" disabled={!url.trim()} title="Guardar la liga para procesarla después" onClick={() => enviar(false)}>Guardar liga</button>
+            <button type="button" className="btn o sm" onClick={onCamara}><Camera size={13} style={{ verticalAlign: -2 }} /> Cámara</button>
             <button type="button" className="btn o sm" onClick={() => archivo.current?.click()}><ImagePlus size={13} style={{ verticalAlign: -2 }} /> Archivo</button>
             <input ref={archivo} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onArchivo(f) }} />
           </div>

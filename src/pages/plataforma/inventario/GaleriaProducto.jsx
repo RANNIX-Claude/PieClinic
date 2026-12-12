@@ -9,6 +9,7 @@ import { useApp } from '../../../context/AppContext'
 import { supabase } from '../../../lib/supabase'
 import { leer, insertar, actualizar, borrar, rpc } from '../../../lib/api'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
+import CamaraFoto from '../../../components/ui/CamaraFoto'
 import { ordenarGaleria, moverImagen, siguienteOrden, rutaImagenProducto, validarArchivos, LADO_LARGO, MAX_IMAGENES } from '../../../lib/plataforma/galeria'
 
 async function reducir(archivo) {
@@ -40,8 +41,9 @@ export default function GaleriaProducto({ producto, editable = false, onCambio, 
   const [filas, setFilas] = useState(null)
   const [sel, setSel] = useState(null)
   const [subiendo, setSubiendo] = useState(0)
+  const [camara, setCamara] = useState(false)   // cámara en vivo (CamaraFoto)
   const [alt, setAlt] = useState('')
-  const archivoRef = useRef(null), camaraRef = useRef(null)
+  const archivoRef = useRef(null)
 
   const cargar = async () => {
     const r = await leer('producto_imagenes', { sedeCol: false, filtros: { producto_id: producto.id }, limite: 50 })
@@ -141,10 +143,11 @@ export default function GaleriaProducto({ producto, editable = false, onCambio, 
       {editable && (
         <div style={{ marginTop: 10 }}>
           <input ref={archivoRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { subir(e.target.files); e.target.value = '' }} />
-          <input ref={camaraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { subir(e.target.files); e.target.value = '' }} />
+          <CamaraFoto open={camara} onClose={() => setCamara(false)} titulo={`Foto de ${producto.nombre}`}
+            onFoto={blob => subir([new File([blob], `camara-${Date.now()}.jpg`, { type: 'image/jpeg' })])} />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className="btn o" disabled={!!subiendo || reales.length >= MAX_IMAGENES} onClick={() => archivoRef.current?.click()}><ImagePlus size={14} style={{ verticalAlign: -3 }} /> {subiendo ? `Subiendo ${subiendo}…` : reales.length ? 'Agregar imágenes' : 'Agregar imagen principal'}</button>
-            <button type="button" className="btn o" disabled={!!subiendo || reales.length >= MAX_IMAGENES} onClick={() => camaraRef.current?.click()}><Camera size={14} style={{ verticalAlign: -3 }} /> Tomar foto</button>
+            <button type="button" className="btn o" disabled={!!subiendo || reales.length >= MAX_IMAGENES} onClick={() => setCamara(true)}><Camera size={14} style={{ verticalAlign: -3 }} /> Tomar foto</button>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>JPG, PNG o WebP, hasta {MAX_IMAGENES} por producto. La primera que subas es la principal; con ★ eliges otra y con las flechas ordenas las adicionales.</div>
           {actual && !actual._solo && (
