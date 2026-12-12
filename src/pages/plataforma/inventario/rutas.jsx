@@ -10,6 +10,7 @@ export default [
   { path: '/productos/etiquetas', element: lazy(() => import('./EtiquetasProductos.jsx')), roles: rolesCon('compras.ver'), titulo: 'Etiquetas de productos', cap: 'compras.ver' },
   { path: '/productos/importar', element: lazy(() => import('./ImportarProductos.jsx')), roles: rolesCon('productos.importar'), titulo: 'Importar productos', cap: 'productos.importar' },
   { path: '/productos/lineas', element: lazy(() => import('./LineasProducto.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Líneas de producto', cap: 'catalogo.ver' },
+  { path: '/productos/tipos', element: lazy(() => import('./TiposProducto.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Tipos de producto', cap: 'catalogo.ver' },
   { path: '/inventario/precios', element: lazy(() => import('./CapturaPrecios.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Captura de precios', cap: 'catalogo.editar' },
   { path: '/inventario/analisis', element: lazy(() => import('./AnalisisInventario.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Análisis de inventario', cap: 'inventario.ver_costos' },
   { path: '/inventario/producto/:id', element: lazy(() => import('./ExpedienteProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Expediente de producto', cap: 'inventario.ver' },
