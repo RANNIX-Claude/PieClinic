@@ -13,7 +13,7 @@ export default [
   { path: '/inventario/precios', element: lazy(() => import('./CapturaPrecios.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Captura de precios', cap: 'catalogo.editar' },
   { path: '/inventario/analisis', element: lazy(() => import('./AnalisisInventario.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Análisis de inventario', cap: 'inventario.ver_costos' },
   { path: '/inventario/producto/:id', element: lazy(() => import('./ExpedienteProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Expediente de producto', cap: 'inventario.ver' },
-  { path: '/traspasos', element: lazy(() => import('./Traspasos.jsx')), roles: rolesCon('inventario.operar'), titulo: 'Traspasos', cap: 'inventario.operar' },
+  { path: '/traspasos', element: lazy(() => import('./Traspasos.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Traspasos', cap: 'inventario.ver' },   // 380: el podólogo ve sus solicitudes y la supervisora autoriza; la pantalla decide qué opera cada rol
   { path: '/compras/cargar', element: lazy(() => import('./CargarCompras.jsx')), roles: rolesCon('compras.editar'), titulo: 'Cargar compras', cap: 'compras.editar' },
   { path: '/compras/reporte', element: lazy(() => import('./ReporteCompras.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Reporte de compras', cap: 'inventario.ver_costos' },
   { path: '/compras', element: lazy(() => import('./Compras.jsx')), roles: rolesCon('compras.ver'), titulo: 'Compras', cap: 'compras.ver' },

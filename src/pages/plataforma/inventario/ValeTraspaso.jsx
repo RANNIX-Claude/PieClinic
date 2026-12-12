@@ -43,6 +43,8 @@ export default function ValeTraspaso({ tr, lineas, mapa, personas = {} }) {
             </tbody>
           </table>
           {tr.nota_solicitud && <div style={{ fontSize: 11, marginTop: 4 }}>Nota: {tr.nota_solicitud}</div>}
+          {(personas.pidio || personas.autorizo || personas.lleva) && <div style={{ fontSize: 11, marginTop: 4 }}>
+            {[personas.pidio && `Solicitó: ${personas.pidio}`, personas.autorizo && `Autorizó: ${personas.autorizo}`, personas.empaco && `Empacó: ${personas.empaco}`, personas.lleva && `Lo lleva: ${personas.lleva}`].filter(Boolean).join(' · ')}</div>}
           <div style={{ display: 'flex', gap: 24, marginTop: 26, fontSize: 12 }}>
             <div style={{ flex: 1 }}>{personas.envia && <div style={{ fontWeight: 700 }}>{personas.envia}</div>}<div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Entregó (nombre y firma) · {tr.sede_origen}</div></div>
             <div style={{ flex: 1 }}>{personas.recibe && <div style={{ fontWeight: 700 }}>{personas.recibe}</div>}<div style={{ borderTop: '1px solid #000', paddingTop: 2 }}>Recibió (nombre y firma) · {tr.sede_destino}</div></div>

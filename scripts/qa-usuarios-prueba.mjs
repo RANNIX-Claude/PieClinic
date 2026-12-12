@@ -25,6 +25,7 @@ export const USUARIOS = [
   { email: "p@g.com", nombre: "Podólogo", apellidos: "Prueba", rol: "podologo", cedula: "CED-PRUEBA-0001", sedes: [SEDE_CHALCO] },
   { email: "r@g.com", nombre: "Operario", apellidos: "Prueba", rol: "operario", sedes: [] },
   { email: "s@g.com", nombre: "Supervisora", apellidos: "Prueba", rol: "supervisor", sedes: [] },   // cuarto rol (migración 073)
+  { email: "e@g.com", nombre: "Encargada", apellidos: "Centenario", rol: "encargado", sedes: ["5e000000-0000-0000-0000-000000000002"] },   // encargada de sucursal (Centenario surte los traspasos)
 ];
 
 const h = { apikey: cfg.service, Authorization: `Bearer ${cfg.service}`, "Content-Type": "application/json" };

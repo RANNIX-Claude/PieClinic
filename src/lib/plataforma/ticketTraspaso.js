@@ -18,7 +18,7 @@ export const nombrePersona = p => (p ? [p.nombre, p.apellidos].filter(Boolean).j
  */
 export function personasTraspaso(t, perfiles = {}) {
   const de = id => (id ? nombrePersona(perfiles[id]) : '')
-  return { pidio: de(t?.solicitado_por) || de(t?.solicito_id), envia: de(t?.enviado_por) || de(t?.responsable_envio_id), recibe: de(t?.recibio_por) }
+  return { pidio: de(t?.solicitado_por) || de(t?.solicito_id), envia: de(t?.enviado_por) || de(t?.responsable_envio_id), recibe: de(t?.recibio_por), autorizo: de(t?.autorizado_por), empaco: de(t?.empacado_por), lleva: de(t?.responsable_envio_id) }
 }
 
 /**
