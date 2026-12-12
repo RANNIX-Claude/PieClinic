@@ -4,6 +4,8 @@ import { ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight, X } from 'lucide
 import LoadingSpinner from './LoadingSpinner'
 import EmptyState from './EmptyState'
 import MenuExportar from './MenuExportar'
+import { useApp } from '../../context/AppContext'
+import { puedeExportar } from '../../lib/exportarPermiso'
 
 /**
  * Tabla de datos estándar: orden por columna, búsqueda, filtro por lista en columnas, paginación y exportar (Excel, CSV y PDF)
@@ -34,6 +36,8 @@ export default function DataTable({
   const [busqueda, setBusqueda] = useState('')
   const [filtros, setFiltros] = useState({})     // key -> valor
   const [pagina, setPagina] = useState(0)
+  const { rol } = useApp()
+  exportar = exportar && puedeExportar(rol)   // Operario y Podólogo no exportan
 
   useEffect(() => { setPagina(0) }, [busqueda, filtros, orden, filas.length])
 
