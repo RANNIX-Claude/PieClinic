@@ -86,12 +86,12 @@ export default function Contar() {
       if (!l) return setPregunta({ codigo: c, sinSenal: true })
       const prev = cola.find(q => q.tipo === 'guardar' && q.producto === l.i)
       return setHoja({ nuevo: false, codigo: c, id: l.i, nombre: l.n, precioLista: l.p, existenciaSistema: null, ciego: true, sinSenal: true,
-        cantidad: prev ? String(prev.cantidad) : '1', precio: prev?.precio != null ? String(prev.precio) : '', fotoPath: prev?.params?.p_foto_path ?? null, archivo: prev?.foto ?? null })
+        cantidad: prev ? String(prev.cantidad) : '1', precio: prev?.precio != null ? String(prev.precio) : '', fotoPath: prev?.params?.p_foto_path ?? null, archivo: prev?.foto ?? null, fotoAtrasPath: prev?.params?.p_foto_atras_path ?? null, archivoAtras: prev?.fotoAtras ?? null })
     }
     setCamara(false)
     if (!d) return setPregunta({ codigo: c })
-    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {},
-      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null })
+    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
+      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
   }
   const ligar = async p => {
     const codigo = busqueda.codigo
@@ -107,7 +107,7 @@ export default function Contar() {
       params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_inconsistencias: inc } })
     else {
       for (const q of cola) if (q.tipo === 'guardar' && q.producto === h.id && !q.error) await descartar(q.id)   // la última captura del producto reemplaza a la anterior
-      await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null, p_inconsistencias: inc } })
+      await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null, p_foto_atras_path: h.fotoAtrasPath ?? null, p_inconsistencias: inc } })
     }
     setAviso({ tipo: 'ok', texto: `Guardado en tu celular${inc.length ? ' (marcado con inconsistencia)' : ''}. Se enviará solo cuando haya señal.` }); setHoja(null)
   }
@@ -123,12 +123,12 @@ export default function Contar() {
       let ruta = h.fotoPath ?? null
       if (h.archivo) { ruta = await conReintento(() => subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })); if (ruta?.error) throw new Error(ruta.error.message) }
       let rutaAtras = h.fotoAtrasPath ?? null
-      if (h.nuevo && h.archivoAtras) { rutaAtras = await conReintento(() => subirFotoMovil(h.archivoAtras, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })); if (rutaAtras?.error) throw new Error(rutaAtras.error.message) }
+      if (h.archivoAtras) { rutaAtras = await conReintento(() => subirFotoMovil(h.archivoAtras, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })); if (rutaAtras?.error) throw new Error(rutaAtras.error.message) }
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
         ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_inconsistencias: inc }) })
-        : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_inconsistencias: inc }))
+        : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       const marca = inc.length ? ' Quedó marcado con inconsistencia para revisión.' : ''
       setAviso({ tipo: inc.length ? 'info' : 'ok', texto: (h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.') + marca })

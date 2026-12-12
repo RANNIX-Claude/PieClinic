@@ -70,7 +70,7 @@ export async function sincronizar(ctx) {
         if (q.fotoAtras && !q.fotoAtrasPath) { q.fotoAtrasPath = await subirFotoMovil(q.fotoAtras, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }); await actualizar(q) }
         q.intentos = (q.intentos ?? 0) + 1; await actualizar(q)
         const p = { ...q.params, p_foto_path: q.fotoPath ?? q.params.p_foto_path ?? null }
-        if (q.tipo === 'nuevo') p.p_foto_atras_path = q.fotoAtrasPath ?? null
+        p.p_foto_atras_path = q.fotoAtrasPath ?? q.params.p_foto_atras_path ?? null   // nuevo y existente llevan foto de atrás
         resp = await rpc(q.tipo === 'nuevo' ? 'invm_producto_nuevo' : 'invm_guardar', p)
       } catch (e) { resp = { error: { message: e.message || String(e) } } }
       const paso = resultadoDeSincronizacion(q, resp.error)

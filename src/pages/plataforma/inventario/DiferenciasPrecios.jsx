@@ -1,6 +1,7 @@
 // Diferencias de precios · Administración decide el precio correcto cuando las sucursales capturaron precios distintos para el mismo producto,
 // y liga al proveedor los productos nuevos. Cada sucursal conserva su precio en su propia hoja; nada pasa al catálogo hasta que se decide aquí.
-// Migración 369 (invm_precios_diferencias / invm_precio_decidir).
+// Migración 369 (invm_precios_diferencias / invm_precio_decidir). Un producto NUEVO se da de alta aquí mismo (402, invm_producto_nuevo_completar):
+// precio + proveedor + categoría → queda activo y listo para aplicar en el inventario inicial.
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { CheckCircle2, AlertTriangle, Image as ImagenIcono } from 'lucide-react'
@@ -10,7 +11,7 @@ import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
-import { useProveedores, msgError } from './comun'
+import { useProveedores, useProductos, msgError } from './comun'
 
 const num = v => Number(v ?? 0)
 
@@ -21,19 +22,23 @@ function Foto({ path }) {
   return <a href={url ?? '#'} target="_blank" rel="noopener noreferrer"><img src={url ?? undefined} alt="Foto del producto" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, background: 'var(--bg-soft, #f3f4f6)' }} /></a>
 }
 
-function Fila({ f, sedes, proveedores, esAdmin, onDecidido }) {
+function Fila({ f, sedes, proveedores, categorias, esAdmin, onDecidido }) {
   const precios = useMemo(() => [...new Set((f.sedes ?? []).map(s => num(s.precio)).filter(p => p > 0))].sort((a, b) => a - b), [f])
   const [elegido, setElegido] = useState(f.conflicto ? '' : String(precios[0] ?? f.precio_catalogo ?? ''))
   const [prov, setProv] = useState(f.proveedor_id ?? '')
+  const [categoria, setCategoria] = useState(f.categoria ?? '')
+  const [costo, setCosto] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const precioNum = num(elegido)
-  const falta = f.nuevo && !prov ? 'Elige el proveedor' : precioNum <= 0 ? 'Elige o escribe el precio' : null
+  const falta = f.nuevo && !prov ? 'Elige el proveedor' : f.nuevo && !categoria ? 'Elige la categoría' : precioNum <= 0 ? 'Elige o escribe el precio' : null
   const decidir = async () => {
     setOcupado(true)
-    const { data, error } = await rpc('invm_precio_decidir', { p_producto: f.producto_id, p_precio: precioNum, p_proveedor: prov || null })
+    const { data, error } = f.nuevo
+      ? await rpc('invm_producto_nuevo_completar', { p_producto: f.producto_id, p_precio: precioNum, p_proveedor: prov, p_categoria: categoria, p_costo: costo === '' ? null : num(costo) })
+      : await rpc('invm_precio_decidir', { p_producto: f.producto_id, p_precio: precioNum, p_proveedor: prov || null })
     setOcupado(false)
     if (error) return toast.error(msgError(error))
-    toast.success(data?.catalogo ? 'Precio aplicado al catálogo' : 'Listo: precio y proveedor guardados')
+    toast.success(f.nuevo ? `«${f.producto}» dado de alta: ya se puede aplicar` : data?.catalogo ? 'Precio aplicado al catálogo' : 'Listo: precio guardado')
     onDecidido()
   }
   const porSede = Object.fromEntries((f.sedes ?? []).map(s => [s.sede_id, s]))
@@ -57,7 +62,11 @@ function Fila({ f, sedes, proveedores, esAdmin, onDecidido }) {
         {f.nuevo && <select aria-label="Proveedor" value={prov} onChange={e => setProv(e.target.value)} style={{ display: 'block', marginTop: 6, width: '100%' }}>
           <option value="">Proveedor…</option>{proveedores.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
         </select>}
-        <button className="btn sm" style={{ marginTop: 6 }} disabled={ocupado || !!falta} title={falta ?? ''} onClick={decidir}>{f.nuevo ? 'Guardar' : 'Aplicar al catálogo'}</button>
+        {f.nuevo && <select aria-label="Categoría" value={categoria} onChange={e => setCategoria(e.target.value)} style={{ display: 'block', marginTop: 6, width: '100%' }}>
+          <option value="">Categoría…</option>{categorias.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>}
+        {f.nuevo && <input aria-label="Costo unitario" inputMode="decimal" placeholder="Costo $ (opcional)" value={costo} onChange={e => setCosto(e.target.value)} style={{ display: 'block', marginTop: 6, width: 140 }} />}
+        <button className="btn sm" style={{ marginTop: 6 }} disabled={ocupado || !!falta} title={falta ?? ''} onClick={decidir}>{f.nuevo ? 'Guardar y dar de alta' : 'Aplicar al catálogo'}</button>
       </td>}
     </tr>
   )
@@ -66,9 +75,11 @@ function Fila({ f, sedes, proveedores, esAdmin, onDecidido }) {
 export default function DiferenciasPrecios() {
   const esAdmin = usePermiso('inventario.autorizar')
   const { proveedores } = useProveedores()
+  const { productos } = useProductos()
   const [filas, setFilas] = useState(null)
   const [error, setError] = useState(null)
   const [filtro, setFiltro] = useState('todos')   // todos | conflictos | nuevos
+  const categorias = useMemo(() => [...new Set([...(productos ?? []).map(p => p.categoria), ...(filas ?? []).map(f => f.categoria)].filter(c => c && c !== 'Por clasificar'))].sort((a, b) => a.localeCompare(b, 'es')), [productos, filas])
   const cargar = async () => {
     const { data, error: e } = await rpc('invm_precios_diferencias')
     if (e) setError(msgError(e)); else { setError(null); setFilas(data ?? []) }
@@ -89,13 +100,13 @@ export default function DiferenciasPrecios() {
       <PageHeader titulo="Diferencias de precios" subtitulo="Cada sucursal conserva el precio que capturó. Cuando un mismo producto tiene precios distintos, usted elige el correcto y se aplica al catálogo; a los productos nuevos se les asigna el proveedor." />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 12 }}>
         <KPICard title="Con precios distintos" value={nConf} subtitle={nConf ? 'deben resolverse antes de aplicar' : 'ninguno: las sucursales coinciden'} />
-        <KPICard title="Productos nuevos" value={nNuevos} subtitle="capturados en sucursal: elegir proveedor y confirmar precio" />
+        <KPICard title="Productos nuevos" value={nNuevos} subtitle="capturados en sucursal: dar de alta con proveedor, categoría y precio" />
       </div>
       {filas && nConf === 0 && nNuevos > 0 && (
         <div className="card" style={{ marginBottom: 12, fontSize: 13.5, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <CheckCircle2 size={16} style={{ color: '#15803d', flex: 'none', marginTop: 2 }} />
           <div><b>No hay precios distintos entre sucursales.</b> Lo que ves abajo NO son diferencias: son los <b>{nNuevos} productos nuevos</b> que las sucursales dieron de alta al contar.
-            A cada uno elígele su proveedor y confirma el precio (el que capturó la sucursal ya viene marcado), luego «Guardar».</div>
+            A cada uno elígele proveedor y categoría, confirma el precio (el que capturó la sucursal ya viene marcado) y «Guardar y dar de alta»: queda activo y listo para aplicar en el inventario inicial.</div>
         </div>)}
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <select aria-label="Mostrar" value={filtro} onChange={e => setFiltro(e.target.value)}>
@@ -107,7 +118,7 @@ export default function DiferenciasPrecios() {
         <div className="card" style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
             <thead><tr style={{ textAlign: 'left' }}><th /><th>Producto</th><th style={{ textAlign: 'right' }}>Catálogo</th>{sedes.map(s => <th key={s.id} style={{ textAlign: 'right' }}>{s.nombre.replace(/^Pie Clinic\s*/i, '')}</th>)}{esAdmin && <th>Decisión</th>}</tr></thead>
-            <tbody>{visibles.map(f => <Fila key={f.producto_id + (f.sedes ?? []).map(s => s.precio).join()} f={f} sedes={sedes} proveedores={proveedores} esAdmin={esAdmin} onDecidido={cargar} />)}</tbody>
+            <tbody>{visibles.map(f => <Fila key={f.producto_id + (f.sedes ?? []).map(s => s.precio).join()} f={f} sedes={sedes} proveedores={proveedores} categorias={categorias} esAdmin={esAdmin} onDecidido={cargar} />)}</tbody>
           </table>
         </div>
       )}

@@ -51,9 +51,9 @@ export default function InventarioMovil() {
     setCamara(false)
     if (!r.data) return setHoja(hojaNueva(c))
     const d = r.data
-    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {},
+    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
       cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '',
-      fotoPath: d.foto_path ?? null, archivo: null })
+      fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
   }
   const enviar = e => { e.preventDefault(); const c = codigo; setCodigo(''); abrirCodigo(c) }
 
@@ -66,13 +66,13 @@ export default function InventarioMovil() {
     try {
       const subir = async f => { const ruta = await subirFotoMovil(f, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }); if (ruta?.error) throw new Error(msgError(ruta.error)); return ruta }
       const ruta = h.archivo ? await subir(h.archivo) : h.fotoPath ?? null
-      const rutaAtras = h.nuevo && h.archivoAtras ? await subir(h.archivoAtras) : h.fotoAtrasPath ?? null
+      const rutaAtras = h.archivoAtras ? await subir(h.archivoAtras) : h.fotoAtrasPath ?? null
       const precio = h.precio === '' ? null : Number(h.precio)
       const t = v => (v ?? '').trim() || null
       const r = h.nuevo
         ? await rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: t(h.talla), p_color: t(h.color),
             p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_inconsistencias: inc })
-        : await rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_inconsistencias: inc })
+        : await rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc })
       if (r.error) throw new Error(msgError(r.error))
       const base = h.nuevo ? 'Producto nuevo guardado' : (r.data?.precio_en_revision ? 'Guardado · precio en revisión' : 'Guardado')
       if (inc.length) toast(`${base} · marcado con inconsistencia para revisión`, { icon: '⚠️' }); else toast.success(base)

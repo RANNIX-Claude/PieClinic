@@ -1,6 +1,7 @@
 // Hoja de captura del inventario inicial móvil (migración 395). UNA sola hoja para la app instalable (/inv/) y para /app/inventario-movil.
 // Producto NUEVO: Paso 1 foto de frente → Paso 2 foto de atrás (de ahí se leen los datos) → Paso 3 valida los datos → Paso 4 piezas y precio.
-// Producto EXISTENTE: todos sus atributos para compararlos con lo que tienes en la mano, piezas, precio del anaquel, foto y «algo no coincide».
+// Producto EXISTENTE: sus fotos registradas (frente y vuelta), todos sus atributos para compararlos con lo que tienes en la mano, piezas,
+// precio del anaquel, DOS fotos (frente y atrás) y «algo no coincide».
 // Antes de guardar se avisan las inconsistencias; si se guarda así, el registro queda marcado para que supervisión lo revise.
 // El padre guarda: onGuardar(inconsistencias) recibe la lista ya calculada. Estilos propios (prefijo hcm-) para verse igual en las dos apps.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -74,6 +75,19 @@ function FotoPaso({ n, titulo, ayuda, archivo, path, onArchivo, hecho }) {
         <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onArchivo(f) }} />
       </label>
     </div>
+  )
+}
+
+// Foto ya registrada del producto (solo ver; tocarla la abre en grande).
+function FotoRegistrada({ path, titulo }) {
+  const [url, setUrl] = useState(null)
+  useEffect(() => { let vivo = true; if (path) urlFirmada(BUCKETS.invMovil, path, 600).then(u => vivo && setUrl(u)); return () => { vivo = false } }, [path])
+  return (
+    <figure style={{ margin: 0, flex: 1, minWidth: 0 }}>
+      {url ? <a href={url} target="_blank" rel="noopener noreferrer"><img className="hcm-foto" style={{ maxHeight: 200, marginBottom: 4 }} src={url} alt={titulo} /></a>
+        : <div className="hcm-foto" style={{ height: 120, display: 'grid', placeItems: 'center', color: '#8e8e93', fontSize: 13 }}>{path ? 'Cargando…' : 'Sin foto'}</div>}
+      <figcaption className="hcm-sub" style={{ textAlign: 'center' }}>{titulo}</figcaption>
+    </figure>
   )
 }
 
@@ -191,6 +205,10 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
         </>) : (
           <div className="hcm-paso">
             <div className="hcm-pt">Datos del producto <span className="hcm-op" style={{ fontWeight: 400, fontSize: 13 }}>— compáralos con lo que tienes en la mano</span></div>
+            {(hoja.fotos?.frente || hoja.fotos?.atras) && <div className="hcm-fila" style={{ marginBottom: 8, alignItems: 'flex-start' }}>
+              <FotoRegistrada path={hoja.fotos?.frente} titulo="Frente" />
+              <FotoRegistrada path={hoja.fotos?.atras} titulo="Vuelta (etiqueta)" />
+            </div>}
             <div className="hcm-at">
               {ATRIBUTOS.filter(([k]) => at[k]).map(([k, t]) => <div key={k}><span>{t}</span><b>{at[k]}</b></div>)}
               <div><span>Precio actual</span><b>{hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</b></div>
@@ -225,7 +243,10 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
           {importe != null && <div className="hcm-av ok">Importe: <b>{moneda(importe)}</b> ({hoja.cantidad} × {moneda(hoja.precio)})</div>}
         </div>
 
-        {!hoja.nuevo && <FotoPaso n="📷" titulo="Foto del producto" archivo={hoja.archivo} path={hoja.fotoPath} onArchivo={deFoto('frente')} hecho={!!(hoja.archivo || hoja.fotoPath)} />}
+        {!hoja.nuevo && <>
+          <FotoPaso n="📷" titulo="Foto del FRENTE" ayuda="El producto completo, de frente." archivo={hoja.archivo} path={hoja.fotoPath} onArchivo={deFoto('frente')} hecho={!!(hoja.archivo || hoja.fotoPath)} />
+          <FotoPaso n="📷" titulo="Foto de ATRÁS (etiqueta)" ayuda="La etiqueta: talla, color, modelo y precio." archivo={hoja.archivoAtras} path={hoja.fotoAtrasPath} onArchivo={deFoto('atras')} hecho={!!(hoja.archivoAtras || hoja.fotoAtrasPath)} />
+        </>}
 
         <div ref={fin} />
         {intento && (falta.length > 0 || formato) && <div className="hcm-av rojo" role="alert"><b>Falta para guardar:</b><ul>{falta.map(f => <li key={f}>{f}</li>)}{formato && <li>{formato}</li>}</ul></div>}

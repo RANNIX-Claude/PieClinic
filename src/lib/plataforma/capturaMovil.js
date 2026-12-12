@@ -13,6 +13,7 @@ export const TALLAS_RAPIDAS = [SIN_TALLA, 'CH', 'M', 'G', 'XG', 'Única']
 export const ATRIBUTOS = [
   ['sku', 'SKU'], ['codigo_barras', 'Código'], ['tipo', 'Tipo'], ['linea', 'Línea'], ['fabricante', 'Fabricante (marca)'],
   ['modelo', 'Modelo'], ['talla', 'Talla'], ['color', 'Color'], ['medida', 'Medida'], ['proveedor', 'Proveedor'],
+  ['descripcion', 'Descripción'], ['precio_propuesto', 'Precio propuesto'], ['contado_sucursal', 'Ya contado aquí'], ['alta', 'Dado de alta por'],
 ]
 /** Lo que se puede marcar como «no coincide» en un producto existente. */
 export const MARCABLES = [['nombre', 'Nombre'], ['talla', 'Talla'], ['color', 'Color'], ['modelo', 'Modelo'], ['fabricante', 'Fabricante (marca)'], ['codigo', 'Código'], ['otro', 'Otra cosa']]
@@ -31,7 +32,10 @@ export function faltantes(h) {
     if (!String(h.nombre ?? '').trim()) f.push('Nombre del producto')
     if (!String(h.talla ?? '').trim()) f.push(`Talla (o «${SIN_TALLA}»)`)
     if (!(Number(h.precio) > 0)) f.push('Precio de venta')
-  } else if (!(h.archivo || h.fotoPath)) f.push('Foto del producto')
+  } else {
+    if (!(h.archivo || h.fotoPath)) f.push('Foto del frente')
+    if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Foto de atrás (etiqueta)')
+  }
   if (h.cantidad === '' || h.cantidad == null || Number.isNaN(Number(h.cantidad)) || Number(h.cantidad) < 0) f.push('Piezas que hay')
   return f
 }

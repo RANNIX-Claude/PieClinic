@@ -9,9 +9,10 @@ test('producto nuevo: pide fotos, nombre, talla y precio; medida y color son opc
 })
 
 test('producto existente: piezas y foto; el precio es opcional', () => {
-  assert.deepEqual(faltantes({ nuevo: false, cantidad: '2', precio: '' }), ['Foto del producto'])
-  assert.deepEqual(faltantes({ nuevo: false, cantidad: '2', precio: '', fotoPath: 'x' }), [])
-  assert.deepEqual(faltantes({ nuevo: false, cantidad: '', fotoPath: 'x' }), ['Piezas que hay'])
+  assert.deepEqual(faltantes({ nuevo: false, cantidad: '2', precio: '' }), ['Foto del frente', 'Foto de atrás (etiqueta)'])
+  assert.deepEqual(faltantes({ nuevo: false, cantidad: '2', precio: '', fotoPath: 'x' }), ['Foto de atrás (etiqueta)'])
+  assert.deepEqual(faltantes({ nuevo: false, cantidad: '2', precio: '', fotoPath: 'x', fotoAtrasPath: 'y' }), [])
+  assert.deepEqual(faltantes({ nuevo: false, cantidad: '', fotoPath: 'x', archivoAtras: {} }), ['Piezas que hay'])
 })
 
 test('tallas equivalentes', () => {
