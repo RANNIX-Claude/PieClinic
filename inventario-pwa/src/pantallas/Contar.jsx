@@ -6,6 +6,7 @@ import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.
 import { limpiarCodigo } from '../../../src/lib/plataforma/inventarioMovil.js'
 import { faltantes, errorFormato } from '../../../src/lib/plataforma/capturaMovil.js'
 import HojaCaptura from '../../../src/components/inventarioMovil/HojaCaptura.jsx'
+import CedulaCaptura from '../../../src/components/inventarioMovil/CedulaCaptura.jsx'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
 import { guardarKV, leerKV, descargarCatalogo, catalogoVencido, infoCatalogo, buscarLocal, encolar, listaCola, descartar, sincronizar, alCambiarCola } from '../sinConexion.js'
@@ -37,6 +38,7 @@ export default function Contar() {
   const [codigo, setCodigo] = useState('')
   const [camara, setCamara] = useState(false)
   const [hoja, setHoja] = useState(null)
+  const [cedula, setCedula] = useState(null)
   const [busqueda, setBusqueda] = useState(null)   // búsqueda por nombre para ligar el código escaneado a un producto existente
   const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
@@ -104,7 +106,7 @@ export default function Contar() {
   const aCola = async (h, precio, inc) => {
     const cantidad = Number(h.cantidad)
     if (h.nuevo) await encolar({ tipo: 'nuevo', nombre: h.nombre.trim(), cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras,
-      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_inconsistencias: inc } })
+      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_inconsistencias: inc } })
     else {
       for (const q of cola) if (q.tipo === 'guardar' && q.producto === h.id && !q.error) await descartar(q.id)   // la última captura del producto reemplaza a la anterior
       await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null, p_foto_atras_path: h.fotoAtrasPath ?? null, p_inconsistencias: inc } })
@@ -127,7 +129,7 @@ export default function Contar() {
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
-        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_inconsistencias: inc }) })
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_inconsistencias: inc }) })
         : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       const marca = inc.length ? ' Quedó marcado con inconsistencia para revisión.' : ''
@@ -154,12 +156,12 @@ export default function Contar() {
       <input value={codigo} onChange={e => setCodigo(e.target.value)} placeholder="Código, SKU o lector" aria-label="Código del producto" />
       <button className="btn" type="submit" style={{ width: 110 }}>Buscar</button>
     </form>
-    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', proveedor: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
+    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
 
     <h3 style={{ marginTop: 18 }}>Lo último que contaste</h3>
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (
       <div className="lista-cap">{recientes.map(c => (
-        <div key={c.id} className="card"><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}{c.pendiente && <span className="chip" style={{ marginLeft: 6 }}>por enviar</span>}{c.con_inconsistencia && <span className="chip r" style={{ marginLeft: 6 }} title={(c.inconsistencias ?? []).map(i => i.mensaje).join('\n')}>⚠ inconsistencia</span>}
+        <div key={c.id} className="card" role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => setCedula(c)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCedula(c) } }}><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}{c.pendiente && <span className="chip" style={{ marginLeft: 6 }}>por enviar</span>}{c.con_inconsistencia && <span className="chip r" style={{ marginLeft: 6 }} title={(c.inconsistencias ?? []).map(i => i.mensaje).join('\n')}>⚠ inconsistencia</span>}
           <div className="sub">{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · importe ${moneda(Number(c.cantidad) * Number(c.precio_observado))}` : ''}{c.hora ? ` · ${new Date(c.hora).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div>))}</div>)}
 
     {pregunta && (
@@ -168,7 +170,7 @@ export default function Contar() {
           <h2>El producto no existe</h2>
           <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
           <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
-          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', proveedor: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
+          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
           {pregunta.sinSenal ? <p className="hint">Sin señal no se puede buscar por nombre. Si es un producto de la tienda, intenta con otro código o espera la señal.</p> : <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setBusqueda({ codigo: pregunta.codigo, texto: '', lista: null })}>🔎 Ya existe: buscarlo por nombre</button>}
           <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
         </div>
@@ -191,6 +193,7 @@ export default function Contar() {
           <button className="btn o bloque" style={{ marginTop: 12 }} onClick={() => setBusqueda(null)}>Cancelar</button>
         </div>
       </div>)}
+    {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrir(x.codigo || x.sku) }} />}
     {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} proveedores={proveedores} />}
   </>)
 }

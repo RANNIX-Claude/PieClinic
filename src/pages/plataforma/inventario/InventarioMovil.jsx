@@ -17,6 +17,7 @@ import EscanerCamara from '../../../components/ui/EscanerCamara'
 import PageHeader from '../../../components/ui/PageHeader'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
+import CedulaCaptura from '../../../components/inventarioMovil/CedulaCaptura.jsx'
 import { msgError } from './comun'
 
 const GRANDE = { minHeight: 52, fontSize: 17 }
@@ -31,6 +32,7 @@ export default function InventarioMovil() {
   const [guardando, setGuardando] = useState(false)
   const [proveedores, setProveedores] = useState([])
   const [verRitmo, setVerRitmo] = useState(false)
+  const [cedula, setCedula] = useState(null)
   const campo = useRef(null)
 
   const cargar = useCallback(async () => {
@@ -71,7 +73,7 @@ export default function InventarioMovil() {
       const t = v => (v ?? '').trim() || null
       const r = h.nuevo
         ? await rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: t(h.talla), p_color: t(h.color),
-            p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_inconsistencias: inc })
+            p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_fabricante: t(h.fabricante), p_inconsistencias: inc })
         : await rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc })
       if (r.error) throw new Error(msgError(r.error))
       const base = h.nuevo ? 'Producto nuevo guardado' : (r.data?.precio_en_revision ? 'Guardado · precio en revisión' : 'Guardado')
@@ -108,17 +110,18 @@ export default function InventarioMovil() {
       {!recientes.length ? <div className="card"><EmptyState compacto title="Aún no has contado nada" description="Escanea un producto para empezar." /></div> : (
         <div style={{ display: 'grid', gap: 8 }}>
           {recientes.map(c => (
-            <div key={c.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+            <div key={c.id} className="card" role="button" tabIndex={0} title="Ver la cédula del producto" onClick={() => setCedula(c)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCedula(c) } }} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
               <div><b>{c.producto}</b>{c.provisional && <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--bd-a-fg)' }}>nuevo</span>}{c.con_inconsistencia && <span title={(c.inconsistencias ?? []).map(i => i.mensaje).join('\n')} style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#b45309' }}>⚠ inconsistencia</span>}
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div><span style={{ color: 'var(--muted)', fontSize: 22 }} aria-hidden="true">›</span>
             </div>
           ))}
         </div>
       )}
 
+      {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrirCodigo(x.codigo || x.sku) }} />}
       {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} guardando={guardando} onGuardar={guardar} onCerrar={() => setHoja(null)} proveedores={proveedores} />}
     </div>
   )
 }
 
-const hojaNueva = codigo => ({ nuevo: true, codigo, nombre: '', talla: '', color: '', modelo: '', proveedor: '', descripcion: '', cantidad: '1', precio: '', archivo: null, archivoAtras: null })
+const hojaNueva = codigo => ({ nuevo: true, codigo, nombre: '', talla: '', color: '', modelo: '', proveedor: '', fabricante: '', descripcion: '', cantidad: '1', precio: '', archivo: null, archivoAtras: null })

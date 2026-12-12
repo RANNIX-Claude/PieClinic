@@ -11,7 +11,7 @@ import { faltantes, errorFormato, inconsistencias, ATRIBUTOS, MARCABLES, TALLAS_
 
 const moneda = n => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }))
 
-const CSS = `
+export const CSS_HCM = `
 .hcm { --hc-card:var(--card, var(--white, #fff)); --hc-tx:var(--tx, var(--text, #1d1b26)); --hc-mu:var(--mu, var(--muted, #6b7280)); --hc-bd:var(--bd, var(--border, #d1d5db)); color:var(--hc-tx);
    position:fixed; inset:0; z-index:60; background:var(--bg, #f4f4f7); overflow:auto; -webkit-overflow-scrolling:touch;
   padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
@@ -156,7 +156,7 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
 
   return (
     <div className="hcm" role="dialog" aria-modal="true" aria-label="Captura de producto">
-      <style>{CSS}</style>
+      <style>{CSS_HCM}</style>
       <div className="hcm-in">
         <div className="hcm-top">
           <div style={{ flex: 1 }}>
@@ -182,7 +182,10 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
             {sug?.nombres?.length > 1 && <div className="hcm-chips">{sug.nombres.map(n => <button key={n} type="button" className="hcm-b o sm" onClick={() => poner('nombre', n)}>{n}</button>)}</div>}
             {sug?.lineas?.length > 0 && <div className="hcm-sub">Toca para agregar al nombre: <span className="hcm-chips">{sug.lineas.map(l => <button key={l} type="button" className="hcm-b o sm" onClick={() => poner('nombre', `${(hoja.nombre || '').trim()} ${l}`.trim())}>+ {l}</button>)}</span></div>}
 
-            <label className="hcm-l">Proveedor <span className="hcm-op">(a quién se le compra)</span></label>
+            <label className="hcm-l">Fabricante <span className="hcm-op">(la marca que lo fabrica)</span></label>
+            <input className="hcm-i" value={hoja.fabricante ?? ''} onChange={cambio('fabricante')} placeholder="Marca o fabricante…" aria-label="Fabricante" />
+
+            <label className="hcm-l">Proveedor <span className="hcm-op">(a quién se le compra; no es el fabricante)</span></label>
             <input className="hcm-i" list="hcm-proveedores" value={hoja.proveedor ?? ''} onChange={cambio('proveedor')} placeholder="Escribe o elige…" aria-label="Proveedor" />
             <datalist id="hcm-proveedores">{proveedores.map(p => <option key={p} value={p} />)}</datalist>
 

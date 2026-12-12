@@ -55,7 +55,7 @@ export function resultadoDeSincronizacion(item, error) {
 
 /** Mezcla lo capturado sin enviar con lo que ya está en el servidor: lo pendiente va primero y sustituye al mismo producto. */
 export function recientesConPendientes(servidor, pendientes) {
-  const locales = (pendientes ?? []).map(q => ({ id: `local-${q.id}`, producto: q.nombre, cantidad: q.cantidad, precio_observado: q.precio ?? null, hora: q.creado, provisional: q.tipo === 'nuevo', pendiente: true, _prod: q.tipo === 'guardar' ? q.producto : null }))
+  const locales = (pendientes ?? []).map(q => ({ id: `local-${q.id}`, producto: q.nombre, cantidad: q.cantidad, precio_observado: q.precio ?? null, hora: q.creado, provisional: q.tipo === 'nuevo', pendiente: true, talla: q.params?.p_talla ?? null, color: q.params?.p_color ?? null, modelo: q.params?.p_modelo ?? null, descripcion: q.params?.p_descripcion ?? null, proveedor: q.params?.p_proveedor ?? null, fabricante: q.params?.p_fabricante ?? null, codigo: q.params?.p_codigo ?? null, medida_ancho: q.params?.p_ancho ?? null, medida_alto: q.params?.p_alto ?? null, _prod: q.tipo === 'guardar' ? q.producto : null }))
   const quitar = new Set(locales.map(l => l._prod).filter(Boolean))
   return [...locales.sort((a, b) => String(b.hora).localeCompare(String(a.hora))), ...(servidor ?? []).filter(s => !quitar.has(s.producto_id))]
 }
