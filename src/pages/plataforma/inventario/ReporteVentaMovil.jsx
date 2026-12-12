@@ -1,5 +1,5 @@
 // Reporte de venta desde el móvil: foto de la NOTA a mano + foto del TICKET del sistema + sus montos. Si no cuadran (o falta una foto) queda «por revisar».
-// No descuenta existencia: eso lo hace Caja con el ticket; esto es el respaldo para conciliar la nota manual contra el sistema.
+// No descuenta existencia: eso lo hace Caja con el ticket. El folio se cruza contra las ventas de Caja (migración 396).
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { ImagePlus, CheckCircle2 } from 'lucide-react'

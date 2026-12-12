@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 362 || n === 363 || n === 350 || n === 351 || n === 352 || n === 353));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => [parseInt(f, 10)].some((n) => n <= 337 || n === 396 || n === 342 || n === 343 || n === 344 || n === 354 || n === 355 || n === 356 || n === 357 || n === 362 || n === 363 || n === 350 || n === 351 || n === 352 || n === 353));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -103,12 +103,35 @@ await como(U.admin, `select piefirme.invm_arrancar(true)`);
 ok((await como(U.inv, `select piefirme.invm_buscar('7501') as r`)).rows[0].r.existencia_sistema === null, "a ciegas no muestra la existencia registrada");
 
 console.log("Ventas");
+await db.exec(`reset role; set session_replication_role = replica;
+  insert into piefirme.turnos_caja (id, organizacion_id, sede_id, cajero_id) values ('77777777-0000-0000-0000-000000000001', '${ORG}', '${A}', '${U.admin}');
+  insert into piefirme.ventas (organizacion_id, sede_id, folio, estado, total, turno_id, cobrada_en, origen) values
+    ('${ORG}', '${A}', 'A-001', 'cobrada', 800, '77777777-0000-0000-0000-000000000001', now(), 'mostrador'),
+    ('${ORG}', '${A}', 'A-002', 'cobrada', 750, '77777777-0000-0000-0000-000000000001', now(), 'mostrador'),
+    ('${ORG}', '${A}', 'A-003', 'cobrada', 500, '77777777-0000-0000-0000-000000000001', now(), 'mostrador'),
+    ('${ORG}', '${B}', 'B-001', 'cobrada', 300, '77777777-0000-0000-0000-000000000001', now(), 'mostrador'),
+    ('${ORG}', '${A}', 'A-004', 'por_cobrar', 200, null, null, 'mostrador');
+  set session_replication_role = origin;`);
+const fol = (await db.query(`select folio from piefirme.ventas order by created_at, folio`)).rows.map((r) => r.folio);
+ok(fol.includes("A-001"), "las ventas de prueba conservan su folio");
 const v1 = (await como(U.inv, `select piefirme.invm_venta_reportar('A-001', 800, 800, '${ORG}/${A}/ventas/n.jpg', '${ORG}/${A}/ventas/t.jpg', null) as r`)).rows[0].r;
 const v2 = (await como(U.inv, `select piefirme.invm_venta_reportar('A-002', 800, 750, '${ORG}/${A}/ventas/n2.jpg', '${ORG}/${A}/ventas/t2.jpg', 'no cuadra') as r`)).rows[0].r;
 ok(v1.estado === "reportado" && v2.estado === "por_revisar", "cuadra → reportado; no cuadra → por revisar");
 await falla(U.inv, `select piefirme.invm_ventas_lista(null)`, "Administración", "el inventarista no lee las ventas reportadas");
 const vl = (await como(U.admin, `select piefirme.invm_ventas_lista('por_revisar') as r`)).rows[0].r;
 ok(vl.length === 1, "Administración ve la que está por revisar");
+ok(v1.cruce === "encontrado" && vl[0].cruce === "encontrado" && Number(vl[0].total_sistema) === 750, "el folio se cruza contra la venta real y trae el total del sistema");
+const rep = async (folio, n, t) => (await como(U.inv, `select piefirme.invm_venta_reportar(${folio === null ? "null" : `'${folio}'`}, ${n}, ${t}, '${ORG}/${A}/ventas/x.jpg', '${ORG}/${A}/ventas/y.jpg', null) as r`)).rows[0].r;
+const c1 = await rep("a 003", 500, 500); ok(c1.cruce === "encontrado" && c1.estado === "reportado", "folio con minúsculas y espacios se encuentra");
+const c2 = await rep("A-999", 100, 100); ok(c2.cruce === "no_encontrado" && c2.estado === "por_revisar", "folio inexistente → por revisar");
+const c3 = await rep("B-001", 300, 300); ok(c3.cruce === "otra_sucursal" && c3.estado === "por_revisar", "folio de otra sucursal → por revisar");
+const c4 = await rep("A-004", 200, 200); ok(c4.cruce === "sin_cobrar" && c4.estado === "por_revisar", "ticket sin cobrar → por revisar");
+const c5 = await rep("A-001", 900, 900); ok(c5.cruce === "monto_distinto" && c5.estado === "por_revisar", "total distinto al del sistema → por revisar");
+const c6 = await rep(null, 100, 100); ok(c6.cruce === "sin_folio" && c6.estado === "por_revisar", "sin folio → por revisar");
+ok(!("total_sistema" in c5), "al empleado no se le devuelve el total del sistema");
+await falla(U.inv, `select piefirme.invm_ventas_conciliar_cuadradas()`, "Administración", "el inventarista no concilia");
+const nc = (await como(U.admin, `select piefirme.invm_ventas_conciliar_cuadradas() n`)).rows[0].n;
+ok(nc === 2, `concilia de un jalón solo las que cuadran (A-001 y A-003): ${nc}`);
 await como(U.admin, `select piefirme.invm_venta_resolver('${vl[0].id}')`);
 
 console.log("Sucursal asignada");

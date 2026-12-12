@@ -8,7 +8,7 @@ import { usePermiso } from '../../../lib/permisos'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
-import { resumenSucursal, totalesAvance, enlaceRegistro, ESTADO_VENTA } from '../../../lib/plataforma/inventarioMovil'
+import { resumenSucursal, totalesAvance, enlaceRegistro, ESTADO_VENTA, CRUCE_FOLIO } from '../../../lib/plataforma/inventarioMovil'
 import PageHeader from '../../../components/ui/PageHeader'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
@@ -203,9 +203,16 @@ export default function InventarioMovilAdmin() {
 
       {tab === 'ventas' && (
         <div style={{ display: 'grid', gap: 8 }}>
+          {ventas.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: 'var(--muted)' }}>El folio se busca en las ventas de Caja: sucursal, estado y total del sistema.</span>
+            <button className="btn ghost" disabled={ocupado || !ventas.some(v => v.estado !== 'conciliado' && v.cruce === 'encontrado' && v.nota_foto_path && v.ticket_foto_path && Number(v.monto_nota) === Number(v.monto_ticket))}
+              onClick={() => correr(() => rpc('invm_ventas_conciliar_cuadradas'), n => `${n} reporte(s) conciliado(s)`)}>Conciliar las que cuadran</button>
+          </div>}
           {!ventas.length ? <div className="card"><EmptyState title="Sin reportes de venta" description="Aquí llegan la nota a mano y el ticket que mandan las sucursales." /></div> : ventas.map(v => (
             <div key={v.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <div><b>{v.sede}</b> · folio {v.folio || '—'}<div style={{ fontSize: 12, color: 'var(--muted)' }}>nota {v.monto_nota != null ? moneda(v.monto_nota) : '—'} · ticket {v.monto_ticket != null ? moneda(v.monto_ticket) : '—'} · {v.por} · {fechaCorta(v.cuando)}{v.comentario ? ` · ${v.comentario}` : ''}</div></div>
+              <div><b>{v.sede}</b> · folio {v.folio || '—'}<div style={{ fontSize: 12, color: 'var(--muted)' }}>nota {v.monto_nota != null ? moneda(v.monto_nota) : '—'} · ticket {v.monto_ticket != null ? moneda(v.monto_ticket) : '—'} · {v.por} · {fechaCorta(v.cuando)}{v.comentario ? ` · ${v.comentario}` : ''}</div>
+                {v.cruce && <div style={{ fontSize: 12, fontWeight: 700, color: CRUCE_FOLIO[v.cruce]?.[1] ? 'var(--green)' : 'var(--bd-a-fg)' }}>
+                  {CRUCE_FOLIO[v.cruce]?.[0] ?? v.cruce}{v.total_sistema != null ? ` · sistema ${moneda(v.total_sistema)}` : ''}{v.cruce === 'otra_sucursal' && v.sede_venta ? ` (${v.sede_venta})` : ''}</div>}</div>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: v.estado === 'por_revisar' ? 'var(--bd-a-fg)' : 'var(--muted)' }}>{ESTADO_VENTA[v.estado]}</span>
                 {v.nota_foto_path && <button className="btn ghost" onClick={() => verFoto(v.nota_foto_path)}>Nota</button>}

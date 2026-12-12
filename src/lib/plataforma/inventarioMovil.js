@@ -84,3 +84,8 @@ export function rutaFoto(org, sede, carpeta, nombre) {
 export const enlaceRegistro = (origen, token) => `${String(origen).replace(/\/+$/, '')}/app/registro-inventario?liga=${encodeURIComponent(token)}`
 
 export const ESTADO_VENTA = { reportado: 'Reportado', por_revisar: 'Por revisar', conciliado: 'Conciliado' }
+/** Cruce del folio del reporte contra las ventas de Caja (migración 396): etiqueta y si está bien. */
+export const CRUCE_FOLIO = {
+  encontrado: ['Folio en sistema', true], monto_distinto: ['Total distinto al sistema', false], sin_cobrar: ['Ticket sin cobrar', false],
+  cancelada: ['Ticket cancelado', false], otra_sucursal: ['Folio de otra sucursal', false], no_encontrado: ['Folio no está en el sistema', false], sin_folio: ['Sin folio', false],
+}
