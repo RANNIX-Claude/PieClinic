@@ -1,10 +1,12 @@
-// Pantalla 24 · Catálogo de proveedores (comunes a toda la clínica). Lista/mosaico, alta, baja y exportación.
+// Pantalla 24 · Catálogo de proveedores (comunes a toda la clínica). Tabla (grid) o mosaico, alta, baja y exportación.
+// Con permiso de costos cada proveedor trae sus cifras (prp_proveedores_resumen, migración 397): comprado en 12 meses,
+// saldo por pagar y vencido, pagado, última compra y contratos vigentes. La vista elegida vive en la URL (?vista=mosaico).
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Plus, List, LayoutGrid, Truck } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, List, LayoutGrid, Truck, Wallet, AlertTriangle, FileSignature, ShoppingCart } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { insertar } from '../../../lib/api'
-import { telefono } from '../../../lib/formato'
+import { telefono, moneda, fecha, iniciales } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import DataTable from '../../../components/ui/DataTable'
@@ -12,73 +14,138 @@ import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
 import StatusBadge from '../../../components/ui/StatusBadge'
 import EmptyState from '../../../components/ui/EmptyState'
-import { useProveedores, useAccion, msgError, CATEGORIAS_PROVEEDOR, condicionPago } from './comun'
+import { useProveedores, useLectura, useAccion, msgError, CATEGORIAS_PROVEEDOR, condicionPago, num } from './comun'
 
 export const RFC_RE = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/
 const CONDICIONES = [{ value: 'contado', label: 'Contado' }, { value: 'credito', label: 'Crédito' }, { value: 'anticipo', label: 'Anticipo' }]
 
 export default function Proveedores() {
   const nav = useNavigate()
+  const [sp, setSp] = useSearchParams()
   const puedeEditar = usePermiso('proveedores.editar')
+  const verCifras = usePermiso('inventario.ver_costos') && puedeEditar
   const { proveedores, cargando, error } = useProveedores()
-  const [vista, setVista] = useState('lista')
+  const res = useLectura('prov-resumen', 'prp_proveedores_resumen', { sedeCol: false, limite: 2000 }, verCifras)
+  const vista = sp.get('vista') === 'mosaico' ? 'mosaico' : 'lista'
+  const setVista = v => setSp(x => { const y = new URLSearchParams(x); if (v === 'mosaico') y.set('vista', 'mosaico'); else y.delete('vista'); return y }, { replace: true })
   const [nuevo, setNuevo] = useState(false)
   const [cat, setCat] = useState('')
   const [est, setEst] = useState('')
   const [q, setQ] = useState('')
-  const filas = useMemo(() => proveedores.filter(p => (!cat || p.categoria === cat) && (!est || (est === 'activo') === p.activo)
-    && (!q || `${p.nombre} ${p.razon_social ?? ''} ${p.rfc ?? ''} ${p.clave}`.toLowerCase().includes(q.toLowerCase()))), [proveedores, cat, est, q])
+  const [ordenM, setOrdenM] = useState('nombre')
+  const cifras = useMemo(() => Object.fromEntries(res.filas.map(r => [r.proveedor_id, r])), [res.filas])
+  const todos = useMemo(() => proveedores.map(p => ({ ...p, ...(cifras[p.id] ? { r: cifras[p.id] } : {}) })), [proveedores, cifras])
+  const filas = useMemo(() => {
+    const f = todos.filter(p => (!cat || p.categoria === cat) && (!est || (est === 'activo') === p.activo)
+      && (!q || `${p.nombre} ${p.razon_social ?? ''} ${p.rfc ?? ''} ${p.clave} ${p.contacto ?? ''}`.toLowerCase().includes(q.toLowerCase())))
+    if (ordenM === 'comprado') return [...f].sort((a, b) => num(b.r?.comprado_12m) - num(a.r?.comprado_12m))
+    if (ordenM === 'saldo') return [...f].sort((a, b) => num(b.r?.saldo_pagar) - num(a.r?.saldo_pagar))
+    return f
+  }, [todos, cat, est, q, ordenM])
   const k = useMemo(() => ({
     total: proveedores.length, activos: proveedores.filter(p => p.activo).length,
     insumos: proveedores.filter(p => ['insumos', 'material_clinico', 'plantillas_ortesis'].includes(p.categoria)).length,
     equipo: proveedores.filter(p => ['mantenimiento_equipo', 'equipo_instrumental'].includes(p.categoria)).length,
-  }), [proveedores])
+    comprado: res.filas.reduce((a, r) => a + num(r.comprado_12m), 0), saldo: res.filas.reduce((a, r) => a + num(r.saldo_pagar), 0),
+    vencido: res.filas.reduce((a, r) => a + num(r.saldo_vencido), 0), conVencido: res.filas.filter(r => num(r.saldo_vencido) > 0).length,
+    pagado: res.filas.reduce((a, r) => a + num(r.pagado_12m), 0),
+    contratosPorVencer: res.filas.reduce((a, r) => a + num(r.contratos_por_vencer), 0),
+  }), [proveedores, res.filas])
   const cols = [
     { key: 'clave', label: 'Clave' },
-    { key: 'nombre', label: 'Proveedor', render: p => <><b>{p.nombre}</b>{p.razon_social && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{p.razon_social}</div>}</> },
-    { key: 'rfc', label: 'RFC' }, { key: 'categoriaTxt', label: 'Categoría', filtro: true, valor: p => CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria },
-    { key: 'contacto', label: 'Contacto' }, { key: 'telefono', label: 'Teléfono', render: p => telefono(p.telefono) },
+    { key: 'nombre', label: 'Proveedor', valor: p => `${p.nombre} · ${p.rfc ?? 'sin RFC'}`, render: p => <><b>{p.nombre}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{[p.razon_social, p.rfc ?? 'sin RFC'].filter(Boolean).join(' · ')}</div></> },
+    { key: 'categoriaTxt', label: 'Categoría', filtro: true, valor: p => CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria },
+    { key: 'contacto', label: 'Contacto', valor: p => [p.contacto, p.telefono].filter(Boolean).join(' · '), render: p => (p.contacto || p.telefono ? <>{p.contacto ?? '—'}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{telefono(p.telefono)}</div></> : '—') },
     { key: 'condiciones', label: 'Pago', valor: p => `${p.condiciones_pago}${p.dias_credito ? ` ${p.dias_credito} d` : ''}` },
+    ...(verCifras ? [
+      { key: 'comprado', label: 'Comprado 12 m', align: 'right', valor: p => num(p.r?.comprado_12m), render: p => moneda(p.r?.comprado_12m ?? 0) },
+      { key: 'saldo', label: 'Por pagar', align: 'right', valor: p => num(p.r?.saldo_pagar), render: p => <><b>{moneda(p.r?.saldo_pagar ?? 0)}</b>{num(p.r?.saldo_vencido) > 0 && <div style={{ fontSize: 11, color: 'var(--red)' }}>{moneda(p.r.saldo_vencido)} vencido</div>}</> },
+      { key: 'pagado', label: 'Pagado 12 m', align: 'right', valor: p => num(p.r?.pagado_12m), render: p => moneda(p.r?.pagado_12m ?? 0) },
+      { key: 'ultima', label: 'Última compra', valor: p => p.r?.ultima_compra ?? '', render: p => (p.r?.ultima_compra ? fecha(p.r.ultima_compra) : '—') },
+      { key: 'contratos', label: 'Contratos', align: 'right', valor: p => num(p.r?.contratos), render: p => (num(p.r?.contratos) ? `${p.r.contratos_vigentes} de ${p.r.contratos} vigentes` : '—') },
+    ] : []),
     { key: 'estatus', label: 'Estatus', render: p => <StatusBadge estado={p.activo ? 'activo' : 'inactivo'} label={p.estatus} /> },
   ]
+  const conmutador = (
+    <div className="seg" style={{ display: 'inline-flex', gap: 2 }}>
+      <button className={`btn sm ${vista === 'lista' ? '' : 'o'}`} onClick={() => setVista('lista')} title="Tabla (grid)" aria-pressed={vista === 'lista'}><List size={13} /> Tabla</button>
+      <button className={`btn sm ${vista === 'mosaico' ? '' : 'o'}`} onClick={() => setVista('mosaico')} title="Mosaico" aria-pressed={vista === 'mosaico'}><LayoutGrid size={13} /> Mosaico</button>
+    </div>)
   return (
     <div className="pagina">
-      <PageHeader titulo="Proveedores" subtitulo="Catálogo común a toda la clínica: insumos, plantillas, equipo y mantenimiento"
+      <PageHeader titulo="Proveedores" subtitulo="Catálogo común a toda la clínica. Entra al expediente de cada proveedor: datos, contratos, documentos, compras, cuentas por pagar y pagos."
         acciones={puedeEditar && <button className="btn" onClick={() => setNuevo(true)}><Plus size={14} /> Nuevo proveedor</button>} />
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
-        <KPICard title="Total proveedores" value={k.total} icon={Truck} loading={cargando} />
-        <KPICard title="Activos" value={k.activos} subtitle={`${k.total - k.activos} inactivo(s)`} color="var(--green)" loading={cargando} />
-        <KPICard title="Insumos y material" value={k.insumos} color="var(--accent)" loading={cargando} />
-        <KPICard title="Equipo y mantenimiento" value={k.equipo} color="var(--gold)" loading={cargando} />
+        <KPICard title="Proveedores" value={k.total} icon={Truck} subtitle={`${k.activos} activos · ${k.insumos} de insumos · ${k.equipo} de equipo`} loading={cargando} />
+        {verCifras ? <>
+          <KPICard title="Comprado (12 meses)" value={moneda(k.comprado)} icon={ShoppingCart} color="var(--accent)" subtitle={`pagado ${moneda(k.pagado)}`} loading={res.cargando} />
+          <KPICard title="Saldo por pagar" value={moneda(k.saldo)} icon={Wallet} color="var(--gold)" loading={res.cargando} />
+          <KPICard title="Vencido" value={moneda(k.vencido)} icon={AlertTriangle} color="var(--red)" subtitle={`${k.conVencido} proveedor(es)`} loading={res.cargando} />
+          <KPICard title="Contratos por vencer (30 días)" value={k.contratosPorVencer} icon={FileSignature} color="var(--gold)" loading={res.cargando} />
+        </> : <>
+          <KPICard title="Activos" value={k.activos} subtitle={`${k.total - k.activos} inactivo(s)`} color="var(--green)" loading={cargando} />
+          <KPICard title="Insumos y material" value={k.insumos} color="var(--accent)" loading={cargando} />
+          <KPICard title="Equipo y mantenimiento" value={k.equipo} color="var(--gold)" loading={cargando} />
+        </>}
       </div>
       {vista === 'lista' ? (
-        <DataTable columnas={cols} filas={filas} cargando={cargando} error={msgError(error)} exportarNombre="proveedores" placeholderBusqueda="Buscar nombre o RFC…" onFila={p => nav(`/proveedores/${p.id}`)}
+        <DataTable columnas={cols} filas={filas} cargando={cargando} error={msgError(error)} exportarNombre="proveedores" placeholderBusqueda="Buscar nombre, RFC o contacto…" onFila={p => nav(`/proveedores/${p.id}`)}
           acciones={<>
             <select value={est} onChange={e => setEst(e.target.value)}><option value="">Estatus: todos</option><option value="activo">Activos</option><option value="inactivo">Inactivos</option></select>
-            <button className="btn o sm" onClick={() => setVista('mosaico')} title="Mosaico"><LayoutGrid size={13} /></button></>}
+            {conmutador}</>}
           vacio={{ title: 'Sin proveedores', description: 'Da de alta a tus proveedores para registrar compras y cuentas por pagar.' }} />
       ) : (
         <>
           <div className="toolbar">
-            <input placeholder="Buscar nombre o RFC…" value={q} onChange={e => setQ(e.target.value)} />
+            <input placeholder="Buscar nombre, RFC o contacto…" value={q} onChange={e => setQ(e.target.value)} />
             <select value={cat} onChange={e => setCat(e.target.value)}><option value="">Categoría: todas</option>{Object.entries(CATEGORIAS_PROVEEDOR).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             <select value={est} onChange={e => setEst(e.target.value)}><option value="">Estatus: todos</option><option value="activo">Activos</option><option value="inactivo">Inactivos</option></select>
-            <button className="btn o sm" onClick={() => setVista('lista')} title="Lista"><List size={13} /></button>
+            {verCifras && <select value={ordenM} onChange={e => setOrdenM(e.target.value)}><option value="nombre">Ordenar: nombre</option><option value="comprado">Ordenar: más comprado</option><option value="saldo">Ordenar: mayor saldo</option></select>}
+            {conmutador}
           </div>
           {!filas.length ? <EmptyState title="Sin proveedores" description="Ningún proveedor coincide con el filtro." /> : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 12 }}>
-              {filas.map(p => (
-                <div key={p.id} className="card" style={{ cursor: 'pointer' }} onClick={() => nav(`/proveedores/${p.id}`)}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{p.nombre}</b><StatusBadge estado={p.activo ? 'activo' : 'inactivo'} label={p.estatus} /></div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{CATEGORIAS_PROVEEDOR[p.categoria]} · {p.rfc ?? 'sin RFC'}</div>
-                  <div style={{ fontSize: 12.5, marginTop: 6 }}>{p.contacto ?? '—'} · {telefono(p.telefono)}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.condiciones_pago}{p.dias_credito ? ` · ${p.dias_credito} días` : ''}</div>
-                </div>))}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 12 }}>
+              {filas.map(p => <TarjetaProveedor key={p.id} p={p} verCifras={verCifras} onAbrir={tab => nav(`/proveedores/${p.id}${tab ? `?tab=${tab}` : ''}`)} />)}
             </div>)}
         </>)}
       {nuevo && <ModalProveedor onClose={() => setNuevo(false)} onCreado={id => { setNuevo(false); if (id) nav(`/proveedores/${id}`) }} />}
     </div>
   )
+}
+
+function TarjetaProveedor({ p, verCifras, onAbrir }) {
+  const r = p.r
+  const venc = num(r?.saldo_vencido) > 0
+  const mini = (etq, val, color, tab) => (
+    <button type="button" className="prov-mini" onClick={e => { e.stopPropagation(); onAbrir(tab) }} title={`Ver ${etq.toLowerCase()}`}
+      style={{ textAlign: 'left', background: 'var(--bg-soft, #f6f7f9)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', cursor: 'pointer' }}>
+      <div style={{ fontSize: 10.5, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.03em' }}>{etq}</div>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color }}>{val}</div>
+    </button>)
+  return (
+    <div className="card" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, borderTop: venc ? '3px solid var(--red)' : undefined }} onClick={() => onAbrir()}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div aria-hidden style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--accent-light)', color: 'var(--accent-dark)', display: 'grid', placeItems: 'center', fontWeight: 800, flex: 'none' }}>{iniciales(p.nombre.replace(/\([^)]*\)/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' '))}</div>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}><b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</b><StatusBadge estado={p.activo ? 'activo' : 'inactivo'} label={p.estatus} /></div>
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.clave} · {CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria} · {p.rfc ?? 'sin RFC'}</div>
+        </div>
+      </div>
+      <div style={{ fontSize: 12.5 }}>{[p.contacto, p.telefono && telefono(p.telefono), p.email].filter(Boolean).join(' · ') || <span style={{ color: 'var(--muted)' }}>Sin datos de contacto</span>}</div>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.condiciones_pago}{p.dias_credito ? ` · ${p.dias_credito} días de crédito` : ''}{p.dias_entrega ? ` · entrega ${p.dias_entrega}` : ''}</div>
+      {verCifras && r && <>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          {mini('Comprado 12 m', moneda(r.comprado_12m), undefined, 'compras')}
+          {mini('Por pagar', moneda(r.saldo_pagar), venc ? 'var(--red)' : undefined, 'cxp')}
+          {mini('Pagado 12 m', moneda(r.pagado_12m), 'var(--green)', 'pagos')}
+          {mini('Contratos', num(r.contratos) ? `${r.contratos_vigentes}/${r.contratos} vigentes` : 'sin contrato', num(r.contratos_por_vencer) ? 'var(--gold)' : undefined, 'contratos')}
+        </div>
+        <div style={{ fontSize: 11.5, color: 'var(--muted)', display: 'flex', justifyContent: 'space-between' }}>
+          <span>Última compra: {r.ultima_compra ? fecha(r.ultima_compra) : '—'}</span><span>Último pago: {r.ultimo_pago ? fecha(r.ultimo_pago) : '—'}</span>
+        </div>
+        {venc && <div style={{ fontSize: 12, color: 'var(--red)', fontWeight: 600 }}>{moneda(r.saldo_vencido)} vencido</div>}
+      </>}
+    </div>)
 }
 
 /** Alta (sin id) o edición (con `proveedor`) de los datos generales. */
