@@ -5,7 +5,8 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Upload, FileText, Receipt, Boxes, Wallet } from 'lucide-react'
+import { Upload, FileText, Receipt, Boxes, Wallet, CalendarClock } from 'lucide-react'
+import { rpc } from '../../../lib/api'
 import { useApp } from '../../../context/AppContext'
 import { usePermiso } from '../../../lib/permisos'
 import { moneda, fecha } from '../../../lib/formato'
@@ -16,6 +17,10 @@ import Tabs from '../../../components/ui/Tabs'
 import DataTable from '../../../components/ui/DataTable'
 import { useLectura, useProductos, num, qty } from './comun'
 
+// Estado de pago de la compra (migración 400: la factura abre su cuenta por pagar; se paga en Finanzas → Cuentas por pagar)
+const PAGO = { sin_cuenta: ['Sin cuenta por pagar', 'var(--muted)'], programada: ['Por pagar', 'var(--gold)'], parcial: ['Pago parcial', 'var(--gold)'], vencida: ['Vencida', 'var(--red)'], pagada: ['Pagada', 'var(--green)'], cancelada: ['Cancelada', 'var(--muted)'] }
+const FORMA = { transferencia: 'Transferencia', cheque: 'Cheque', tarjeta_clinica: 'Tarjeta de la clínica' }
+const BadgePago = ({ e }) => <span style={{ color: (PAGO[e] ?? PAGO.sin_cuenta)[1], fontWeight: 600, whiteSpace: 'nowrap' }}>{(PAGO[e] ?? PAGO.sin_cuenta)[0]}</span>
 const FUENTE = { xml: 'XML (SAT)', pdf: 'PDF', imagen: 'Foto (OCR/IA)', excel: 'Excel', manual: 'Sin factura' }
 
 export default function ReporteCompras() {
@@ -79,9 +84,22 @@ export default function ReporteCompras() {
     subtotal: docsVista.reduce((a, d) => a + num(d.subtotal), 0),
     total: docsVista.reduce((a, d) => a + num(d.total || d.subtotal), 0),
     piezas: linea || t ? detalle.reduce((a, r) => a + num(r.cantidad), 0) : docsVista.reduce((a, d) => a + num(d.piezas), 0),
+    saldo: docsVista.reduce((a, d) => a + (['pagada', 'cancelada'].includes(d.estado_pago) ? 0 : num(d.cxp_saldo)), 0),
+    vencidas: docsVista.filter(d => d.estado_pago === 'vencida').length,
+    sinCuenta: docsVista.filter(d => d.estado_pago === 'sin_cuenta').length,
   }), [docsVista, detalle, linea, t])
   const proveedoresLista = useMemo(() => [...new Set(docs.filas.map(d => d.proveedor_nombre).filter(Boolean))].sort(), [docs.filas])
 
+  // Abre la cuenta por pagar de una compra ya cargada (p. ej. la carga inicial); vence = fecha indicada o fecha + días de crédito
+  const abrirCuenta = async d => {
+    if (!d.proveedor_id) return toast.error('La compra no tiene proveedor registrado: no hay a quién deberle.')
+    const v = window.prompt(`Cuenta por pagar de la compra ${d.folio ?? ''} (${d.proveedor_nombre}).\nFecha en que vence el pago (AAAA-MM-DD). Vacío = fecha de la factura + días de crédito del proveedor:`, '')
+    if (v === null) return
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return toast.error('Escribe la fecha como AAAA-MM-DD')
+    const { error } = await rpc('compra_abrir_cuenta_pagar', { p_doc: d.id, p_vence: v.trim() || null })
+    if (error) return toast.error(error.message)
+    toast.success('Cuenta por pagar abierta: se paga en Finanzas → Cuentas por pagar'); docs.refrescar()
+  }
   const abrirArchivo = async p => { const u = await urlFirmada(BUCKETS.comprobantes, p, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir el archivo') }
 
   if (!puede) return <div className="card">El reporte de compras trae costos: solo administración y supervisión.</div>
@@ -98,6 +116,10 @@ export default function ReporteCompras() {
     { key: 'subtotal', label: 'Subtotal', align: 'right', render: d => moneda(d.subtotal), valor: d => num(d.subtotal) },
     { key: 'iva', label: 'IVA', align: 'right', render: d => moneda(d.iva), valor: d => num(d.iva) },
     { key: 'total', label: 'Total', align: 'right', render: d => moneda(d.total), valor: d => num(d.total) },
+    { key: 'estado_pago', label: 'Pago', filtro: true, valor: d => (PAGO[d.estado_pago] ?? PAGO.sin_cuenta)[0], render: d => <BadgePago e={d.estado_pago} /> },
+    { key: 'cxp_saldo', label: 'Saldo', align: 'right', render: d => (d.cuenta_pagar_id ? moneda(d.cxp_saldo) : '—'), valor: d => num(d.cxp_saldo) },
+    { key: 'cxp_vence', label: 'Vence', render: d => (d.cxp_vence ? fecha(d.cxp_vence) : '—') },
+    { key: 'ultimo_pago_fecha', label: 'Último pago', valor: d => (d.ultimo_pago_fecha ? `${d.ultimo_pago_fecha} ${FORMA[d.ultimo_pago_forma] ?? d.ultimo_pago_forma ?? ''}` : ''), render: d => (d.ultimo_pago_fecha ? `${fecha(d.ultimo_pago_fecha)} · ${FORMA[d.ultimo_pago_forma] ?? d.ultimo_pago_forma}` : '—') },
     { key: 'archivo', label: 'Archivo', exportar: false, render: d => d.archivo_path ? <button className="btn o sm" onClick={e => { e.stopPropagation(); abrirArchivo(d.archivo_path) }}><FileText size={12} /> Ver</button> : '—' },
   ]
   const colsDet = [
@@ -153,6 +175,15 @@ export default function ReporteCompras() {
             {FUENTE[doc.fuente]}{doc.uuid_fiscal ? ` · UUID ${doc.uuid_fiscal}` : ''} · {doc.renglones} renglones · {qty(doc.piezas)} piezas · subtotal {moneda(doc.subtotal)} · IVA {moneda(doc.iva)} · total {moneda(doc.total)}
             {doc.renglones_omitidos > 0 ? ` · ${doc.renglones_omitidos} renglón(es) de la factura no se cargaron` : ''}
           </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, marginBottom: 8 }}>
+            <b>Pago:</b> <BadgePago e={doc.estado_pago} />
+            {doc.cuenta_pagar_id && <span>importe {moneda(doc.cxp_importe)} · pagado {moneda(doc.cxp_pagado)} · saldo <b>{moneda(doc.cxp_saldo)}</b> · vence {fecha(doc.cxp_vence)}
+              {doc.pagos > 0 ? ` · ${doc.pagos} pago(s), el último el ${fecha(doc.ultimo_pago_fecha)} por ${FORMA[doc.ultimo_pago_forma] ?? doc.ultimo_pago_forma}${doc.ultimo_pago_referencia ? ` (ref. ${doc.ultimo_pago_referencia})` : ''}` : ''}</span>}
+            {doc.cuenta_pagar_id && <button className="btn o sm" onClick={() => nav('/cuentas')}><Wallet size={12} /> Ir a cuentas por pagar</button>}
+            {doc.estado_pago === 'sin_cuenta' && (doc.proveedor_id
+              ? <button className="btn sm" onClick={() => abrirCuenta(doc)}><CalendarClock size={12} /> Abrir cuenta por pagar</button>
+              : <span style={{ color: 'var(--muted)' }}>Sin proveedor registrado: no se puede abrir cuenta por pagar.</span>)}
+          </div>
           <DataTable columnas={colsDet.filter(c => !['fecha', 'folio', 'proveedor_nombre', 'sede_nombre'].includes(c.key))} filas={detDoc} tamanoPagina={50} exportarNombre={`compra_${doc.folio ?? doc.id}`} buscador={false} />
         </div>
       )}
@@ -171,6 +202,7 @@ export default function ReporteCompras() {
         <KPICard title="Piezas compradas" value={qty(k.piezas)} icon={Boxes} />
         <KPICard title="Subtotal (sin IVA)" value={moneda(k.subtotal)} icon={Wallet} />
         <KPICard title="Total con IVA" value={moneda(k.total)} icon={Wallet} />
+        <KPICard title="Saldo por pagar" value={moneda(k.saldo)} icon={CalendarClock} subtitle={`${k.vencidas} vencida(s) · ${k.sinCuenta} sin cuenta por pagar`} />
       </div>
 
       <Tabs value={tab} onChange={t => { sp.set('tab', t); setSp(sp) }} items={[{ id: 'facturas', label: 'Por factura' }, { id: 'productos', label: 'Por producto' }, { id: 'proveedores', label: 'Por proveedor' }, { id: 'detalle', label: 'Detalle' }]} />

@@ -64,6 +64,8 @@ export default function CargarCompras() {
   const [sede, setSede] = useState('')
   useEffect(() => { if (!sede && sedePorOmision) setSede(sedePorOmision) }, [sedePorOmision, sede])
   const [prov, setProv] = useState('')
+  const [vence, setVence] = useState('')                // vencimiento del pago; vacío = fecha de la factura + días de crédito del proveedor
+  const [contado, setContado] = useState(false)         // ya se pagó de contado: no se abre cuenta por pagar
   const [archivo, setArchivo] = useState(null)        // File original
   const [fuente, setFuente] = useState(null)          // xml | pdf | imagen | excel | manual
   const [doc, setDoc] = useState(null)                // { uuid, fecha, serie, folio, subtotal, iva, total, emisor, errores, advertencias }
@@ -187,12 +189,13 @@ export default function CargarCompras() {
     const pv = proveedores.find(p => p.id === prov)
     const p_doc = { sede_id: sede, proveedor_id: prov || null, proveedor_texto: pv ? null : (doc.emisor?.nombre || null), rfc_emisor: doc.emisor?.rfc || null, fecha: doc.fecha,
       serie: doc.serie || null, folio: doc.folio || null, uuid_fiscal: doc.uuid || null, moneda: 'MXN', subtotal: doc.subtotal ?? tot.subtotal, iva: doc.iva ?? null, total: doc.total ?? null,
-      fuente, archivo_path, omitidos: tot.sinLigar, nota: modoLectura || null }
+      fuente, archivo_path, omitidos: tot.sinLigar, nota: modoLectura || null, abrir_cuenta_pagar: !contado, fecha_vencimiento: vence || null }
     const p_lineas = tot.validas.map(l => ({ producto_id: l.producto_id, descripcion: l.descripcion || mapa[l.producto_id]?.nombre, clave_proveedor: l.clave || null,
       cantidad: num(l.cantidad), costo_unitario: num(l.costo), importe: r2(num(l.cantidad) * num(l.costo)) }))
     const r = await correr(() => rpc('compra_registrar', { p_doc, p_lineas }), null)
     if (r) {
-      toast.success(`Compra ${r.folio} registrada: ${r.renglones} renglones, ${tot.piezas} piezas entraron al inventario`)
+      toast.success(`Compra ${r.folio} registrada: ${r.renglones} renglones, ${tot.piezas} piezas entraron al inventario`
+        + (r.cuenta_pagar_id ? ` · cuenta por pagar abierta, vence ${fmtFecha(r.vence)}` : contado ? ' · pagada de contado' : prov ? '' : ' · sin proveedor registrado: no se abrió cuenta por pagar'))
       nav(`/compras/reporte?doc=${r.documento_id}`)
     }
   }
@@ -214,6 +217,13 @@ export default function CargarCompras() {
             <option value="">— {doc?.emisor?.nombre ? `sin registrar: ${doc.emisor.nombre}` : 'elige'} —</option>
             {proveedores.filter(p => p.activo !== false).map(p => <option key={p.id} value={p.id}>{p.nombre}{p.rfc ? ` · ${p.rfc}` : ''}</option>)}
           </select>
+        </label>
+        <label>Vence el pago
+          <input type="date" value={vence} disabled={contado} onChange={e => setVence(e.target.value)}
+            title="Vacío: la fecha de la factura más los días de crédito del proveedor" />
+        </label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={contado} onChange={e => setContado(e.target.checked)} /> Ya se pagó de contado (no abrir cuenta por pagar)
         </label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input ref={input} type="file" hidden accept=".xml,text/xml,application/xml,.pdf,application/pdf,image/*,.xlsx,.xls,.csv" onChange={abrir} />
