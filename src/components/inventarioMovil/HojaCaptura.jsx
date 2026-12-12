@@ -219,6 +219,8 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
           </div>
           <label className="hcm-l">{hoja.nuevo ? <>Precio de venta (el de la etiqueta) <span className="hcm-req">*</span></> : <>Precio que ves en el anaquel <span className="hcm-op">(opcional)</span></>}</label>
           <input className={`hcm-i ${mal(hoja.nuevo && !(Number(hoja.precio) > 0))}`} value={hoja.precio} onChange={cambio('precio')} inputMode="decimal" placeholder="$" aria-label="Precio" />
+          {!hoja.nuevo && !(Number(hoja.precioLista) > 0) && <div className="hcm-sub">Este producto todavía no tiene precio de venta: el que escribas queda como <b>propuesta</b> y Administración lo aprueba en «Inventario móvil · Precios».</div>}
+          {!hoja.nuevo && Number(hoja.precioLista) > 0 && hoja.precio !== '' && Math.abs(Number(hoja.precio) - Number(hoja.precioLista)) / Number(hoja.precioLista) > 0.005 && <div className="hcm-sub">Es distinto al precio actual: queda como propuesta y Administración la aprueba.</div>}
           {hoja.nuevo && precioLeido && <div className="hcm-sub">Precio leído en la etiqueta: <b>{moneda(precioLeido)}</b>{String(precioLeido) !== String(hoja.precio) && <> · <button type="button" className="hcm-b o sm" onClick={() => poner('precio', String(precioLeido))}>Usar este</button></>}</div>}
           {importe != null && <div className="hcm-av ok">Importe: <b>{moneda(importe)}</b> ({hoja.cantidad} × {moneda(hoja.precio)})</div>}
         </div>

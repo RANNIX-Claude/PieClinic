@@ -25,6 +25,8 @@ test('existente: precio distinto y diferencia grande de piezas se avisan', () =>
   const r = inconsistencias({ nuevo: false, precio: '99', precioLista: 120, cantidad: '30', existenciaSistema: 4, ciego: false })
   assert.deepEqual(r.map(x => x.campo), ['precio', 'cantidad'])
   assert.equal(inconsistencias({ nuevo: false, precio: '120', precioLista: 120, cantidad: '30', existenciaSistema: 4, ciego: true }).length, 0)
+  // sin precio en el sistema: el precio capturado es una propuesta, no una inconsistencia
+  assert.equal(inconsistencias({ nuevo: false, precio: '900', precioLista: null, cantidad: '10', ciego: true }).length, 0)
 })
 
 test('nuevo: talla y precio contra lo leído de la etiqueta', () => {

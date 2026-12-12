@@ -50,8 +50,9 @@ const fmt = n => (Number(n) > 0 ? `$${Number(n).toLocaleString('es-MX', { minimu
 export function inconsistencias(h, lectura = null) {
   const r = []
   if (!h.nuevo) {
-    if (h.precio !== '' && h.precio != null && precioDifiere(h.precio, h.precioLista))
-      r.push({ campo: 'precio', mensaje: h.precioLista > 0 ? `El precio del anaquel (${fmt(h.precio)}) no coincide con el del sistema (${fmt(h.precioLista)}).` : 'El producto no tiene precio en el sistema.', esperado: h.precioLista != null ? String(h.precioLista) : undefined, capturado: String(h.precio) })
+    // Sin precio de venta en el sistema NO es inconsistencia: el precio del anaquel es la propuesta que falta (Administración la aprueba).
+    if (Number(h.precioLista) > 0 && h.precio !== '' && h.precio != null && precioDifiere(h.precio, h.precioLista))
+      r.push({ campo: 'precio', mensaje: `El precio del anaquel (${fmt(h.precio)}) no coincide con el del sistema (${fmt(h.precioLista)}).`, esperado: String(h.precioLista), capturado: String(h.precio) })
     const ex = Number(h.existenciaSistema)
     if (!h.ciego && h.existenciaSistema != null && Number.isFinite(ex) && Number(h.cantidad) >= 0 && Math.abs(Number(h.cantidad) - ex) >= Math.max(5, ex * 0.5))
       r.push({ campo: 'cantidad', mensaje: `Contaste ${Number(h.cantidad)} y el sistema tiene ${ex}: revisa que no falte o sobre un anaquel.`, esperado: String(ex), capturado: String(h.cantidad) })

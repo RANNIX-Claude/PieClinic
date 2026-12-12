@@ -35,12 +35,15 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
   const puedeFotos = usePuedeFotos()   // Administración o función «fotos_catalogo» (374)
   const verCostos = usePermiso('inventario.ver_costos')
   const [red, setRed] = useState(null)
+  const [enCaptura, setEnCaptura] = useState(null)   // inventario inicial móvil capturado y sin aprobar (397): piezas por sucursal y precios propuestos
   const [ocupado, setOcupado] = useState(false)
 
   useEffect(() => {
     let vivo = true
     if (!p) return
     setRed(null)
+    setEnCaptura(null)
+    rpc('invm_producto_en_captura', { p_producto: p.id }).then(r => { if (vivo && !r.error) setEnCaptura(r.data) })
     rpc('inventario_red', { p_texto: p.sku, p_limite: 50 }).then(r => {
       if (!vivo) return
       if (r.error) { setRed({ error: r.error.message, filas: [] }); return }
@@ -91,7 +94,7 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
           <Dato k="Color" v={p.color} />
           <Dato k="Talla / tamaño" v={p.talla} />
           <Dato k="Presentación" v={p.presentacion} />
-          <Dato k="Precio de venta" v={moneda(p.precio_lista)} />
+          <Dato k="Precio de venta" v={<>{moneda(p.precio_lista)}{enCaptura?.precios?.length > 0 && <div style={{ fontSize: 12, fontWeight: 500, color: '#b45309' }}>Propuesto {enCaptura.precios.map(x => moneda(x.precio)).join(' / ')} · por aprobar</div>}</>} />
           {verCostos && <Dato k="Costo promedio (sin IVA)" v={moneda(p.costo_promedio)} />}
           <Dato k="Estatus" v={<StatusBadge estado={p.estado} />} />
           <Dato k="Existencia total" v={red ? total : '…'} />
@@ -114,6 +117,23 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
               </tbody>
             </table>
           )}
+
+      {(enCaptura?.sedes?.length > 0 || enCaptura?.precios?.length > 0) && <>
+        <h4 style={{ margin: '18px 0 4px' }}>Inventario inicial en captura <span style={{ fontWeight: 400, fontSize: 12.5, color: 'var(--muted)' }}>· todavía NO cambia la existencia ni el precio</span></h4>
+        <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: '0 0 8px' }}>Las piezas contadas entran a la existencia cuando Administración aprueba el conteo de esa sucursal (Conteo inicial · Aprobar conteo). El precio propuesto se vuelve precio de venta al aprobarlo en Inventario móvil · Precios.</p>
+        {enCaptura.sedes.length > 0 && <table className="tabla" style={{ width: '100%' }}>
+          <thead><tr><th>Sucursal</th><th style={{ textAlign: 'right' }}>Contado</th><th>Quién</th><th>Última captura</th><th>Estado</th></tr></thead>
+          <tbody>{enCaptura.sedes.map(x => (
+            <tr key={x.conteo_id}><td>{x.sede}</td><td style={{ textAlign: 'right', fontWeight: 700 }}>{Number(x.cantidad)}</td><td>{x.personas}</td>
+              <td>{x.ultima ? new Date(x.ultima).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+              <td style={{ fontSize: 12 }}>{x.cerrada ? '🔒 Captura cerrada · ' : ''}{x.conteo_estado === 'capturado' ? 'Capturado' : 'En captura'} · por aprobar{x.con_inconsistencia ? <span style={{ color: '#b45309' }}> · ⚠ inconsistencia</span> : null}</td></tr>))}</tbody>
+        </table>}
+        {enCaptura.precios.length > 0 && <div style={{ fontSize: 13, marginTop: 8 }}>Precio propuesto: {enCaptura.precios.map(x => <span key={x.id} style={{ marginRight: 10 }}><b>{moneda(x.precio)}</b> ({x.persona}, {x.sede ?? '—'})</span>)}</div>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          {enCaptura.precios.length > 0 && <button className="btn ghost" onClick={() => { onClose?.(); nav('/inventario-movil/admin') }}>Aprobar precios (Inventario móvil)</button>}
+          {enCaptura.sedes.length > 0 && <button className="btn ghost" onClick={() => { onClose?.(); nav('/conteo-inicial') }}>Aprobar conteo (Conteo inicial)</button>}
+        </div>
+      </>}
     </Modal>
   )
 }
