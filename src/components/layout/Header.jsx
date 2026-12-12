@@ -3,6 +3,12 @@ import { Menu, X, LogOut, User, MapPin, Moon, Sun } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { ROLES } from '../../lib/permisos'
 
+// Versión liberada (V_AAMMDD_HHMM, la fija vite.config.js al compilar): visible en el cintillo para no bajar hasta el pie.
+export const VERSION_APP = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'
+export function EtiquetaVersion({ compacto }) {
+  return <span title="Versión de la aplicación" style={{ fontSize: compacto ? 9.5 : 11, fontWeight: 600, padding: compacto ? '0 5px' : '1px 7px', borderRadius: 4, background: 'rgba(255,255,255,.18)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{VERSION_APP}</span>
+}
+
 // Selector de sede: se usa en el encabezado de escritorio y en el móvil.
 export function SelectorSede({ compacto }) {
   const { sedes, sedeActivaId, setSedeActiva } = useApp()
@@ -76,6 +82,7 @@ export default function Header() {
       {organizacion && !esRannix && <span style={{ fontSize: 12, opacity: .85, borderLeft: '1px solid rgba(255,255,255,.35)', paddingLeft: 12 }}>{organizacion.nombre}</span>}
       {import.meta.env.VITE_AMBIENTE === 'QA' && <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 4, background: '#F5A623', color: '#1D1D1F' }}>QA</span>}
       <div style={{ marginLeft: 'auto', display: 'flex', gap: 14, alignItems: 'center' }}>
+        <EtiquetaVersion />
         <SelectorSede />
         <MenuUsuario />
       </div>

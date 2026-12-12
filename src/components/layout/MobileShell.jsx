@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { MoreHorizontal, X } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { resolverIcono } from '../../lib/iconos'
-import { SelectorSede, MenuUsuario } from './Header'
+import { SelectorSede, MenuUsuario, VERSION_APP } from './Header'
 import { useMenu, EnlaceMenu } from './Sidebar'
 import Footer from './Footer'
 import { TABS_MOVIL, rolMovil, MIN_TABS } from '../../config/movil.tabs'
@@ -39,7 +39,7 @@ export default function MobileShell({ children }) {
         <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Pie Firme" style={{ height: 32, background: '#fff', borderRadius: 8, padding: 2 }} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 14, lineHeight: 1.1 }}>Pie Firme</div>
-          <div style={{ fontSize: 10, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{organizacion?.nombre}</div>
+          <div style={{ fontSize: 10, opacity: .85, display: 'flex', gap: 4, whiteSpace: 'nowrap' }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{organizacion?.nombre}</span><span style={{ flexShrink: 0 }}>{organizacion?.nombre ? '· ' : ''}{VERSION_APP}</span></div>
         </div>
         <SelectorSede compacto />
         <MenuUsuario compacto />
