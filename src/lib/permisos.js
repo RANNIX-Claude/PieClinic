@@ -31,7 +31,7 @@ export const CAPS_SUPERVISOR = new Set([
 export const RUTAS_SUPERVISOR = [
   '/dashboard', '/resumen-semanal', '/analisis/ejecutivo', '/operacion-dia', '/reportes', '/agenda', '/catalogo',
   '/productos/catalogo', '/productos/lineas', '/inventario/tablero', '/inventario/consulta', '/inventario/movimientos',
-  '/inventario', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/inventario-movil/admin', '/inventario/inicial', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
+  '/inventario', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/inventario-movil/admin', '/inventario/inicial', '/inventario/diferencias-precios', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
   // Control y Auditoría: el supervisor captura, ve diferencias e investiga (NO autoriza ni configura; ver lib/auditoria/roles.js)
   '/auditoria', '/auditoria/diferencias', '/auditoria/casos', '/auditoria/reportes', '/auditoria/alertas', '/auditoria/conteos', '/auditoria/cierres', '/auditoria/custodia', '/auditoria/custodia/recepcion', '/auditoria/servicios',
 ]

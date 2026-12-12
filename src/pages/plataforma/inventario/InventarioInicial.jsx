@@ -99,7 +99,7 @@ export default function InventarioInicial() {
       {bloqueadas.length > 0 && (
         <div className="card" style={{ color: '#b45309', marginBottom: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
           <AlertTriangle size={16} /> {bloqueadas.map(s => `${s.nombre} (${s.provisionales})`).join(', ')}: tienen productos provisionales por completar y no se pueden aplicar todavía.
-          <Link to="/productos-provisionales">Completarlos</Link>
+          <Link to="/productos-provisionales">Completarlos</Link> · <Link to="/inventario/diferencias-precios">Diferencias de precios</Link>
         </div>
       )}
       {resultado && (
@@ -112,7 +112,7 @@ export default function InventarioInicial() {
                 <td>{r.estado === 'aplicada' ? <span style={{ color: '#15803d' }}><CheckCircle2 size={13} /> Aplicada</span> : r.estado === 'bloqueada' ? <span style={{ color: '#b45309' }}>Bloqueada</span> : <span style={{ color: '#b91c1c' }}>Error</span>}</td>
                 <td style={{ textAlign: 'right' }}>{r.valor != null ? moneda(r.valor) : '—'}</td>
                 <td style={{ fontSize: 12.5 }}>{r.estado === 'aplicada' ? `${r.movimientos} movimientos · ${r.puestos_en_cero} puestos en cero · precios aplicados ${r.precios_aplicados}${r.precios_pendientes ? ` (${r.precios_pendientes} pendientes: otra sucursal ya fijó ese precio hoy)` : ''}`
-                  : r.estado === 'bloqueada' ? `${r.provisionales} producto(s) provisional(es) sin completar` : r.mensaje}</td></tr>))}</tbody>
+                  : r.estado === 'bloqueada' ? [r.provisionales > 0 && `${r.provisionales} producto(s) provisional(es) sin completar`, r.conflictos > 0 && `${r.conflictos} producto(s) con precios distintos entre sucursales (decídalos en Diferencias de precios)`].filter(Boolean).join(' · ') : r.mensaje}</td></tr>))}</tbody>
           </table>
         </div>
       )}

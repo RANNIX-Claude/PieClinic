@@ -14,6 +14,7 @@ export default {
     { label: 'Mermas y conteos', path: '/mermas-conteos', icon: 'ClipboardCheck', roles: ['administrador', 'recepcion'] },
     { label: 'Conteo inicial', path: '/conteo-inicial', icon: 'ScanLine', roles: ['administrador', 'recepcion'] },
     { label: 'Inventario inicial (consolidado)', path: '/inventario/inicial', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
+    { label: 'Diferencias de precios', path: '/inventario/diferencias-precios', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Inventario móvil (revisión)', path: '/inventario-movil/admin', icon: 'ScanLine', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Códigos de servicios', path: '/catalogo/codigos', icon: 'QrCode', roles: ['administrador', 'recepcion'] },
     { label: 'Análisis de inventario', path: '/inventario/analisis', icon: 'BarChart3', roles: ['administrador'] }   // BI de dueños y supervisor (el supervisor entra por RUTAS_SUPERVISOR); recepción y podología no,

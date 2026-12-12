@@ -26,6 +26,7 @@ export default [
   { path: '/inventario-movil/venta', element: lazy(() => import('./ReporteVentaMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Reportar venta' },
   { path: '/inventario-movil/admin', element: lazy(() => import('./InventarioMovilAdmin.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario móvil · revisión' },
   { path: '/inventario/inicial', element: lazy(() => import('./InventarioInicial.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial' },
+  { path: '/inventario/diferencias-precios', element: lazy(() => import('./DiferenciasPrecios.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Diferencias de precios' },
   { path: '/productos/sin-codigo', element: lazy(() => import('./ProductoSinCodigo.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Alta sin código de barras', cap: 'catalogo.editar' },
   { path: '/productos-provisionales', element: lazy(() => import('./ProductosProvisionales.jsx')), roles: rolesCon('conteo.provisionales'), titulo: 'Productos provisionales', cap: 'conteo.provisionales' },
   { path: '/catalogo/codigos', element: lazy(() => import('./HojaCodigos.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Códigos de servicios', cap: 'catalogo.ver' },
