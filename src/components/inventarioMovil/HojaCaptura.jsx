@@ -79,9 +79,9 @@ function FotoPaso({ n, titulo, ayuda, archivo, path, onArchivo, hecho }) {
 }
 
 // Foto ya registrada del producto (solo ver; tocarla la abre en grande).
-function FotoRegistrada({ path, titulo }) {
+function FotoRegistrada({ path, titulo, bucket = BUCKETS.invMovil }) {
   const [url, setUrl] = useState(null)
-  useEffect(() => { let vivo = true; if (path) urlFirmada(BUCKETS.invMovil, path, 600).then(u => vivo && setUrl(u)); return () => { vivo = false } }, [path])
+  useEffect(() => { let vivo = true; if (path) urlFirmada(bucket, path, 600).then(u => vivo && setUrl(u)); return () => { vivo = false } }, [path, bucket])
   return (
     <figure style={{ margin: 0, flex: 1, minWidth: 0 }}>
       {url ? <a href={url} target="_blank" rel="noopener noreferrer"><img className="hcm-foto" style={{ maxHeight: 200, marginBottom: 4 }} src={url} alt={titulo} /></a>
@@ -150,6 +150,7 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
   const mal = cond => (intento && cond ? 'falta' : '')
   const importe = Number(hoja.cantidad) > 0 && Number(hoja.precio) > 0 ? Number(hoja.cantidad) * Number(hoja.precio) : null
   const at = hoja.atributos ?? {}
+  const fotosCatalogo = hoja.fotos?.catalogo?.length ? hoja.fotos.catalogo : hoja.fotos?.catalogo_principal ? [hoja.fotos.catalogo_principal] : []
   const tallaLeida = sug?.talla
   const precioLeido = sug?.precios?.[0]?.monto
 
@@ -205,6 +206,9 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
         </>) : (
           <div className="hcm-paso">
             <div className="hcm-pt">Datos del producto <span className="hcm-op" style={{ fontWeight: 400, fontSize: 13 }}>— compáralos con lo que tienes en la mano</span></div>
+            {fotosCatalogo.length > 0 && <div className="hcm-fila" style={{ marginBottom: 8, alignItems: 'flex-start', overflowX: 'auto', flexWrap: 'nowrap' }}>
+              {fotosCatalogo.map((p, i) => <div key={p} style={{ flex: '0 0 ' + (fotosCatalogo.length === 1 ? '100%' : '46%') }}><FotoRegistrada path={p} bucket={BUCKETS.catalogo} titulo={i === 0 ? 'Foto del catálogo' : `Catálogo ${i + 1}`} /></div>)}
+            </div>}
             {(hoja.fotos?.frente || hoja.fotos?.atras) && <div className="hcm-fila" style={{ marginBottom: 8, alignItems: 'flex-start' }}>
               <FotoRegistrada path={hoja.fotos?.frente} titulo="Frente" />
               <FotoRegistrada path={hoja.fotos?.atras} titulo="Vuelta (etiqueta)" />
