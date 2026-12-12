@@ -1,5 +1,6 @@
 // Pantalla 39 · Recursos humanos y nómina (clon de RH.jsx de IRP). Solo Administración.
 import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import PageHeader from '../../../components/ui/PageHeader'
 import Tabs from '../../../components/ui/Tabs'
@@ -18,8 +19,10 @@ const TABS = [['empleados', 'Empleados'], ['reclutamiento', 'Reclutamiento'], ['
 
 export default function RH() {
   const editar = usePermiso('rh.editar')
-  const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('pf.rh.tab') || 'empleados' } catch { return 'empleados' } })
-  const [nuevo, setNuevo] = useState(false)
+  const alta = useLocation().pathname.endsWith('/rh/nuevo')   // «Alta de empleado» del menú: abre el formulario de contratación (solo propietarios)
+  const nav = useNavigate()
+  const [tab, setTab] = useState(() => { if (alta) return 'empleados'; try { return sessionStorage.getItem('pf.rh.tab') || 'empleados' } catch { return 'empleados' } })
+  const [nuevo, setNuevo] = useState(alta)
   const cambiar = t => { setTab(t); try { sessionStorage.setItem('pf.rh.tab', t) } catch { /* sin storage */ } }
   return (
     <div className="pagina">
@@ -27,7 +30,7 @@ export default function RH() {
         acciones={tab === 'empleados' && editar && <button className="btn" onClick={() => setNuevo(true)}><Plus size={14} style={{ verticalAlign: -3 }} /> Nuevo empleado</button>} />
       <AvisoSoloLectura />
       <Tabs value={tab} onChange={cambiar} items={TABS.map(([id, label]) => ({ id, label }))} />
-      {tab === 'empleados' && <TabEmpleados nuevo={nuevo} onNuevoCerrado={() => setNuevo(false)} />}
+      {tab === 'empleados' && <TabEmpleados nuevo={nuevo && editar} onNuevoCerrado={() => { setNuevo(false); if (alta) nav('/rh', { replace: true }) }} />}
       {tab === 'reclutamiento' && <TabReclutamiento />}
       {tab === 'asistencia' && <TabAsistencia />}
       {tab === 'horarios' && <TabHorarios />}

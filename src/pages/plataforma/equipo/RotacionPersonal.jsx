@@ -2,13 +2,15 @@
 // Fuente: vista prp_rotacion_personal (migración 311): asignación del día > horario semanal > sucursal de contrato > descanso;
 // y se contrasta con la sucursal donde la persona firmó realmente. Vistas: por sucursal / por persona, en calendario o listado.
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, CalendarDays, List, AlertTriangle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CalendarDays, List, AlertTriangle, ArrowRightLeft } from 'lucide-react'
 import PageHeader from '../../../components/ui/PageHeader'
 import FormField from '../../../components/ui/FormField'
 import { useApp } from '../../../context/AppContext'
 import { fecha as fmtFecha } from '../../../lib/formato'
 import { inicioMes, finMes, sumaMeses, semanasDelMes, personasPorDia, sedePorDia, resumenPersona, tramos, FUENTES } from '../../../lib/plataforma/rotacion'
 import { useVista, Estado, nombreMes, hoyZona, Foto, etiquetaPuesto } from './comun'
+import { usePermiso } from '../../../lib/permisos'
+import AsignarDia from './rh/AsignarDia'
 
 const DIAS_CORTO = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const PALETA = ['#1f6feb', '#d9822b', '#2e9d5b', '#a259d9', '#d13f6e', '#2aa3a3', '#8a6d1d', '#5b6b7f']
@@ -117,6 +119,8 @@ export default function RotacionPersonal() {
   const [formato, setFormato] = useState('calendario')
   const [mes, setMes] = useState(inicioMes(hoy))
   const [sedeId, setSedeId] = useState('')
+  const puedeMover = usePermiso('personal.asignar')   // propietarios y supervisor (en sus sucursales)
+  const [mover, setMover] = useState(null)
   const [empId, setEmpId] = useState('')
   const sedesOrd = useMemo(() => [...sedes].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')), [sedes])
   const sedeSel = sedeId || sedesOrd[0]?.id || ''
@@ -136,10 +140,12 @@ export default function RotacionPersonal() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Rotación de personal" subtitulo="Dónde estuvo cada persona y quiénes estuvieron en cada sucursal, mes por mes" />
+      <PageHeader titulo="Rotación de personal" subtitulo="Dónde estuvo cada persona y quiénes estuvieron en cada sucursal, mes por mes"
+        acciones={puedeMover && <button className="btn" onClick={() => setMover({ sede_id: vista === 'sucursal' ? sedeSel : '', empleado_id: vista === 'persona' ? empSel : '' })}><ArrowRightLeft size={14} style={{ verticalAlign: -3 }} /> Mover a otra sucursal</button>} />
+      {mover && <AsignarDia open emps={emps} sedes={sedesOrd} hoy={hoy} inicial={mover} onClose={() => setMover(null)} />}
       <div className="card" style={{ marginBottom: 14, fontSize: 12.5, lineHeight: 1.5 }}>
         <b>Cómo se calcula.</b> Cada día cuenta la sucursal <b>asignada ese día</b> (cobertura); si no hay, la del <b>horario semanal</b> de esa persona (p. ej. martes y jueves aquí, el resto allá); si no tiene horario, su <b>sucursal de contrato</b>.
-        Se marca con ⚠ cuando la persona <b>firmó en otra sucursal</b> distinta a la que le tocaba. Para cambiar a alguien un día usa <i>Asignación de personal</i>; para el patrón de la semana, <i>RH › Horarios</i>.
+        Se marca con ⚠ cuando la persona <b>firmó en otra sucursal</b> distinta a la que le tocaba. Para cambiar a alguien un día usa <b>Mover a otra sucursal</b>; para el patrón de la semana, <i>RH › Horarios</i>.
       </div>
       <div className="card" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>

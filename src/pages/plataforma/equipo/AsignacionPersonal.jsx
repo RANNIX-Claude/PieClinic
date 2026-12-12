@@ -2,7 +2,8 @@
 // responsable de cada sucursal. Reglas (migración 310): una sola sucursal por persona y día; quien cubre opera SOLO en la sucursal
 // asignada (tickets, agenda, caja…) y debe firmar su entrada ahí; el día de hoy en adelante, nunca fechas pasadas.
 import { useMemo, useState } from 'react'
-import { Plus, ArrowRight, Trash2, CheckCircle2, Clock } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, UserPlus, ArrowRight, Trash2, CheckCircle2, Clock } from 'lucide-react'
 import PageHeader from '../../../components/ui/PageHeader'
 import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
@@ -10,6 +11,7 @@ import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { useApp } from '../../../context/AppContext'
 import { rpc, borrar } from '../../../lib/api'
 import { fecha } from '../../../lib/formato'
+import { usePermiso } from '../../../lib/permisos'
 import { useVista, Estado, useEscribir, AvisoSoloLectura, Foto, etiquetaPuesto, hoyZona } from './comun'
 
 const sumaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -31,6 +33,9 @@ function Persona({ e, nota, tono, onClick }) {
 
 export default function AsignacionPersonal() {
   const { sedes, organizacion } = useApp()
+  const nav = useNavigate()
+  const puedeAlta = usePermiso('rh.editar')                 // contratar: solo propietarios
+  const puedeResponsable = usePermiso('personal.responsable') // el supervisor rota personal pero no fija responsables
   const hoy = hoyZona(organizacion?.zona_horaria)
   const { ejecutar, ocupado } = useEscribir()
   const { confirmar, dialogo } = useConfirmacion()
@@ -78,7 +83,7 @@ export default function AsignacionPersonal() {
   return (
     <div className="pagina">
       <PageHeader titulo="Asignación de personal" subtitulo="Cobertura por ausencias y responsable de cada sucursal"
-        acciones={<button className="btn" onClick={() => abrir(null, '')}><Plus size={14} style={{ verticalAlign: -3 }} /> Asignar a otra sucursal</button>} />
+        acciones={<>{puedeAlta && <button className="btn o" onClick={() => nav('/rh/nuevo')}><UserPlus size={14} style={{ verticalAlign: -3 }} /> Nuevo empleado</button>}<button className="btn" onClick={() => abrir(null, '')}><Plus size={14} style={{ verticalAlign: -3 }} /> Asignar a otra sucursal</button></>} />
       <AvisoSoloLectura />
       <div className="card" style={{ marginBottom: 14, fontSize: 12.5, lineHeight: 1.5 }}>
         <b>Cómo funciona.</b> La persona asignada <b>solo puede operar en la sucursal asignada ese día</b> (generar tickets, agenda, caja) y no en las demás; no puede estar en dos sucursales el mismo día.
@@ -87,10 +92,11 @@ export default function AsignacionPersonal() {
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Responsable de cada sucursal</h3>
+        {!puedeResponsable && <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Solo los propietarios cambian al responsable de cada sucursal.</div>}
         <Estado q={qSedes}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 12 }}>
             {sedesOrg.map(s => (
-              <FormField key={s.id} label={s.nombre} as="select" value={respDe(s) ?? ''} disabled={ocupado}
+              <FormField key={s.id} label={s.nombre} as="select" value={respDe(s) ?? ''} disabled={ocupado || !puedeResponsable}
                 options={(qPod.data ?? []).map(p => ({ value: p.id, label: `${p.nombre} ${p.apellidos ?? ''}`.trim() }))}
                 onChange={e => fijarResponsable(s, e.target.value)} hint={respDe(s) ? `Responsable: ${nombrePerfil(respDe(s)) ?? '—'}` : 'Sin responsable asignado'} />
             ))}
