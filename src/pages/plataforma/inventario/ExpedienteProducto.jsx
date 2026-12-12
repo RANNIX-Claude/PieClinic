@@ -1,7 +1,11 @@
-// Expediente de producto (clon de ExpedienteProducto de IRP): resumen, datos, existencia por sede, lotes, kardex, histórico de costo, proveedores y compras.
+// Expediente de producto (clon de ExpedienteProducto de IRP): resumen (con su foto), datos, existencia por sede, lotes, kardex, histórico de costo, proveedores y compras
+// (facturas de proveedor cargadas —cuándo, a quién, a qué precio y en qué sucursal entró, con la factura a la vista— y órdenes de compra).
 import { useEffect, useMemo } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Package, Wallet, TrendingUp, Layers } from 'lucide-react'
+import { ArrowLeft, Package, Wallet, TrendingUp, Layers, FileText } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
+import GaleriaProducto from './GaleriaProducto'
 import { moneda, fecha, fechaHora, porcentaje } from '../../../lib/formato'
 import { bitacoraVer } from '../../../lib/bitacora'
 import { usePermiso } from '../../../lib/permisos'
@@ -30,10 +34,19 @@ export default function ExpedienteProducto() {
   const provProd = useLectura('exp-provprod', 'proveedor_productos', { sedeCol: false, filtros: { producto_id: id } }, verCostos)
   const compras = useLectura('exp-compras', 'prp_oc_lineas', { sedeCol: false, filtros: { producto_id: id }, limite: 300 }, verCostos)
   const ocs = useLectura('exp-ocs', 'prp_ordenes_compra', { sedeId: null }, verCostos)
+  const facRen = useLectura('exp-fac-ren', 'compras_renglones', { sedeCol: false, filtros: { producto_id: id }, limite: 1000 }, verCostos)
+  const facDocs = useLectura('exp-fac-docs', 'prp_compras_documentos', { sedeCol: false, limite: 3000 }, verCostos && facRen.filas.length > 0)
   const { mapa: provs } = useProveedores()
   useEffect(() => { if (id) bitacoraVer('productos', id, { vista: 'expediente_producto' }) }, [id])
 
   const ocMapa = useMemo(() => Object.fromEntries(ocs.filas.map(o => [o.id, o])), [ocs.filas])
+  // Cada vez que el producto entró por una factura de proveedor: fecha, proveedor, folio, sucursal, cantidad y precio (el más reciente primero)
+  const facturas = useMemo(() => {
+    const dm = Object.fromEntries(facDocs.filas.map(d => [d.id, d]))
+    return facRen.filas.map(r => { const d = dm[r.documento_id] ?? {}; return { ...r, fecha: d.fecha, folio: d.folio ? `${d.serie ?? ''}${d.folio}` : '—', proveedor_nombre: d.proveedor_nombre ?? 'Proveedor no visible', proveedor_id: d.proveedor_id, sede_nombre: d.sede_nombre, archivo_path: d.archivo_path } })
+      .sort((a, b) => String(b.fecha ?? '').localeCompare(String(a.fecha ?? '')))
+  }, [facRen.filas, facDocs.filas])
+  const abrirFactura = async ruta => { const u = await urlFirmada(BUCKETS.comprobantes, ruta, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la factura') }
   const total = inv.filas.reduce((s, i) => s + num(i.existencia), 0)
   const valor = verCostos ? inv.filas.reduce((s, i) => s + num(i.valor), 0) : valorAPrecioLista(inv.filas.map(i => ({ ...i, sede_nombre: '' })), mapa).total
 
@@ -50,14 +63,18 @@ export default function ExpedienteProducto() {
         { id: 'resumen', label: 'Resumen' }, { id: 'datos', label: 'Datos del producto' }, { id: 'sedes', label: 'Existencia por sede' },
         { id: 'lotes', label: 'Lotes', badge: lotes.filas.length || null }, { id: 'kardex', label: 'Kardex' },
         { id: 'costos', label: 'Costos', costo: true }, { id: 'proveedores', label: 'Proveedores', costo: true, badge: provProd.filas.length || null },
-        { id: 'compras', label: 'Compras', costo: true },
+        { id: 'compras', label: 'Compras', costo: true, badge: facturas.length || null },
       ], verCostos)} />
       {tab === 'resumen' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 240px) 1fr', gap: 12, alignItems: 'start' }}>
+        <GaleriaProducto producto={p} alto={200} />
         <div className="grid-kpis">
           <KPICard title="Existencia total" value={qty(total)} subtitle={`${inv.filas.length} sede(s)`} icon={Package} loading={inv.cargando} />
           <KPICard title={verCostos ? 'Valor en inventario' : 'Valor a precio de lista'} value={moneda(valor)} icon={Wallet} color="var(--green)" loading={inv.cargando || cargando} />
           {verCostos && <KPICard title="Costo promedio" value={moneda(p.costo_promedio)} icon={TrendingUp} color="var(--gold)" subtitle="Promedio ponderado (P-083)" />}
           <KPICard title="Precio de lista" value={p.precio_lista == null ? '—' : moneda(p.precio_lista)} icon={Layers} subtitle={p.precio_lista == null ? 'Sin precio vigente' : verCostos && p.margen_pct != null ? `Margen ${porcentaje(p.margen_pct)}` : undefined} />
+          {verCostos && <KPICard title="Comprado en facturas" value={qty(facturas.reduce((a, f) => a + num(f.cantidad), 0))} icon={FileText} loading={facRen.cargando} subtitle={facturas.length ? `${facturas.length} compra(s) · última ${fecha(facturas[0].fecha)}` : 'Sin facturas cargadas'} />}
+        </div>
         </div>
       )}
       {tab === 'datos' && (
@@ -116,6 +133,21 @@ export default function ExpedienteProducto() {
           { key: 'ultimo_costo', label: 'Último costo', align: 'right', render: f => (f.ultimo_costo == null ? '—' : moneda(f.ultimo_costo)) },
           { key: 'ultima_compra', label: 'Última compra', render: f => (f.ultima_compra ? fecha(f.ultima_compra) : '—') },
         ]} vacio={{ title: 'Sin proveedores vinculados', description: 'El proveedor se vincula al producto desde su expediente.' }} />}
+      {verCostos && tab === 'compras' && <h3 style={{ margin: '8px 0' }}>Facturas de compra</h3>}
+      {verCostos && tab === 'compras' && <DataTable cargando={facRen.cargando || facDocs.cargando} error={msgError(facRen.error || facDocs.error)} filas={facturas} exportarNombre={`facturas_compra_${p.sku}`} tamanoPagina={20}
+        onFila={f => nav(`/compras/reporte?doc=${f.documento_id}`)}
+        columnas={[
+          { key: 'fecha', label: 'Fecha', render: f => fecha(f.fecha) },
+          { key: 'proveedor_nombre', label: 'Proveedor', filtro: true },
+          { key: 'folio', label: 'Factura' },
+          { key: 'sede_nombre', label: 'Entró en', filtro: true },
+          { key: 'clave_proveedor', label: 'Clave del proveedor' },
+          { key: 'cantidad', label: 'Cant.', align: 'right', render: f => qty(f.cantidad), valor: f => num(f.cantidad) },
+          { key: 'costo_unitario', label: 'Precio de compra', align: 'right', render: f => moneda(f.costo_unitario), valor: f => num(f.costo_unitario) },
+          { key: 'importe', label: 'Importe', align: 'right', render: f => moneda(f.importe), valor: f => num(f.importe) },
+          { key: 'archivo', label: 'Factura', exportar: false, sortable: false, render: f => f.archivo_path ? <button className="btn o sm" onClick={e => { e.stopPropagation(); abrirFactura(f.archivo_path) }}><FileText size={12} /> Ver</button> : '—' },
+        ]} vacio={{ title: 'Sin facturas de compra', description: 'Este producto no aparece en ninguna factura de proveedor cargada (Compras → Cargar compra).' }} />}
+      {verCostos && tab === 'compras' && <h3 style={{ margin: '16px 0 8px' }}>Órdenes de compra</h3>}
       {verCostos && tab === 'compras' && <DataTable cargando={compras.cargando || ocs.cargando} error={msgError(compras.error)} filas={compras.filas} exportarNombre={`compras_${p.sku}`}
         onFila={f => nav(`/compras?oc=${f.oc_id}`)}
         columnas={[
