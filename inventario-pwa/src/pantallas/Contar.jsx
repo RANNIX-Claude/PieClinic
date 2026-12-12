@@ -2,10 +2,10 @@
 // Producto que no existe → «Producto nuevo» (provisional). Todo va por las funciones invm_* (sin costos, solo tu sucursal). A ciegas si Administración lo pidió.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../../../src/lib/api.js'
-import { urlFirmada, BUCKETS } from '../../../src/lib/urlFirmada.js'
 import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.js'
-import { limpiarCodigo, validarCaptura, precioDifiere } from '../../../src/lib/plataforma/inventarioMovil.js'
-import { leerFotoProducto, combinarLecturas } from '../../../src/lib/ocrProducto.js'
+import { limpiarCodigo } from '../../../src/lib/plataforma/inventarioMovil.js'
+import { faltantes, errorFormato } from '../../../src/lib/plataforma/capturaMovil.js'
+import HojaCaptura from '../../../src/components/inventarioMovil/HojaCaptura.jsx'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
 import { guardarKV, leerKV, descargarCatalogo, catalogoVencido, infoCatalogo, buscarLocal, encolar, listaCola, descartar, sincronizar, alCambiarCola } from '../sinConexion.js'
@@ -41,15 +41,17 @@ export default function Contar() {
   const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
   const [guardando, setGuardando] = useState(false)
+  const [proveedores, setProveedores] = useState([])   // nombres para sugerir al dar de alta un producto nuevo
 
   const cargar = useCallback(async () => {
-    const sinSenal = async () => { const g = await leerKV('ctx'); if (g) { setCtx(g); ctxRef.current = g; setErrCtx(null); setServidor((await leerKV('recientes')) ?? []); return true } return false }
+    const sinSenal = async () => { const g = await leerKV('ctx'); if (g) { setCtx(g); ctxRef.current = g; setErrCtx(null); setServidor((await leerKV('recientes')) ?? []); setProveedores((await leerKV('proveedores')) ?? []); return true } return false }
     if (navigator.onLine === false && await sinSenal()) return
     const c = await rpc('invm_contexto')
     if (c.error) { if (esErrorDeRed(c.error.message) && await sinSenal()) return; setErrCtx(c.error.message); return }
     setCtx(c.data); ctxRef.current = c.data; guardarKV('ctx', c.data); setErrCtx(null)
     const rc = (await rpc('invm_mis_capturas', { p_limite: 30 })).data ?? []
     setServidor(rc); guardarKV('recientes', rc)
+    rpc('invm_proveedores').then(r => { if (!r.error) { setProveedores(r.data ?? []); guardarKV('proveedores', r.data ?? []) } })
     if (await catalogoVencido()) descargarCatalogo()   // el catálogo para trabajar sin señal se renueva solo
   }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -88,7 +90,7 @@ export default function Contar() {
     }
     setCamara(false)
     if (!d) return setPregunta({ codigo: c })
-    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego,
+    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {},
       cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : '', fotoPath: d.foto_path ?? null, archivo: null })
   }
   const ligar = async p => {
@@ -99,24 +101,25 @@ export default function Contar() {
     await abrir(codigo)
   }
   // Guarda la captura en el celular (sin señal o con la señal caída): se envía sola al volver la conexión.
-  const aCola = async (h, precio) => {
+  const aCola = async (h, precio, inc) => {
     const cantidad = Number(h.cantidad)
     if (h.nuevo) await encolar({ tipo: 'nuevo', nombre: h.nombre.trim(), cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras,
-      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null } })
+      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_inconsistencias: inc } })
     else {
       for (const q of cola) if (q.tipo === 'guardar' && q.producto === h.id && !q.error) await descartar(q.id)   // la última captura del producto reemplaza a la anterior
-      await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null } })
+      await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null, p_inconsistencias: inc } })
     }
-    setAviso({ tipo: 'ok', texto: 'Guardado en tu celular. Se enviará solo cuando haya señal.' }); setHoja(null)
+    setAviso({ tipo: 'ok', texto: `Guardado en tu celular${inc.length ? ' (marcado con inconsistencia)' : ''}. Se enviará solo cuando haya señal.` }); setHoja(null)
   }
-  const guardar = async () => {
+  // La hoja ya validó lo obligatorio y confirmó las inconsistencias; aquí se revisa de nuevo por si acaso.
+  const guardar = async (inc = []) => {
     const h = hoja
-    const err = validarCaptura({ cantidad: h.cantidad, precio: h.precio, foto: h.archivo || h.fotoPath }) || (h.nuevo && !h.nombre.trim() ? 'Escribe el nombre del producto.' : null) || (h.nuevo && !(h.archivoAtras || h.fotoAtrasPath) ? 'Toma también la foto de atrás del producto (etiqueta con talla, color y precio).' : null)
+    const falta = faltantes(h), err = falta.length ? `Falta: ${falta.join(', ')}.` : errorFormato(h)
     if (err) return setAviso({ tipo: 'rojo', texto: err })
     setGuardando(true); setAviso(null)
     const precio = h.precio === '' ? null : Number(h.precio)
     try {
-      if (navigator.onLine === false) { await aCola(h, precio); setGuardando(false); return }
+      if (navigator.onLine === false) { await aCola(h, precio, inc); setGuardando(false); return }
       let ruta = h.fotoPath ?? null
       if (h.archivo) { ruta = await conReintento(() => subirFotoMovil(h.archivo, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' })); if (ruta?.error) throw new Error(ruta.error.message) }
       let rutaAtras = h.fotoAtrasPath ?? null
@@ -124,13 +127,14 @@ export default function Contar() {
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
-        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null }) })
-        : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta }))
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_inconsistencias: inc }) })
+        : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_inconsistencias: inc }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
-      setAviso({ tipo: 'ok', texto: h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.' })
+      const marca = inc.length ? ' Quedó marcado con inconsistencia para revisión.' : ''
+      setAviso({ tipo: inc.length ? 'info' : 'ok', texto: (h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.') + marca })
       setHoja(null); await cargar()
     } catch (e) {
-      if (fallaDeRed(e)) { try { await aCola(h, precio) } catch { setAviso({ tipo: 'rojo', texto: 'No se pudo guardar ni en el celular. Revisa el espacio del teléfono.' }) } }
+      if (fallaDeRed(e)) { try { await aCola(h, precio, inc) } catch { setAviso({ tipo: 'rojo', texto: 'No se pudo guardar ni en el celular. Revisa el espacio del teléfono.' }) } }
       else setAviso({ tipo: 'rojo', texto: e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.' })
     }
     setGuardando(false)
@@ -150,12 +154,12 @@ export default function Contar() {
       <input value={codigo} onChange={e => setCodigo(e.target.value)} placeholder="Código, SKU o lector" aria-label="Código del producto" />
       <button className="btn" type="submit" style={{ width: 110 }}>Buscar</button>
     </form>
-    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
+    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', proveedor: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
 
     <h3 style={{ marginTop: 18 }}>Lo último que contaste</h3>
     {!recientes.length ? <p className="hint">Aún no has contado nada. Escanea un producto para empezar.</p> : (
       <div className="lista-cap">{recientes.map(c => (
-        <div key={c.id} className="card"><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}{c.pendiente && <span className="chip" style={{ marginLeft: 6 }}>por enviar</span>}
+        <div key={c.id} className="card"><b>{c.producto}</b>{c.provisional && <span className="chip a" style={{ marginLeft: 6 }}>nuevo</span>}{c.pendiente && <span className="chip" style={{ marginLeft: 6 }}>por enviar</span>}{c.con_inconsistencia && <span className="chip r" style={{ marginLeft: 6 }} title={(c.inconsistencias ?? []).map(i => i.mensaje).join('\n')}>⚠ inconsistencia</span>}
           <div className="sub">{Number(c.cantidad)} pzas{c.precio_observado != null ? ` · importe ${moneda(Number(c.cantidad) * Number(c.precio_observado))}` : ''}{c.hora ? ` · ${new Date(c.hora).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{c.precio_observado != null ? ` · precio visto ${moneda(c.precio_observado)}` : ''}{c.foto_path ? ' · con foto' : ' · sin foto'}</div></div>))}</div>)}
 
     {pregunta && (
@@ -164,7 +168,7 @@ export default function Contar() {
           <h2>El producto no existe</h2>
           <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
           <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
-          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
+          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', proveedor: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
           {pregunta.sinSenal ? <p className="hint">Sin señal no se puede buscar por nombre. Si es un producto de la tienda, intenta con otro código o espera la señal.</p> : <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setBusqueda({ codigo: pregunta.codigo, texto: '', lista: null })}>🔎 Ya existe: buscarlo por nombre</button>}
           <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
         </div>
@@ -187,115 +191,7 @@ export default function Contar() {
           <button className="btn o bloque" style={{ marginTop: 12 }} onClick={() => setBusqueda(null)}>Cancelar</button>
         </div>
       </div>)}
-    {hoja && <Hoja hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} />}
+    {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} proveedores={proveedores} />}
   </>)
 }
 
-function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
-  const [vista, setVista] = useState(null)
-  const [leyendo, setLeyendo] = useState(null)   // progreso de lectura de la foto (0-100) o null
-  const [sug, setSug] = useState(null)
-  useEffect(() => {
-    let url = null
-    if (hoja.archivo) { url = URL.createObjectURL(hoja.archivo); setVista(url) }
-    else if (hoja.fotoPath) urlFirmada(BUCKETS.invMovil, hoja.fotoPath, 600).then(setVista)
-    else setVista(null)
-    return () => { if (url) URL.revokeObjectURL(url) }
-  }, [hoja.archivo, hoja.fotoPath])
-  // Lo que se teclea a mano deja de ser «automático»: una lectura posterior de la foto ya no lo pisa (se perdía un precio de 300 que quedaba en 2).
-  const AUTO = { precio: 'precioAuto', nombre: 'nombreAuto', talla: 'tallaAuto', color: 'colorAuto', modelo: 'modeloAuto', descripcion: 'descripcionAuto' }
-  const cambio = k => e => { const v = e.target.value; setHoja(h => ({ ...h, [k]: v, ...(AUTO[k] ? { [AUTO[k]]: false } : {}) })) }
-  const paso = d => setHoja({ ...hoja, cantidad: String(Math.max(0, (Number(hoja.cantidad) || 0) + d)) })
-  // Fotos de un producto NUEVO (frente y atrás): se lee el texto en el teléfono (sin IA externa) y se PRECARGAN nombre, modelo, talla, color,
-  // descripción y precio de venta; lo escrito a mano nunca se pisa.
-  const lecturas = useRef({ frente: null, atras: null })
-  const [vistaAtras, setVistaAtras] = useState(null)
-  useEffect(() => {
-    let url = null
-    if (hoja.archivoAtras) { url = URL.createObjectURL(hoja.archivoAtras); setVistaAtras(url) }
-    else if (hoja.fotoAtrasPath) urlFirmada(BUCKETS.invMovil, hoja.fotoAtrasPath, 600).then(setVistaAtras)
-    else setVistaAtras(null)
-    return () => { if (url) URL.revokeObjectURL(url) }
-  }, [hoja.archivoAtras, hoja.fotoAtrasPath])
-  const aplicar = r => {
-    setSug(r)
-    setHoja(h => {
-      const n = { ...h }
-      const poner = (k, v, auto) => { if (v && (!String(h[k] ?? '').trim() || h[auto])) { n[k] = v; n[auto] = true } }
-      poner('nombre', r.nombres?.[0], 'nombreAuto'); poner('talla', r.talla, 'tallaAuto'); poner('color', r.color, 'colorAuto')
-      poner('modelo', r.modelo, 'modeloAuto'); poner('descripcion', r.descripcion, 'descripcionAuto')
-      if (r.precios?.[0] && (h.precio === '' || h.precioAuto)) { n.precio = String(r.precios[0].monto); n.precioAuto = true }
-      return n
-    })
-  }
-  const deFoto = lado => async e => {
-    const f = e.target.files?.[0]; e.target.value = ''
-    if (!f) return
-    setHoja(h => (lado === 'atras' ? { ...h, archivoAtras: f } : { ...h, archivo: f }))
-    if (!hoja.nuevo) return
-    try {
-      setLeyendo(0)
-      const bmp = await createImageBitmap(f)
-      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
-      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
-      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-      lecturas.current[lado] = await leerFotoProducto(c, { alAvanzar: setLeyendo })
-      aplicar(combinarLecturas(lecturas.current.frente, lecturas.current.atras))
-    } catch { setSug(s => s ?? { nombres: [], precios: [] }) }
-    finally { setLeyendo(null) }
-  }
-  const importe = Number(hoja.cantidad) > 0 && Number(hoja.precio) > 0 ? Number(hoja.cantidad) * Number(hoja.precio) : null
-  const dif = !hoja.nuevo && hoja.precio !== '' && precioDifiere(hoja.precio, hoja.precioLista)
-  return (
-    <div className="hoja" role="dialog" aria-modal="true" aria-label="Captura de producto">
-      <div className="fila sp" style={{ alignItems: 'flex-start' }}>
-        <div style={{ flex: 1 }}>
-          {hoja.nuevo
-            ? <><span className="chip a">PRODUCTO NUEVO · {hoja.codigo}</span><textarea value={hoja.nombre} onChange={e => setHoja({ ...hoja, nombre: e.target.value, nombreAuto: false })} rows={3} placeholder="Nombre completo del producto" aria-label="Nombre del producto" style={{ marginTop: 8, width: '100%', fontSize: 18, lineHeight: 1.3, resize: 'vertical' }} />
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <div style={{ flex: 1 }}><label>Talla <span className="hint">(opcional)</span></label><input value={hoja.talla ?? ''} onChange={e => setHoja({ ...hoja, talla: e.target.value, tallaAuto: false })} placeholder="CH, M, G, 27…" aria-label="Talla" /></div>
-                <div style={{ flex: 1 }}><label>Color <span className="hint">(opcional)</span></label><input value={hoja.color ?? ''} onChange={e => setHoja({ ...hoja, color: e.target.value, colorAuto: false })} placeholder="Negro…" aria-label="Color" /></div>
-              </div>
-              <div style={{ marginTop: 8 }}><label>Modelo <span className="hint">(opcional)</span></label><input value={hoja.modelo ?? ''} onChange={e => setHoja({ ...hoja, modelo: e.target.value, modeloAuto: false })} placeholder="RK-200…" aria-label="Modelo" /></div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <div style={{ flex: 1 }}><label>Medida · ancho (cm) <span className="hint">(opcional)</span></label><input type="number" inputMode="decimal" min="0" step="any" value={hoja.ancho ?? ''} onChange={e => setHoja({ ...hoja, ancho: e.target.value })} aria-label="Ancho" /></div>
-                <div style={{ flex: 1 }}><label>Medida · alto (cm) <span className="hint">(opcional)</span></label><input type="number" inputMode="decimal" min="0" step="any" value={hoja.alto ?? ''} onChange={e => setHoja({ ...hoja, alto: e.target.value })} aria-label="Alto" /></div>
-              </div>
-              <div style={{ marginTop: 8 }}><label>Descripción completa <span className="hint">(se llena de las fotos; corrígela)</span></label><textarea value={hoja.descripcion ?? ''} onChange={e => setHoja({ ...hoja, descripcion: e.target.value, descripcionAuto: false })} rows={3} style={{ width: '100%' }} aria-label="Descripción" /></div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{['CH', 'M', 'G', 'XG', 'Única'].map(t => <button key={t} type="button" className={`btn sm ${hoja.talla === t ? '' : 'o'}`} style={{ minHeight: 40 }} onClick={() => setHoja(h => ({ ...h, talla: h.talla === t ? '' : t, tallaAuto: false }))}>{t}</button>)}</div></>
-            : <><h2>{hoja.nombre}</h2><div className="sub">{hoja.sinSenal ? 'Sin señal: se guarda en tu celular y se envía solo.' : hoja.ciego ? 'Cuenta a ciegas: no se muestra lo registrado.' : `En el sistema: ${Number(hoja.existenciaSistema ?? 0)} pzas`} · Precio actual: {hoja.precioLista != null ? moneda(hoja.precioLista) : 'sin precio'}</div></>}
-        </div>
-        <button className="btn sm o" onClick={onCerrar} aria-label="Cerrar" style={{ marginLeft: 8 }}>✕</button>
-      </div>
-      {aviso && <div className={`aviso ${aviso.tipo}`} style={{ marginTop: 10 }} role="alert">{aviso.texto}</div>}
-
-      <label>Piezas que hay</label>
-      <div className="fila">
-        <button className="btn o" style={{ width: 64 }} onClick={() => paso(-1)} aria-label="Menos">−</button>
-        <input className="num-giga" value={hoja.cantidad} onChange={cambio('cantidad')} inputMode="decimal" aria-label="Piezas" />
-        <button className="btn" style={{ width: 64 }} onClick={() => paso(1)} aria-label="Más">+</button>
-      </div>
-      <label>{hoja.nuevo ? 'Precio de venta (el de la etiqueta)' : 'Precio que ves en el anaquel'} <span className="hint">(opcional)</span></label>
-      <input value={hoja.precio} onChange={cambio('precio')} inputMode="decimal" placeholder="$" aria-label="Precio visto" />
-      {dif && <div className="aviso" style={{ marginTop: 6 }}>Es distinto al precio actual: queda como propuesta y Administración lo aprueba.</div>}
-
-      {importe != null && <div className="aviso ok" style={{ marginTop: 8 }}>Importe: <b>{moneda(importe)}</b> ({hoja.cantidad} × {moneda(hoja.precio)})</div>}
-
-      <label>{hoja.nuevo ? 'Foto de FRENTE del producto' : 'Foto del producto'}{hoja.nuevo ? ' (de ahí se leen los datos)' : ''}</label>
-      {vista && <img src={vista} alt="Foto de frente" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#e5e5ea', marginBottom: 8 }} />}
-      <label className="btn o bloque" style={{ cursor: 'pointer', margin: 0 }}>{vista ? 'Cambiar foto' : '📸 Tomar foto'}
-        <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto('frente')} /></label>
-      {hoja.nuevo && <>
-        <label>Foto de ATRÁS (etiqueta: talla, color, modelo y precio)</label>
-        {vistaAtras && <img src={vistaAtras} alt="Foto de atrás" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#e5e5ea', marginBottom: 8 }} />}
-        <label className="btn o bloque" style={{ cursor: 'pointer', margin: 0 }}>{vistaAtras ? 'Cambiar foto de atrás' : '📸 Tomar foto de atrás'}
-          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={deFoto('atras')} /></label>
-      </>}
-      {leyendo != null && <div className="aviso info" style={{ marginTop: 8 }}>Leyendo la foto… {leyendo}%</div>}
-      {hoja.nuevo && sug && <div className="hint" style={{ marginTop: 8 }}>{sug.nombres?.length ? <>Sugerencias de nombre: {sug.nombres.map(n => <button key={n} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0' }} onClick={() => setHoja(h => ({ ...h, nombre: n, nombreAuto: false }))}>{n}</button>)}</> : 'No se pudo leer el nombre: escríbelo a mano.'}
-        {sug.lineas?.length > 0 && <div style={{ marginTop: 8 }}>Toca las líneas que faltan para <b>agregarlas al nombre</b>: {sug.lineas.map(l => <button key={l} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0', textAlign: 'left' }} onClick={() => setHoja(h => ({ ...h, nombre: `${(h.nombre || '').trim()} ${l}`.trim(), nombreAuto: false }))}>+ {l}</button>)}</div>}</div>}
-      <button className="btn bloque" disabled={guardando} onClick={onGuardar} style={{ marginTop: 20 }}>{guardando ? 'Guardando…' : 'Guardar'}</button>
-      <button className="btn bloque o" disabled={guardando} onClick={onCerrar} style={{ marginTop: 10 }}>Cancelar · salir sin guardar</button>
-    </div>
-  )
-}

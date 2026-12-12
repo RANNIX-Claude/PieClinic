@@ -7,6 +7,7 @@ import { registrarServiceWorker } from './registro'
 import Contar from './pantallas/Contar'
 import Venta from './pantallas/Venta'
 import Avance from './pantallas/Avance'
+import Productividad from '../../src/components/inventarioMovil/Productividad.jsx'
 
 const esIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent)
 const instalada = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
@@ -110,7 +111,7 @@ export default function App() {
 
   const s = estado.sesion
   const revisa = ['administrador', 'supervisor'].includes(s.rol)
-  const TABS = [['contar', 'Contar', '📷'], ['venta', 'Venta', '🧾'], ...(revisa ? [['avance', 'Avance', '📊']] : [])]
+  const TABS = [['contar', 'Contar', '📷'], ['ritmo', 'Mi ritmo', '⏱'], ['venta', 'Venta', '🧾'], ...(revisa ? [['avance', 'Avance', '📊']] : [])]
   return (
     <div className="app" style={{ '--ntabs': TABS.length }}>
       <div className="top">
@@ -123,6 +124,7 @@ export default function App() {
       <main>
         {tab === 'contar' && <Contar />}
         {tab === 'venta' && <Venta />}
+        {tab === 'ritmo' && <><h2>{revisa ? 'Productividad' : 'Mi ritmo de captura'}</h2><Productividad /></>}
         {tab === 'avance' && revisa && <Avance />}
       </main>
       <nav className="tabs" aria-label="Pantallas">

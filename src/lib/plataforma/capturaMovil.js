@@ -1,0 +1,87 @@
+// Reglas de la hoja de captura del inventario inicial móvil (migración 395), compartidas por la app instalable (/inv/) y /app/inventario-movil.
+//   · Producto NUEVO: paso 1 foto de frente, paso 2 foto de atrás, paso 3 validar datos. Obligatorios: fotos, nombre, talla («Sin talla» vale),
+//     piezas y precio de venta. Opcionales: color, modelo, proveedor, medida (dato complementario) y descripción.
+//   · Producto EXISTENTE: piezas y foto obligatorias; precio del anaquel opcional. Se muestran todos sus atributos para compararlos.
+//   · Inconsistencias: lo que no cuadra (precio distinto, talla distinta a la que se leyó de la etiqueta, lo que la persona marca como
+//     «no coincide») se avisa en la hoja; si sigue adelante, el registro queda marcado para que supervisión lo revise.
+import { precioDifiere, validarCaptura } from './inventarioMovil.js'
+
+export const SIN_TALLA = 'Sin talla'
+export const TALLAS_RAPIDAS = [SIN_TALLA, 'CH', 'M', 'G', 'XG', 'Única']
+
+/** Atributos de un producto existente, en el orden en que se muestran. */
+export const ATRIBUTOS = [
+  ['sku', 'SKU'], ['codigo_barras', 'Código'], ['tipo', 'Tipo'], ['linea', 'Línea'], ['fabricante', 'Fabricante (marca)'],
+  ['modelo', 'Modelo'], ['talla', 'Talla'], ['color', 'Color'], ['medida', 'Medida'], ['proveedor', 'Proveedor'],
+]
+/** Lo que se puede marcar como «no coincide» en un producto existente. */
+export const MARCABLES = [['nombre', 'Nombre'], ['talla', 'Talla'], ['color', 'Color'], ['modelo', 'Modelo'], ['fabricante', 'Fabricante (marca)'], ['codigo', 'Código'], ['otro', 'Otra cosa']]
+
+const norm = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const EQUIV_TALLA = { chico: 'ch', chica: 'ch', s: 'ch', mediano: 'm', mediana: 'm', md: 'm', med: 'm', grande: 'g', l: 'g', gd: 'g', gde: 'g', xl: 'xg', unitalla: 'unica', universal: 'unica', u: 'unica' }
+/** Talla normalizada para comparar («Mediana» = «M», «GDE» = «G», «Unitalla» = «Única»). */
+export const tallaNormal = t => { const n = norm(t); return EQUIV_TALLA[n] ?? n }
+
+/** Lo que falta para poder guardar (lista de textos; vacía = completo). */
+export function faltantes(h) {
+  const f = []
+  if (h.nuevo) {
+    if (!(h.archivo || h.fotoPath)) f.push('Paso 1: foto del frente')
+    if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Paso 2: foto de atrás')
+    if (!String(h.nombre ?? '').trim()) f.push('Nombre del producto')
+    if (!String(h.talla ?? '').trim()) f.push(`Talla (o «${SIN_TALLA}»)`)
+    if (!(Number(h.precio) > 0)) f.push('Precio de venta')
+  } else if (!(h.archivo || h.fotoPath)) f.push('Foto del producto')
+  if (h.cantidad === '' || h.cantidad == null || Number.isNaN(Number(h.cantidad)) || Number(h.cantidad) < 0) f.push('Piezas que hay')
+  return f
+}
+
+/** Error de formato (cantidad o precio inválidos) o null. */
+export function errorFormato(h) {
+  return validarCaptura({ cantidad: h.cantidad, precio: h.precio, foto: true, exigirFoto: false })
+}
+
+const fmt = n => (Number(n) > 0 ? `$${Number(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—')
+
+/**
+ * Inconsistencias de la captura: [{ campo, mensaje, esperado?, capturado? }].
+ * `lectura` = lo que se leyó de las fotos (producto nuevo): { talla, precios: [{monto}] }.
+ */
+export function inconsistencias(h, lectura = null) {
+  const r = []
+  if (!h.nuevo) {
+    if (h.precio !== '' && h.precio != null && precioDifiere(h.precio, h.precioLista))
+      r.push({ campo: 'precio', mensaje: h.precioLista > 0 ? `El precio del anaquel (${fmt(h.precio)}) no coincide con el del sistema (${fmt(h.precioLista)}).` : 'El producto no tiene precio en el sistema.', esperado: h.precioLista != null ? String(h.precioLista) : undefined, capturado: String(h.precio) })
+    const ex = Number(h.existenciaSistema)
+    if (!h.ciego && h.existenciaSistema != null && Number.isFinite(ex) && Number(h.cantidad) >= 0 && Math.abs(Number(h.cantidad) - ex) >= Math.max(5, ex * 0.5))
+      r.push({ campo: 'cantidad', mensaje: `Contaste ${Number(h.cantidad)} y el sistema tiene ${ex}: revisa que no falte o sobre un anaquel.`, esperado: String(ex), capturado: String(h.cantidad) })
+  } else if (lectura) {
+    const lt = lectura.talla
+    if (lt && h.talla && tallaNormal(h.talla) !== tallaNormal(SIN_TALLA) && tallaNormal(lt) !== tallaNormal(h.talla))
+      r.push({ campo: 'talla', mensaje: `La talla que capturas (${h.talla}) no coincide con la que se leyó en la etiqueta (${lt}).`, esperado: lt, capturado: h.talla })
+    if (lt && tallaNormal(h.talla) === tallaNormal(SIN_TALLA))
+      r.push({ campo: 'talla', mensaje: `Marcaste «${SIN_TALLA}» pero en la etiqueta se leyó la talla ${lt}.`, esperado: lt, capturado: h.talla })
+    const leidos = (lectura.precios ?? []).map(p => Number(p.monto)).filter(n => n > 0)
+    if (leidos.length && Number(h.precio) > 0 && !leidos.some(p => !precioDifiere(h.precio, p)))
+      r.push({ campo: 'precio', mensaje: `El precio que capturas (${fmt(h.precio)}) no coincide con el de la etiqueta (${leidos.map(fmt).join(' o ')}).`, esperado: String(leidos[0]), capturado: String(h.precio) })
+  }
+  for (const m of h.marcas ?? []) {
+    const etiqueta = (MARCABLES.find(([k]) => k === m.campo) ?? [m.campo, m.campo])[1]
+    r.push({ campo: m.campo, mensaje: `${etiqueta}: no coincide con el producto en la mano${m.nota ? ` — ${m.nota}` : ''}.`, esperado: m.esperado ?? undefined, capturado: m.nota || undefined })
+  }
+  return r
+}
+
+/** Productividad por hora para dibujar: [{ hora: '8–9', n, sucursal, pct }] */
+export function horasDeProductividad(p) {
+  const horas = p?.horas ?? []
+  const max = Math.max(1, ...horas.map(h => Math.max(Number(h.n) || 0, Number(h.sucursal) || 0)))
+  return horas.map(h => ({ hora: `${h.hora}–${Number(h.hora) + 1}`, n: Number(h.n) || 0, sucursal: Number(h.sucursal) || 0, pct: Math.round(((Number(h.n) || 0) / max) * 100), pctSucursal: Math.round(((Number(h.sucursal) || 0) / max) * 100) }))
+}
+
+/** Ritmo de una persona: piezas por hora trabajada (de su primera a su última captura, mínimo una hora). */
+export function ritmo(persona) {
+  const ini = new Date(persona.primera).getTime(), fin = new Date(persona.ultima).getTime()
+  const horas = Math.max(1, (fin - ini) / 3600000)
+  return Math.round((Number(persona.total) || 0) / horas)
+}

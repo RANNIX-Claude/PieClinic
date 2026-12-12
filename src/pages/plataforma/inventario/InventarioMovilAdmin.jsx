@@ -1,9 +1,11 @@
 // Inventario móvil · REVISIÓN (Administración y supervisión): arrancar el conteo en todas las sucursales, ligas por sucursal, personas por aprobar,
 // avance por sucursal, precios propuestos y reportes de venta. La existencia entra al inventario con «Aprobar conteo» (Conteo inicial), no aquí.
+// Migración 395: varias personas por sucursal (cada quien su zona), productividad por hora y persona, filtro de capturas con inconsistencia
+// y CIERRE de la captura (Administración): por sucursal, ya validado el inventario inicial, o por persona.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Link2, Copy, MessageCircle, Check, X, Play } from 'lucide-react'
+import { Link2, Copy, MessageCircle, Check, X, Play, Lock, Unlock } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
@@ -13,9 +15,10 @@ import PageHeader from '../../../components/ui/PageHeader'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
+import Productividad from '../../../components/inventarioMovil/Productividad'
 import { msgError } from './comun'
 
-const PESTAÑAS = [['avance', 'Avance'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['precios', 'Precios'], ['ventas', 'Ventas']]
+const PESTAÑAS = [['avance', 'Avance'], ['productividad', 'Productividad'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['precios', 'Precios'], ['ventas', 'Ventas']]
 const fechaCorta = v => (v ? new Date(v).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 
 function Barra({ pct, color = 'var(--primary, #1B3F7A)' }) {
@@ -39,6 +42,7 @@ export default function InventarioMovilAdmin() {
   const [lev, setLev] = useState([])
   const [levSede, setLevSede] = useState('')
   const [levQ, setLevQ] = useState('')
+  const [levInc, setLevInc] = useState('')     // '' todas · 'si' solo con inconsistencia · 'no' sin inconsistencia
 
   const cargar = useCallback(async () => {
     const [a, p, pl, pr, v, lv] = await Promise.all([rpc('invm_avance'), esAdmin ? rpc('invm_pendientes') : { data: [] }, esAdmin ? rpc('invm_personal') : { data: [] }, rpc('invm_precios_lista', { p_estado: 'pendiente' }), rpc('invm_ventas_lista', { p_estado: null }), rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 })])
@@ -62,12 +66,20 @@ export default function InventarioMovilAdmin() {
   const copiar = async t => { try { await navigator.clipboard.writeText(urlLiga(t)); toast.success('Liga copiada') } catch { toast.error('No se pudo copiar') } }
   const whatsapp = (sede, t) => window.open(`https://wa.me/?text=${encodeURIComponent(`Hola, para contar el inventario de ${sede} regístrate aquí: ${urlLiga(t)}`)}`, '_blank', 'noopener')
   const verFoto = async path => { const u = await urlFirmada(BUCKETS.invMovil, path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto') }
-  const levFiltrado = useMemo(() => { const q = levQ.trim().toLowerCase(); return lev.filter(x => (!levSede || x.sede_id === levSede) && (!q || [x.producto, x.sku, x.codigo, x.persona].some(t => (t ?? '').toLowerCase().includes(q)))) }, [lev, levSede, levQ])
+  const levFiltrado = useMemo(() => { const q = levQ.trim().toLowerCase(); return lev.filter(x => (!levSede || x.sede_id === levSede) && (!levInc || (levInc === 'si') === !!x.con_inconsistencia) && (!q || [x.producto, x.sku, x.codigo, x.persona].some(t => (t ?? '').toLowerCase().includes(q)))) }, [lev, levSede, levQ, levInc])
+  const totInc = useMemo(() => lev.filter(x => x.con_inconsistencia).length, [lev])
   const exportarLev = () => {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const filas = [['Hora', 'Sucursal', 'Persona', 'Producto', 'SKU', 'Código', 'Piezas', 'Precio visto', 'Importe', 'Nuevo', 'Existencia sistema'], ...levFiltrado.map(x => [x.hora, x.sede, x.persona, x.producto, x.sku, x.codigo, x.cantidad, x.precio_observado, x.importe, x.nuevo ? 'sí' : 'no', x.existencia_sistema])]
+    const filas = [['Hora', 'Sucursal', 'Persona', 'Producto', 'SKU', 'Código', 'Talla', 'Proveedor', 'Piezas', 'Precio visto', 'Importe', 'Nuevo', 'Existencia sistema', 'Inconsistencias'], ...levFiltrado.map(x => [x.hora, x.sede, x.persona, x.producto, x.sku, x.codigo, x.talla, x.proveedor, x.cantidad, x.precio_observado, x.importe, x.nuevo ? 'sí' : 'no', x.existencia_sistema, (x.inconsistencias ?? []).map(i => i.mensaje).join(' | ')])]
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.map(f => f.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'levantamiento_inventario.csv'; a.click()
   }
+  const cerrarCaptura = async (f, cerrar) => {
+    if (!(await confirmar({ titulo: cerrar ? `Cerrar la captura de ${f.sede}` : `Reabrir la captura de ${f.sede}`,
+      mensaje: cerrar ? `Nadie podrá capturar más productos en ${f.sede} (es el inventario inicial ya validado). Lo capturado se conserva y lo apruebas en «Aprobar conteo». Puedes reabrirla si falta algo.`
+        : `Las personas asignadas a ${f.sede} podrán volver a capturar.`, textoConfirmar: cerrar ? 'Cerrar captura' : 'Reabrir' }))) return
+    await correr(() => rpc('invm_captura_cerrar', { p_conteo: f.conteo_id, p_cerrar: cerrar }), cerrar ? 'Captura cerrada' : 'Captura reabierta')
+  }
+  const cerrarPersona = (p, cerrar) => correr(() => rpc('invm_persona_cerrar', { p_perfil: p.id, p_cerrar: cerrar }), cerrar ? `${p.nombre} ya no puede capturar` : `${p.nombre} puede volver a capturar`)
   const resolverPrecios = async aprobar => {
     if (!sel.length) return toast.error('Elige al menos un precio.')
     await correr(() => rpc('invm_precio_resolver', { p_ids: sel, p_aprobar: aprobar }), d => `${aprobar ? 'Aprobados' : 'Rechazados'}: ${d.resueltos}${d.con_error ? ` · con error: ${d.con_error}` : ''}`)
@@ -93,17 +105,36 @@ export default function InventarioMovilAdmin() {
             <div key={f.sede_id} className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <b>{f.sede}</b>
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>{r.sinConteo ? 'Sin conteo abierto' : r.aprobado ? 'Aprobado' : r.listo ? 'Listo para aprobar' : 'En captura'} · {r.personasActivas} personas{r.personasPendientes ? ` (+${r.personasPendientes} por aprobar)` : ''} · última captura {fechaCorta(f.ultima_captura)}</span>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>{f.captura_cerrada_en ? <b style={{ color: 'var(--text)' }}>🔒 Captura cerrada {fechaCorta(f.captura_cerrada_en)} · </b> : null}{r.sinConteo ? 'Sin conteo abierto' : r.aprobado ? 'Aprobado' : r.listo ? 'Listo para aprobar' : 'En captura'} · {r.personasActivas} personas{r.personasPendientes ? ` (+${r.personasPendientes} por aprobar)` : ''} · última captura {fechaCorta(f.ultima_captura)}</span>
               </div>
+              {(f.personas ?? []).length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8, fontSize: 12 }}>
+                <span style={{ color: 'var(--muted)' }}>Capturan aquí:</span>
+                {f.personas.map(p => (
+                  <span key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid var(--border)', borderRadius: 999, padding: '2px 4px 2px 10px', opacity: p.cerrada ? 0.6 : 1 }}>
+                    {p.cerrada && <Lock size={12} />}{p.nombre}
+                    {esAdmin && !r.aprobado && !r.sinConteo && <button className="btn ghost" style={{ minHeight: 26, padding: '0 6px', fontSize: 11 }} disabled={ocupado} title={p.cerrada ? 'Dejar que vuelva a capturar' : 'Ya no puede capturar'} onClick={() => cerrarPersona(p, !p.cerrada)}>{p.cerrada ? <Unlock size={12} /> : <Lock size={12} />}</button>}
+                  </span>))}
+              </div>}
               {!r.sinConteo && <>
                 <div style={{ fontSize: 12, margin: '8px 0 4px' }}>Contado: {f.contados}/{f.catalogo} ({r.pctContado}%) · faltan {r.faltan}</div><Barra pct={r.pctContado} />
                 <div style={{ fontSize: 12, margin: '8px 0 4px' }}>Con foto: {f.con_foto}/{f.contados} ({r.pctFoto}%)</div><Barra pct={r.pctFoto} color="#F07A1A" />
-                <div style={{ fontSize: 12, marginTop: 8, color: 'var(--muted)' }}>{r.nuevos} productos nuevos · {r.preciosPendientes} precios por aprobar</div>
+                <div style={{ fontSize: 12, marginTop: 8, color: 'var(--muted)' }}>{r.nuevos} productos nuevos · {r.preciosPendientes} precios por aprobar{f.con_inconsistencia ? <> · <button className="btn ghost" style={{ minHeight: 26, padding: '0 8px', fontSize: 12, color: '#b45309' }} onClick={() => { setLevSede(f.sede_id); setLevInc('si'); setTab('levantamiento') }}>⚠ {f.con_inconsistencia} con inconsistencia</button></> : null}</div>
+                {esAdmin && !r.aprobado && <div style={{ marginTop: 10 }}>
+                  {f.captura_cerrada_en
+                    ? <button className="btn ghost" disabled={ocupado} onClick={() => cerrarCaptura(f, false)}><Unlock size={15} style={{ verticalAlign: -3 }} /> Reabrir captura</button>
+                    : <button className="btn ghost" disabled={ocupado} onClick={() => cerrarCaptura(f, true)}><Lock size={15} style={{ verticalAlign: -3 }} /> Cerrar captura (inventario inicial validado)</button>}
+                </div>}
               </>}
             </div>) })}
           {!avance.length && <div className="card"><EmptyState title="Sin sucursales" description="No hay sucursales en la clínica." /></div>}
         </div>
       </>)}
+
+      {tab === 'productividad' && (
+        <div className="card">
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 0 }}>Productos capturados por hora y por persona (cada producto cuenta la primera vez que se capturó). Varias personas pueden capturar la misma sucursal: cada una aparece por separado.</p>
+          <Productividad sedes={avance.map(f => ({ id: f.sede_id, nombre: f.sede }))} />
+        </div>)}
 
       {tab === 'personas' && (<>
         <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 4px 10px' }}>Cada cuenta cuenta SOLO en la sucursal que le asignes aquí (inventario inicial). Sin sucursal asignada no puede contar ni reportar ventas.</p>
@@ -182,6 +213,7 @@ export default function InventarioMovilAdmin() {
       {tab === 'levantamiento' && (<>
         <div className="card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
           <select aria-label="Sucursal" value={levSede} onChange={e => setLevSede(e.target.value)}><option value="">Todas las sucursales</option>{avance.map(f => <option key={f.sede_id} value={f.sede_id}>{f.sede}</option>)}</select>
+          <select aria-label="Inconsistencias" value={levInc} onChange={e => setLevInc(e.target.value)}><option value="">Todas las capturas</option><option value="si">⚠ Con inconsistencia ({totInc})</option><option value="no">Sin inconsistencia</option></select>
           <input aria-label="Buscar" placeholder="Buscar producto, código o persona" value={levQ} onChange={e => setLevQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>{levFiltrado.length} capturas · {levFiltrado.reduce((t, x) => t + (Number(x.importe) || 0), 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span>
           <button className="btn ghost" disabled={!levFiltrado.length} onClick={exportarLev}>Exportar CSV</button>
@@ -191,9 +223,10 @@ export default function InventarioMovilAdmin() {
             <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead><tr style={{ textAlign: 'left' }}><th>Hora</th><th>Sucursal</th><th>Producto</th><th>Piezas</th><th>Precio visto</th><th>Importe</th><th>Sistema</th><th>Persona</th><th></th></tr></thead>
               <tbody>{levFiltrado.map(x => (
-                <tr key={x.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)' }}>
+                <tr key={x.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)', background: x.con_inconsistencia ? 'color-mix(in srgb, #f59e0b 10%, transparent)' : undefined }}>
                   <td>{fechaCorta(x.hora)}</td><td>{x.sede}</td>
-                  <td>{x.producto}{x.nuevo && <b style={{ color: 'var(--bd-a-fg)', marginLeft: 6, fontSize: 11 }}>NUEVO</b>}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{x.sku || x.codigo || ''}</div></td>
+                  <td style={{ minWidth: 240 }}>{x.producto}{x.nuevo && <b style={{ color: 'var(--bd-a-fg)', marginLeft: 6, fontSize: 11 }}>NUEVO</b>}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{[x.sku || x.codigo, x.proveedor && `Prov. ${x.proveedor}`].filter(Boolean).join(' · ')}</div>
+                    {x.con_inconsistencia && <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 11.5, color: '#b45309' }}>{(x.inconsistencias ?? []).map((i, k) => <li key={k}>⚠ {i.mensaje}</li>)}</ul>}</td>
                   <td>{x.cantidad}</td><td>{x.precio_observado != null ? moneda(x.precio_observado) : '—'}</td><td>{x.importe != null ? moneda(x.importe) : '—'}</td><td>{x.existencia_sistema}</td><td>{x.persona}</td>
                   <td>{x.foto_path && <button className="btn ghost" onClick={() => verFoto(x.foto_path)}>Foto</button>}{x.foto_atras_path && <button className="btn ghost" onClick={() => verFoto(x.foto_atras_path)}>Atrás</button>}{(x.modelo || x.talla || x.color) && <div className="hint" style={{ fontSize: 11 }}>{[x.modelo && `Mod. ${x.modelo}`, x.talla && `Talla ${x.talla}`, x.color].filter(Boolean).join(' · ')}</div>}</td>
                 </tr>))}</tbody>

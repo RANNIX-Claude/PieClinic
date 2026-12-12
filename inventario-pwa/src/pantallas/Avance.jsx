@@ -20,11 +20,12 @@ export default function Avance() {
     <div className="lista-cap" style={{ marginTop: 10 }}>
       {filas.map(f => { const r = resumenSucursal(f); return (
         <div key={f.sede_id} className="card">
-          <div className="fila sp"><b>{f.sede}</b><span className={`chip ${r.listo ? 'v' : r.sinConteo ? '' : 'a'}`}>{r.sinConteo ? 'Sin conteo' : r.aprobado ? 'Aprobado' : r.listo ? 'Listo' : 'En captura'}</span></div>
+          <div className="fila sp"><b>{f.sede}</b><span>{f.captura_cerrada_en && <span className="chip" style={{ marginRight: 4 }}>🔒 Captura cerrada</span>}<span className={`chip ${r.listo ? 'v' : r.sinConteo ? '' : 'a'}`}>{r.sinConteo ? 'Sin conteo' : r.aprobado ? 'Aprobado' : r.listo ? 'Listo' : 'En captura'}</span></span></div>
           {!r.sinConteo && <>
             <div className="sub" style={{ margin: '6px 0 3px' }}>Contado {f.contados}/{f.catalogo} ({r.pctContado}%)</div><Barra pct={r.pctContado} />
             <div className="sub" style={{ margin: '6px 0 3px' }}>Con foto {f.con_foto}/{f.contados} ({r.pctFoto}%)</div><Barra pct={r.pctFoto} color="#F07A1A" />
-            <div className="sub" style={{ marginTop: 6 }}>{r.personasActivas} personas · {r.nuevos} productos nuevos · {r.preciosPendientes} precios por aprobar</div></>}
+            <div className="sub" style={{ marginTop: 6 }}>{r.personasActivas} personas · {r.nuevos} productos nuevos · {r.preciosPendientes} precios por aprobar{f.con_inconsistencia ? <> · <b style={{ color: 'var(--ambar)' }}>{f.con_inconsistencia} con inconsistencia</b></> : null}</div>
+            {(f.personas ?? []).length > 0 && <div className="sub" style={{ marginTop: 4 }}>Capturan: {f.personas.map(p => p.nombre + (p.cerrada ? ' 🔒' : '')).join(', ')}</div>}</>}
         </div>) })}
     </div>
   </>)
