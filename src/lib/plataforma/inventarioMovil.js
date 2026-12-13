@@ -89,3 +89,31 @@ export const CRUCE_FOLIO = {
   encontrado: ['Folio en sistema', true], monto_distinto: ['Total distinto al sistema', false], sin_cobrar: ['Ticket sin cobrar', false],
   cancelada: ['Ticket cancelado', false], otra_sucursal: ['Folio de otra sucursal', false], no_encontrado: ['Folio no está en el sistema', false], sin_folio: ['Sin folio', false],
 }
+
+/** Qué no cuadró en una captura (conteo_capturas.inconsistencias): nombre del campo para la pantalla. */
+export const CAMPO_INCONSISTENCIA = { precio: 'Precio', fabricante: 'Fabricante', marca: 'Fabricante', modelo: 'Modelo', talla: 'Talla', color: 'Color', codigo: 'Código', otro: 'Otra cosa' }
+
+/** Lista legible de lo que no cuadró: [{ campo, etiqueta, capturado, esperado, mensaje }]. Tolera null, texto JSON o elementos sueltos. */
+export function inconsistenciasDe(valor) {
+  let lista = valor
+  if (typeof lista === 'string') { try { lista = JSON.parse(lista) } catch { lista = [] } }
+  if (!Array.isArray(lista)) return []
+  return lista.filter(Boolean).map(x => (typeof x === 'string'
+    ? { campo: 'otro', etiqueta: CAMPO_INCONSISTENCIA.otro, capturado: null, esperado: null, mensaje: x }
+    : { campo: x.campo ?? 'otro', etiqueta: CAMPO_INCONSISTENCIA[x.campo] ?? x.campo ?? CAMPO_INCONSISTENCIA.otro, capturado: x.capturado ?? null, esperado: x.esperado ?? null, mensaje: x.mensaje ?? '' }))
+}
+
+/** ¿La captura trae algo que no cuadra con la etiqueta? */
+export const tieneInconsistencia = x => !!x && (x.con_inconsistencia === true || inconsistenciasDe(x.inconsistencias).length > 0)
+
+/** Filtro del Levantamiento: sucursal, texto (producto, SKU, código o persona) y «qué revisar»
+ *  ('' todas · 'inconsistencia' cualquier cosa que no cuadra · 'precio' solo precio distinto · 'nuevo' productos nuevos). */
+export function filtrarLevantamiento(lista, { sede = '', q = '', revisar = '' } = {}) {
+  const t = String(q ?? '').trim().toLowerCase()
+  return (lista ?? []).filter(x => (!sede || x.sede_id === sede)
+    && (!t || [x.producto, x.sku, x.codigo, x.persona].some(v => String(v ?? '').toLowerCase().includes(t)))
+    && (!revisar
+      || (revisar === 'inconsistencia' && tieneInconsistencia(x))
+      || (revisar === 'precio' && inconsistenciasDe(x.inconsistencias).some(i => i.campo === 'precio'))
+      || (revisar === 'nuevo' && !!x.nuevo)))
+}
