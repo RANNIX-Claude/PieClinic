@@ -59,3 +59,25 @@ test('rutas y enlaces', () => {
   assert.equal(rutaFoto('org', 'sede', 'productos', 'Foto Caja 1.JPG'), 'org/sede/productos/foto-caja-1.jpg')
   assert.equal(enlaceRegistro('https://pieclinic.netlify.app/', 'abc'), 'https://pieclinic.netlify.app/app/registro-inventario?liga=abc')
 })
+
+test('inconsistencias de la captura y filtro del levantamiento', async () => {
+  const { inconsistenciasDe, tieneInconsistencia, filtrarLevantamiento } = await import('./inventarioMovil.js')
+  const inc = [{ campo: 'precio', mensaje: 'no coincide', esperado: '350', capturado: '3500' }]
+  assert.deepEqual(inconsistenciasDe(inc), [{ campo: 'precio', etiqueta: 'Precio', capturado: '3500', esperado: '350', mensaje: 'no coincide' }])
+  assert.equal(inconsistenciasDe(JSON.stringify(inc)).length, 1)
+  assert.deepEqual(inconsistenciasDe(null), [])
+  assert.equal(inconsistenciasDe('no es json').length, 0)
+  assert.equal(inconsistenciasDe([{ campo: 'color', mensaje: 'Gris' }])[0].etiqueta, 'Color')
+  assert.equal(tieneInconsistencia({ con_inconsistencia: false, inconsistencias: [] }), false)
+  assert.equal(tieneInconsistencia({ con_inconsistencia: true }), true)
+  const lev = [
+    { id: 1, sede_id: 'a', producto: 'Faja', persona: 'Luis', con_inconsistencia: true, inconsistencias: inc },
+    { id: 2, sede_id: 'a', producto: 'Rodillera', persona: 'Irma', con_inconsistencia: true, inconsistencias: [{ campo: 'color', mensaje: 'x' }] },
+    { id: 3, sede_id: 'b', producto: 'Plantilla', persona: 'María', nuevo: true, inconsistencias: [] },
+  ]
+  assert.deepEqual(filtrarLevantamiento(lev, { revisar: 'inconsistencia' }).map(x => x.id), [1, 2])
+  assert.deepEqual(filtrarLevantamiento(lev, { revisar: 'precio' }).map(x => x.id), [1])
+  assert.deepEqual(filtrarLevantamiento(lev, { revisar: 'nuevo' }).map(x => x.id), [3])
+  assert.deepEqual(filtrarLevantamiento(lev, { sede: 'a', q: 'irma' }).map(x => x.id), [2])
+  assert.equal(filtrarLevantamiento(lev).length, 3)
+})

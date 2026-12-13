@@ -10,13 +10,14 @@ import { usePermiso } from '../../../lib/permisos'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
-import { resumenSucursal, totalesAvance, enlaceRegistro, ESTADO_VENTA, CRUCE_FOLIO } from '../../../lib/plataforma/inventarioMovil'
+import { resumenSucursal, totalesAvance, enlaceRegistro, ESTADO_VENTA, CRUCE_FOLIO, inconsistenciasDe } from '../../../lib/plataforma/inventarioMovil'
 import PageHeader from '../../../components/ui/PageHeader'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import Productividad from '../../../components/inventarioMovil/Productividad'
 import { msgError } from './comun'
+import FichaCapturaMovil from './FichaCapturaMovil'
 import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const PESTAÑAS = [['avance', 'Avance'], ['productividad', 'Productividad'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['precios', 'Precios'], ['ventas', 'Ventas']]
@@ -50,7 +51,8 @@ export default function InventarioMovilAdmin() {
   const [lev, setLev] = useState([])
   const [levSede, setLevSede] = useState('')
   const [levQ, setLevQ] = useState('')
-  const [levInc, setLevInc] = useState('')     // '' todas · 'si' solo con inconsistencia · 'no' sin inconsistencia
+  const [levInc, setLevInc] = useState('')     // '' todas · 'si' con inconsistencia · 'precio' solo precio distinto · 'nuevo' productos nuevos · 'no' sin inconsistencia
+  const [ficha, setFicha] = useState(null)     // captura abierta en la ficha (imagen 1 y 2)
 
   const cargar = useCallback(async () => {
     const [a, p, pl, pr, v, lv] = await Promise.all([rpc('invm_avance'), esAdmin ? rpc('invm_pendientes') : { data: [] }, esAdmin ? rpc('invm_personal') : { data: [] }, rpc('invm_precios_lista', { p_estado: 'pendiente' }), rpc('invm_ventas_lista', { p_estado: null }), rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 })])
@@ -74,7 +76,7 @@ export default function InventarioMovilAdmin() {
   const copiar = async t => { try { await navigator.clipboard.writeText(urlLiga(t)); toast.success('Liga copiada') } catch { toast.error('No se pudo copiar') } }
   const whatsapp = (sede, t) => window.open(`https://wa.me/?text=${encodeURIComponent(`Hola, para contar el inventario de ${sede} regístrate aquí: ${urlLiga(t)}`)}`, '_blank', 'noopener')
   const verFoto = async path => { const u = await urlFirmada(BUCKETS.invMovil, path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto') }
-  const levFiltrado = useMemo(() => { const q = levQ.trim().toLowerCase(); return lev.filter(x => (!levSede || x.sede_id === levSede) && (!levInc || (levInc === 'si') === !!x.con_inconsistencia) && (!q || [x.producto, x.sku, x.codigo, x.persona].some(t => (t ?? '').toLowerCase().includes(q)))) }, [lev, levSede, levQ, levInc])
+  const levFiltrado = useMemo(() => { const q = levQ.trim().toLowerCase(); return lev.filter(x => (!levSede || x.sede_id === levSede) && (!levInc || (levInc === 'precio' ? inconsistenciasDe(x.inconsistencias).some(i => i.campo === 'precio') : levInc === 'nuevo' ? !!x.nuevo : (levInc === 'si') === !!x.con_inconsistencia)) && (!q || [x.producto, x.sku, x.codigo, x.persona].some(t => (t ?? '').toLowerCase().includes(q)))) }, [lev, levSede, levQ, levInc])
   const tLev = useTablaOrdenable(levFiltrado, COLS_LEV)
   const totInc = useMemo(() => lev.filter(x => x.con_inconsistencia).length, [lev])
   const exportarLev = () => {
@@ -222,7 +224,7 @@ export default function InventarioMovilAdmin() {
       {tab === 'levantamiento' && (<>
         <div className="card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
           <select aria-label="Sucursal" value={levSede} onChange={e => setLevSede(e.target.value)}><option value="">Todas las sucursales</option>{avance.map(f => <option key={f.sede_id} value={f.sede_id}>{f.sede}</option>)}</select>
-          <select aria-label="Inconsistencias" value={levInc} onChange={e => setLevInc(e.target.value)}><option value="">Todas las capturas</option><option value="si">⚠ Con inconsistencia ({totInc})</option><option value="no">Sin inconsistencia</option></select>
+          <select aria-label="Inconsistencias" value={levInc} onChange={e => setLevInc(e.target.value)}><option value="">Todas las capturas</option><option value="si">⚠ Con inconsistencia ({totInc})</option><option value="precio">Solo precio distinto a la etiqueta</option><option value="nuevo">Solo productos nuevos</option><option value="no">Sin inconsistencia</option></select>
           <input aria-label="Buscar" placeholder="Buscar producto, código o persona" value={levQ} onChange={e => setLevQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>{levFiltrado.length} capturas · {levFiltrado.reduce((t, x) => t + (Number(x.importe) || 0), 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span>
           <button className="btn ghost" disabled={!levFiltrado.length} onClick={exportarLev}>Exportar CSV</button>
@@ -233,12 +235,12 @@ export default function InventarioMovilAdmin() {
             <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead><tr style={{ textAlign: 'left' }}>{COLS_LEV.map(c => <ThCol key={c.key} t={tLev} k={c.key} />)}<th></th></tr></thead>
               <tbody>{tLev.visibles.map(x => (
-                <tr key={x.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)', background: x.con_inconsistencia ? 'color-mix(in srgb, #f59e0b 10%, transparent)' : undefined }}>
+                <tr key={x.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)', background: x.con_inconsistencia ? 'color-mix(in srgb, #f59e0b 10%, transparent)' : undefined, cursor: 'pointer' }} onClick={() => setFicha(x)} title="Ver el registro y sus fotos">
                   <td>{fechaCorta(x.hora)}</td><td>{x.sede}</td>
                   <td style={{ minWidth: 240 }}>{x.producto}{x.nuevo && <b style={{ color: 'var(--bd-a-fg)', marginLeft: 6, fontSize: 11 }}>NUEVO</b>}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{[x.sku || x.codigo, x.proveedor && `Prov. ${x.proveedor}`].filter(Boolean).join(' · ')}</div>
                     {x.con_inconsistencia && <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 11.5, color: '#b45309' }}>{(x.inconsistencias ?? []).map((i, k) => <li key={k}>⚠ {i.mensaje}</li>)}</ul>}</td>
                   <td>{x.cantidad}</td><td>{x.precio_observado != null ? moneda(x.precio_observado) : '—'}</td><td>{x.importe != null ? moneda(x.importe) : '—'}</td><td>{x.existencia_sistema}</td><td>{x.persona}</td>
-                  <td>{x.foto_path && <button className="btn ghost" onClick={() => verFoto(x.foto_path)}>Foto</button>}{x.foto_atras_path && <button className="btn ghost" onClick={() => verFoto(x.foto_atras_path)}>Atrás</button>}{(x.modelo || x.talla || x.color) && <div className="hint" style={{ fontSize: 11 }}>{[x.modelo && `Mod. ${x.modelo}`, x.talla && `Talla ${x.talla}`, x.color].filter(Boolean).join(' · ')}</div>}</td>
+                  <td onClick={e => e.stopPropagation()}><button className="btn" onClick={() => setFicha(x)}>Ver</button>{x.foto_path && <button className="btn ghost" onClick={() => verFoto(x.foto_path)}>Foto</button>}{x.foto_atras_path && <button className="btn ghost" onClick={() => verFoto(x.foto_atras_path)}>Atrás</button>}{(x.modelo || x.talla || x.color) && <div className="hint" style={{ fontSize: 11 }}>{[x.modelo && `Mod. ${x.modelo}`, x.talla && `Talla ${x.talla}`, x.color].filter(Boolean).join(' · ')}</div>}</td>
                 </tr>))}
                 {!tLev.visibles.length && <tr><td colSpan={9} style={{ color: 'var(--muted)', padding: 8 }}>Ninguna captura con esos filtros de columna.</td></tr>}</tbody>
             </table>
@@ -266,6 +268,7 @@ export default function InventarioMovilAdmin() {
             </div>))}
         </div>
       )}
+      {ficha && <FichaCapturaMovil captura={ficha} lista={tLev.visibles} onCambiar={setFicha} onClose={() => setFicha(null)} />}
       {dialogo}
     </div>
   )
