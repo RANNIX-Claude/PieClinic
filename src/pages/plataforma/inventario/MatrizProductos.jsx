@@ -12,13 +12,14 @@ import { rpc } from '../../../lib/api'
 import { moneda, fechaHora } from '../../../lib/formato'
 import {
   discrepancia, pendientePrecio, tieneFoto, grupoPrecio, estadisticasPrecio, precioSospechoso,
-  preciosSucursal, filtrarMatriz, posiblesDuplicados, sugerirConservar,
+  preciosSucursal, filtrarMatriz, posiblesDuplicados, sugerirConservar, ordenarMatriz, filtrarColumnas, distribucion, nSucursales,
 } from '../../../lib/plataforma/saneamiento'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import Modal from '../../../components/ui/Modal'
 import MenuExportar from '../../../components/ui/MenuExportar'
 import { msgError } from './comun'
+import DetalleDiferencia from './DetalleDiferencia'
 
 const num = v => Number(v ?? 0)
 const ROJO = 'var(--red, #b91c1c)', AMARILLO = '#b45309'
@@ -107,15 +108,31 @@ function Fusionar({ par, sedesNombre, onCerrar, onHecho }) {
 
 /** Celda de una sucursal: precio grande, existencia chica, quién capturó en el título (cursor) y al tocar. */
 function Celda({ s, rojo }) {
-  const [ver, setVer] = useState(false)
   if (!s) return <td style={{ borderLeft: '1px solid var(--border, #e5e7eb)' }} />
   const quien = `${s.capturo ?? '—'} · ${fechaHora(s.fecha)}`
   return (
-    <td title={`Capturó: ${quien}`} onClick={() => setVer(v => !v)} style={{ textAlign: 'right', whiteSpace: 'nowrap', borderLeft: '1px solid var(--border, #e5e7eb)', cursor: 'pointer', color: rojo ? ROJO : undefined }}>
+    <td title={`Capturó: ${quien}`} style={{ textAlign: 'right', whiteSpace: 'nowrap', borderLeft: '1px solid var(--border, #e5e7eb)', color: rojo ? ROJO : undefined }}>
       <b>{num(s.precio) > 0 ? moneda(s.precio) : <span style={{ color: ROJO }}>sin precio</span>}</b>
       <div style={{ fontSize: 11, color: 'var(--muted)' }}>{num(s.piezas)} pzas{s.existencia != null ? ` · exist. ${num(s.existencia)}` : ''}</div>
-      {ver && <div style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'normal' }}>{quien}</div>}
+      <div style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'normal' }}>{s.capturo ?? ''}</div>
     </td>)
+}
+
+// Encabezado que ordena (clic: ▲ ascendente, ▼ descendente, tercer clic quita el orden) y combo de filtro de su columna.
+// Van fuera del componente para que no se vuelvan a montar en cada render.
+function Th({ c, col, st, children }) {
+  const activo = c.orden.col === col
+  return (
+    <th style={{ ...st, cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => c.ordenarPor(col)} title="Ordenar por esta columna" aria-sort={activo ? (c.orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      {children} <span style={{ color: activo ? 'var(--primary, #6d28d9)' : 'var(--muted)', fontSize: 10 }}>{activo ? (c.orden.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>
+    </th>)
+}
+function Combo({ c, k, opciones }) {
+  return (
+    <select aria-label={`Filtro ${k}`} value={c.fc[k] ?? ''} onChange={e => c.setFc(o => ({ ...o, [k]: e.target.value }))}
+      style={{ width: '100%', minWidth: 0, fontSize: 11.5, padding: '2px 4px', fontWeight: 400, background: c.fc[k] ? 'rgba(109,40,217,.08)' : undefined }}>
+      <option value="">Todos</option>{opciones.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+    </select>)
 }
 
 export default function MatrizProductos() {
@@ -128,6 +145,7 @@ export default function MatrizProductos() {
   const [q, setQ] = useState({ texto: '', discrepancia: false, pendiente: false, sinFoto: false, categoria: '', sede: '', capturo: '' })
   const [precioDe, setPrecioDe] = useState(null)
   const [fusion, setFusion] = useState(null)
+  const [detalle, setDetalle] = useState(null)   // renglón cuyo detalle de registros involucrados está abierto
   const [lote, setLote] = useState({})          // id → precio escrito en «Pendientes de precio»
   const [ocupado, setOcupado] = useState(false)
   const [limite, setLimite] = useState(300)
@@ -148,7 +166,15 @@ export default function MatrizProductos() {
   const stats = useMemo(() => estadisticasPrecio(filas ?? []), [filas])
   const categorias = useMemo(() => [...new Set((filas ?? []).map(f => grupoPrecio(f) ?? 'Sin clasificar'))].sort((a, b) => a.localeCompare(b, 'es')), [filas])
   const personas = useMemo(() => [...new Set((filas ?? []).flatMap(f => [f.creado_por, ...(f.sedes ?? []).map(s => s.capturo)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')), [filas])
-  const visibles = useMemo(() => filtrarMatriz(filas, q), [filas, q])
+  const [orden, setOrden] = useState({ col: '', dir: 'asc' })   // clic en el encabezado: ascendente → descendente → sin orden
+  const [fc, setFc] = useState({})                               // combos de filtro bajo los encabezados
+  const visibles = useMemo(() => ordenarMatriz(filtrarColumnas(filtrarMatriz(filas, q), fc), orden), [filas, q, fc, orden])
+  const distrib = useMemo(() => distribucion(filtrarMatriz(filas, q)), [filas, q])
+  const marcas = useMemo(() => [...new Set((filas ?? []).map(f => f.marca || 'Sin marca'))].sort((a, b) => a.localeCompare(b, 'es')), [filas])
+  const quienes = useMemo(() => [...new Set((filas ?? []).map(f => f.creado_por ?? '—'))].sort((a, b) => a.localeCompare(b, 'es')), [filas])
+  const maxN = useMemo(() => Math.max(1, ...(filas ?? []).map(nSucursales)), [filas])
+  const ordenarPor = col => setOrden(o => o.col !== col ? { col, dir: 'asc' } : o.dir === 'asc' ? { col, dir: 'desc' } : { col: '', dir: 'asc' })
+  const filtrosActivos = Object.values(fc).filter(Boolean).length
   const pendientes = useMemo(() => (filas ?? []).filter(f => f.estado !== 'pausado' && pendientePrecio(f)), [filas])
   const duplicados = useMemo(() => (pestana === 'duplicados' ? posiblesDuplicados(filas) : []), [filas, pestana])
   const cifras = useMemo(() => {
@@ -158,13 +184,13 @@ export default function MatrizProductos() {
 
   const exportar = () => {
     const columnas = ['ID interno', 'Código', 'Estado del código', 'Marca', 'Modelo', 'Nombre', 'Nombre original', 'Línea / tipo', 'Capturado por', 'Fecha de captura', 'Sucursal de origen', 'Precio de catálogo', 'Estado del precio',
-      ...sedes.flatMap(s => [`${corto(s.nombre)} precio`, `${corto(s.nombre)} piezas`, `${corto(s.nombre)} capturó`]), 'Diferencia $', 'Diferencia %', 'Con foto']
+      ...sedes.flatMap(s => [`${corto(s.nombre)} precio`, `${corto(s.nombre)} piezas`, `${corto(s.nombre)} capturó`]), 'Diferencia $', 'Diferencia %', 'Con foto', 'Sucursales donde está']
     const filasX = visibles.map(f => {
       const d = discrepancia(f), por = Object.fromEntries((f.sedes ?? []).map(s => [s.sede_id, s]))
       return [f.folio ?? f.id, f.codigo || f.sku || '', ESTADO_CODIGO[f.codigo_estado] ?? 'válido', f.marca ?? '', f.modelo ?? '', f.nombre, f.nombre_original ?? '', grupoPrecio(f) ?? '', f.creado_por ?? '', fechaHora(f.creado_en), corto(f.sede_origen ?? ''),
         num(f.precio_catalogo) > 0 ? num(f.precio_catalogo) : '', pendientePrecio(f) ? 'Pendiente de precio' : d ? 'Precios distintos' : 'OK',
         ...sedes.flatMap(s => { const x = por[s.id]; return x ? [num(x.precio) > 0 ? num(x.precio) : '', num(x.piezas), x.capturo ?? ''] : ['', '', ''] }),
-        d ? d.dif : '', d ? d.pct : '', tieneFoto(f) ? 'Sí' : 'No']
+        d ? d.dif : '', d ? d.pct : '', tieneFoto(f) ? 'Sí' : 'No', nSucursales(f)]
     })
     return { columnas, filas: filasX }
   }
@@ -186,6 +212,7 @@ export default function MatrizProductos() {
 
   if (error) return <div className="card" style={{ color: 'var(--red)' }}>{error}</div>
   const fil = (k, v) => setQ(o => ({ ...o, [k]: v }))
+  const ctx = { orden, ordenarPor, fc, setFc }
   return (
     <div className="pagina">
       <PageHeader titulo="Matriz de productos por sucursal" subtitulo="Un renglón por producto del catálogo central y una columna por sucursal. El precio es del producto: si dos sucursales capturaron precios distintos el renglón sale en rojo y se resuelve eligiendo el precio correcto para todas." />
@@ -216,14 +243,41 @@ export default function MatrizProductos() {
           <span style={{ fontSize: 13, color: 'var(--muted)' }}>{visibles.length} de {filas.length}</span>
           <MenuExportar obtener={exportar} nombre="matriz_productos_sucursal" entidad="productos" titulo="Matriz de productos por sucursal" deshabilitado={!visibles.length} />
         </div>
+        <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'stretch', fontSize: 12.5 }}>
+          <div style={{ fontWeight: 700, alignSelf: 'center' }}>Distribución<div style={{ fontWeight: 400, fontSize: 11, color: 'var(--muted)' }}>de los inventarios capturados</div></div>
+          {distrib.sedes.map(x => (
+            <button key={x.sede_id} className="btn o" style={{ textAlign: 'left', fontWeight: 400, display: 'block', padding: '6px 10px', outline: fc[`sede:${x.sede_id}`] === 'capturado' ? '2px solid var(--primary, #6d28d9)' : undefined }}
+              title="Ver solo lo capturado en esta sucursal" onClick={() => setFc(o => ({ ...o, [`sede:${x.sede_id}`]: o[`sede:${x.sede_id}`] === 'capturado' ? '' : 'capturado' }))}>
+              <b>{corto(sedesNombre[x.sede_id] ?? 'Sucursal')}</b><div>{x.productos} productos · {x.piezas.toLocaleString('es-MX')} pzas</div><div style={{ color: 'var(--muted)' }}>{x.soloAqui} solo aquí</div>
+            </button>))}
+          <span style={{ borderLeft: '1px solid var(--border, #e5e7eb)' }} />
+          {distrib.porN.map(x => (
+            <button key={x.n} className="btn o" style={{ fontWeight: 400, padding: '6px 10px', outline: fc.nsuc === String(x.n) ? '2px solid var(--primary, #6d28d9)' : undefined }}
+              onClick={() => setFc(o => ({ ...o, nsuc: o.nsuc === String(x.n) ? '' : String(x.n) }))}>
+              <b>{x.productos}</b> en {x.n === 1 ? '1 sola sucursal' : `${x.n} sucursales`}
+            </button>))}
+        </div>
         <div className="card" style={{ overflow: 'auto', maxHeight: '70vh', padding: 0 }}>
           <table style={{ fontSize: 12.5, borderCollapse: 'separate', borderSpacing: 0, minWidth: 900 }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--card, #fff)' }}><tr style={{ textAlign: 'left' }}>
-              <th style={{ ...fijo(0, 80), zIndex: 3 }}>ID</th><th style={{ ...fijo(80, 130), zIndex: 3 }}>Código</th><th style={{ ...fijo(210, 120), zIndex: 3 }}>Marca / modelo</th>
-              <th style={{ ...fijo(330, 220), zIndex: 3 }}>Nombre</th><th style={{ ...fijo(550, 130), zIndex: 3 }}>Capturó</th><th style={{ ...fijo(680, 100), zIndex: 3, borderRight: '2px solid var(--border, #e5e7eb)' }}>Origen</th>
-              <th style={{ textAlign: 'right' }}>Catálogo</th>
-              {sedes.map(s => <th key={s.id} style={{ textAlign: 'right', borderLeft: '1px solid var(--border, #e5e7eb)' }}>{corto(s.nombre)}</th>)}
-              <th>Diferencia</th>{esAdmin && <th />}
+              <Th c={ctx} col="id" st={{ ...fijo(0, 80), zIndex: 3 }}>ID</Th><Th c={ctx} col="codigo" st={{ ...fijo(80, 130), zIndex: 3 }}>Código / SKU</Th><Th c={ctx} col="marca" st={{ ...fijo(210, 120), zIndex: 3 }}>Marca / modelo</Th>
+              <Th c={ctx} col="nombre" st={{ ...fijo(330, 220), zIndex: 3 }}>Nombre</Th><Th c={ctx} col="capturo" st={{ ...fijo(550, 130), zIndex: 3 }}>Capturó</Th><Th c={ctx} col="origen" st={{ ...fijo(680, 100), zIndex: 3, borderRight: '2px solid var(--border, #e5e7eb)' }}>Origen</Th>
+              <Th c={ctx} col="catalogo" st={{ textAlign: 'right' }}>Catálogo</Th>
+              {sedes.map(s => <Th c={ctx} key={s.id} col={`sede:${s.id}`} st={{ textAlign: 'right', borderLeft: '1px solid var(--border, #e5e7eb)' }}>{corto(s.nombre)}</Th>)}
+              <Th c={ctx} col="dif">Diferencia</Th><Th c={ctx} col="nsuc" st={{ textAlign: 'center' }}>Sucursales</Th>{esAdmin && <th />}
+            </tr>
+            <tr className="matriz-filtros">
+              <th style={{ ...fijo(0, 80), zIndex: 3 }} />
+              <th style={{ ...fijo(80, 130), zIndex: 3 }}><Combo c={ctx} k="codigo" opciones={[['valido', 'EAN válido'], ['interno', 'Interno'], ['sku', 'SKU proveedor'], ['por_confirmar', 'Por confirmar'], ['sin_codigo', 'Sin código']]} /></th>
+              <th style={{ ...fijo(210, 120), zIndex: 3 }}><Combo c={ctx} k="marca" opciones={marcas.map(m => [m, m])} /></th>
+              <th style={{ ...fijo(330, 220), zIndex: 3 }}>{filtrosActivos > 0 && <button className="btn sm o" onClick={() => setFc({})}>Quitar filtros ({filtrosActivos})</button>}</th>
+              <th style={{ ...fijo(550, 130), zIndex: 3 }}><Combo c={ctx} k="capturo" opciones={quienes.map(m => [m, m])} /></th>
+              <th style={{ ...fijo(680, 100), zIndex: 3, borderRight: '2px solid var(--border, #e5e7eb)' }}><Combo c={ctx} k="origen" opciones={sedes.map(x => [x.id, corto(x.nombre)])} /></th>
+              <th><Combo c={ctx} k="catalogo" opciones={[['con', 'Con precio'], ['sin', 'Sin precio']]} /></th>
+              {sedes.map(x => <th key={x.id} style={{ borderLeft: '1px solid var(--border, #e5e7eb)' }}><Combo c={ctx} k={`sede:${x.id}`} opciones={[['capturado', 'Capturado'], ['no', 'No capturado'], ['con_precio', 'Con precio'], ['sin_precio', 'Sin precio']]} /></th>)}
+              <th><Combo c={ctx} k="dif" opciones={[['con', 'Con diferencia'], ['sin', 'Sin diferencia']]} /></th>
+              <th><Combo c={ctx} k="nsuc" opciones={[['1', 'Solo en 1 (únicos)'], ['2+', 'En 2 o más'], ...Array.from({ length: Math.max(0, maxN - 1) }, (_, i) => [String(i + 2), `En ${i + 2}`])]} /></th>
+              {esAdmin && <th />}
             </tr></thead>
             <tbody>{visibles.slice(0, limite).map(f => {
               const d = discrepancia(f), pend = pendientePrecio(f), sos = !pend && precioSospechoso(f, stats), sinFoto = !tieneFoto(f)
@@ -231,12 +285,13 @@ export default function MatrizProductos() {
               const por = Object.fromEntries((f.sedes ?? []).map(s => [s.sede_id, s]))
               const bg = { background: fondo ? `linear-gradient(${fondo}, ${fondo}), var(--card, #fff)` : 'var(--card, #fff)' }
               return (
-                <tr key={f.id} style={{ background: fondo, borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top' }}>
+                <tr key={f.id} onClick={() => setDetalle(f)} title="Abrir la cédula con fotos para validar y corregir" style={{ cursor: 'pointer', background: fondo, borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top' }}>
                   <td style={{ ...fijo(0, 80), ...bg }}>{f.folio ?? String(f.id).slice(0, 8)}</td>
                   <td style={{ ...fijo(80, 130), ...bg, wordBreak: 'break-all' }}>{f.codigo || f.sku || '—'}
+                    {f.codigo && f.sku && f.sku !== f.codigo && <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>SKU {f.sku}</div>}
                     {ESTADO_CODIGO[f.codigo_estado] && <div style={{ fontSize: 10.5, color: f.codigo_estado === 'por_confirmar' ? ROJO : 'var(--muted)', fontWeight: 600 }}>{ESTADO_CODIGO[f.codigo_estado]}</div>}</td>
                   <td style={{ ...fijo(210, 120), ...bg }}>{f.marca || '—'}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{f.modelo}</div></td>
-                  <td style={{ ...fijo(330, 220), ...bg }}><b>{f.nombre}</b>
+                  <td style={{ ...fijo(330, 220), ...bg }}><b style={{ textDecoration: d ? 'underline' : undefined }}>{f.nombre}</b>
                     {f.nombre_original && <div style={{ fontSize: 11, color: 'var(--muted)' }}>orig.: {f.nombre_original}</div>}
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', fontSize: 10.5, fontWeight: 700 }}>
                       {pend && <span style={{ color: ROJO }}>PENDIENTE DE PRECIO</span>}
@@ -248,8 +303,10 @@ export default function MatrizProductos() {
                   <td style={{ ...fijo(680, 100), ...bg, borderRight: '2px solid var(--border, #e5e7eb)' }}>{corto(sedesNombre[f.sede_origen_id] ?? f.sede_origen) || '—'}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{num(f.precio_catalogo) > 0 ? moneda(f.precio_catalogo) : <span style={{ color: ROJO }}>—</span>}</td>
                   {sedes.map(s => <Celda key={s.id} s={por[s.id]} rojo={!!d} />)}
-                  <td style={{ whiteSpace: 'nowrap', color: d ? ROJO : undefined, fontWeight: d ? 700 : 400 }}>{d ? <>{moneda(d.dif)}<div style={{ fontSize: 11 }}>{d.pct} %</div></> : ''}</td>
-                  {esAdmin && <td>{(d || pend || sos) && <button className="btn sm o" onClick={() => setPrecioDe(f)}>Fijar precio</button>}</td>}
+                  <td style={{ whiteSpace: 'nowrap', color: d ? ROJO : undefined, fontWeight: d ? 700 : 400 }}>{d ? <>{moneda(d.dif)}<div style={{ fontSize: 11 }}>{d.pct} %</div>
+                    <button className="btn sm o" style={{ marginTop: 4 }} onClick={e => { e.stopPropagation(); setDetalle(f) }}>Ver detalle</button></> : ''}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }} title={(f.sedes ?? []).map(x => corto(sedesNombre[x.sede_id])).join(', ')}>{nSucursales(f)}</td>
+                  {esAdmin && <td>{(d || pend || sos) && <button className="btn sm o" onClick={e => { e.stopPropagation(); setPrecioDe(f) }}>Fijar precio</button>}</td>}
                 </tr>)
             })}</tbody>
           </table>
@@ -266,7 +323,7 @@ export default function MatrizProductos() {
             <thead><tr style={{ textAlign: 'left' }}><th>Producto</th><th>Código</th><th>Línea</th><th>Sucursales</th><th>Precio</th></tr></thead>
             <tbody>{pendientes.slice(0, limite).map(f => (
               <tr key={f.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)' }}>
-                <td><b>{f.nombre}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{f.marca} {f.modelo}</div></td>
+                <td onClick={() => setDetalle(f)} style={{ cursor: 'pointer' }} title="Abrir la cédula con fotos"><b style={{ textDecoration: 'underline dotted' }}>{f.nombre}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{f.folio} · {f.marca} {f.modelo}</div></td>
                 <td>{f.codigo || f.sku || '—'}</td><td>{grupoPrecio(f) ?? '—'}</td>
                 <td>{(f.sedes ?? []).map(s => `${corto(sedesNombre[s.sede_id])} (${num(s.piezas)})`).join(', ') || '—'}</td>
                 <td><input aria-label={`Precio de ${f.nombre}`} inputMode="decimal" placeholder="$" disabled={!esAdmin} value={lote[f.id] ?? ''} onChange={e => setLote(o => ({ ...o, [f.id]: e.target.value }))} style={{ width: 100 }} /></td>
@@ -291,6 +348,7 @@ export default function MatrizProductos() {
         </div>
       )}
       {precioDe && <PrecioUnico f={precioDe} sedesNombre={sedesNombre} onCerrar={() => setPrecioDe(null)} onHecho={() => { setPrecioDe(null); cargar() }} />}
+      {detalle && <DetalleDiferencia f={detalle} sedesNombre={sedesNombre} puedeFijar={esAdmin} onFijarPrecio={x => { setDetalle(null); setPrecioDe(x) }} onCerrar={() => setDetalle(null)} onCorregido={() => { setDetalle(null); cargar() }} />}
       {fusion && <Fusionar par={fusion} sedesNombre={sedesNombre} onCerrar={() => setFusion(null)} onHecho={() => { setFusion(null); cargar() }} />}
     </div>
   )

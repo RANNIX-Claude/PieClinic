@@ -13,6 +13,7 @@ import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import MenuExportar from '../../../components/ui/MenuExportar'
 import { msgError } from './comun'
+import DetalleDiferencia from './DetalleDiferencia'
 
 const corto = n => String(n ?? '').replace(/^Pie Clinic\s*/i, '')
 
@@ -32,6 +33,7 @@ export default function SaneamientoCatalogo() {
   const [error, setError] = useState(null)
   const [todo, setTodo] = useState(false)
   const [abierta, setAbierta] = useState('sinPrecio')
+  const [ver, setVer] = useState(null)   // producto cuyo registro / cédula está abierto (clic en el renglón)
   const cargar = async () => {
     setFilas(null)
     const { data, error: e } = await rpc('inv_matriz_productos', { p_todo: todo })
@@ -46,10 +48,11 @@ export default function SaneamientoCatalogo() {
     const suc = f => (f.sedes ?? []).map(s => nombreSede[s.sede_id] ?? corto(s.sede)).join(', ')
     const base = f => [f.folio ?? f.id, f.codigo || f.sku || '', f.nombre, f.marca ?? '', grupoPrecio(f) ?? '', suc(f), f.creado_por ?? '']
     const cab = ['ID', 'Código', 'Nombre', 'Marca', 'Línea', 'Sucursales', 'Capturó']
-    if (k === 'duplicados') return { columnas: ['Producto A', 'Código A', 'Producto B', 'Código B', 'Similitud %', 'Motivos'], filas: rep.duplicados.map(d => [d.a.nombre, d.a.codigo || '', d.b.nombre, d.b.codigo || '', d.puntos, d.motivos.join(' · ')]) }
+    if (k === 'duplicados') return { columnas: ['Producto A', 'Código A', 'Producto B', 'Código B', 'Similitud %', 'Motivos'], filas: rep.duplicados.map(d => [d.a.nombre, d.a.codigo || '', d.b.nombre, d.b.codigo || '', d.puntos, d.motivos.join(' · ')]), prods: rep.duplicados.map(d => d.a) }
     const extra = { precioSospechoso: ['Precio', 'Motivo'], codigos: ['Problema', 'Corrección sugerida', 'Por qué'], nombres: ['Problema', 'Corrección sugerida'], discrepancias: ['Detalle'], sinPrecio: ['Detalle'], sinFoto: ['Detalle'] }[k]
     return {
       columnas: [...cab, ...extra],
+      prods: rep[k].map(x => x.f),
       filas: rep[k].map(x => [...base(x.f), ...(k === 'precioSospechoso' ? [x.precio, x.detalle] : k === 'codigos' ? [x.detalle, x.sugerencia ?? '', x.motivo] : k === 'nombres' ? [x.detalle, x.sugerencia ?? ''] : [x.detalle])]),
     }
   }
@@ -68,7 +71,7 @@ export default function SaneamientoCatalogo() {
   const datos = renglones(abierta)
   return (
     <div className="pagina">
-      <PageHeader titulo="Reporte de saneamiento del catálogo" subtitulo="Todo lo que hay que corregir en lo capturado, en un solo reporte. Las correcciones se hacen en la Matriz de productos o en Validar captura." />
+      <PageHeader titulo="Reporte de saneamiento del catálogo" subtitulo="Todo lo que hay que corregir en lo capturado, en un solo reporte. Dé clic en un renglón: abre la cédula con las fotografías y ahí mismo se corrige o elimina el registro." />
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={todo} onChange={e => setTodo(e.target.checked)} /> Todo el catálogo (también lo no capturado)</label>
         <button className="btn sm o" onClick={cargar}><RefreshCw size={14} /> Actualizar</button>
@@ -93,12 +96,13 @@ export default function SaneamientoCatalogo() {
             <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
               <thead><tr style={{ textAlign: 'left' }}>{datos.columnas.map(c => <th key={c}>{c}</th>)}</tr></thead>
               <tbody>{datos.filas.slice(0, 500).map((r, i) => (
-                <tr key={i} style={{ borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top' }}>
+                <tr key={i} onClick={() => datos.prods?.[i] && setVer(datos.prods[i])} title="Abrir la cédula con fotos para validar y corregir" style={{ borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top', cursor: 'pointer' }}>
                   {r.map((v, j) => <td key={j} style={{ fontWeight: /Corrección/.test(datos.columnas[j]) ? 700 : undefined, color: /Corrección/.test(datos.columnas[j]) ? '#15803d' : undefined }}>{typeof v === 'number' && datos.columnas[j] === 'Precio' ? moneda(v) : String(v ?? '')}</td>)}
                 </tr>))}</tbody>
             </table>{datos.filas.length > 500 && <div style={{ fontSize: 12, color: 'var(--muted)', padding: 8 }}>Se muestran 500; la exportación lleva las {datos.filas.length}.</div>}</div>)}
         </div>
       </>}
+      {ver && <DetalleDiferencia f={ver} sedesNombre={Object.fromEntries((sedes ?? []).map(s => [s.id, s.nombre]))} onCerrar={() => setVer(null)} onCorregido={() => { setVer(null); cargar() }} />}
     </div>
   )
 }

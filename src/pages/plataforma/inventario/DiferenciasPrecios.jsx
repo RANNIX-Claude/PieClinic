@@ -12,6 +12,8 @@ import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import { useProveedores, useProductos, msgError } from './comun'
+import DetalleDiferencia from './DetalleDiferencia'
+import { fechaHora } from '../../../lib/formato'
 
 const num = v => Number(v ?? 0)
 
@@ -22,7 +24,7 @@ function Foto({ path }) {
   return <a href={url ?? '#'} target="_blank" rel="noopener noreferrer"><img src={url ?? undefined} alt="Foto del producto" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, background: 'var(--bg-soft, #f3f4f6)' }} /></a>
 }
 
-function Fila({ f, sedes, proveedores, categorias, esAdmin, onDecidido }) {
+function Fila({ f, sedes, proveedores, categorias, esAdmin, onDecidido, onVer }) {
   const precios = useMemo(() => [...new Set((f.sedes ?? []).map(s => num(s.precio)).filter(p => p > 0))].sort((a, b) => a - b), [f])
   const [elegido, setElegido] = useState(f.conflicto ? '' : String(precios[0] ?? f.precio_catalogo ?? ''))
   const [prov, setProv] = useState(f.proveedor_id ?? '')
@@ -43,16 +45,24 @@ function Fila({ f, sedes, proveedores, categorias, esAdmin, onDecidido }) {
   }
   const porSede = Object.fromEntries((f.sedes ?? []).map(s => [s.sede_id, s]))
   return (
-    <tr style={{ borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top' }}>
+    <tr style={{ borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top', background: f.conflicto ? 'rgba(220,38,38,.06)' : undefined }}>
       <td><Foto path={f.foto_path} /></td>
       <td style={{ minWidth: 220 }}>
         <b>{f.producto}</b>{f.nuevo && <b style={{ color: 'var(--bd-a-fg, #b45309)', marginLeft: 6, fontSize: 11 }}>NUEVO</b>}
-        <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{f.sku || f.codigo || ''}</div>
+        <div style={{ fontSize: 11.5, lineHeight: 1.45, marginTop: 2 }}>
+          <div><span style={{ color: 'var(--muted)' }}>ID:</span> <b>{f.folio ?? '—'}</b></div>
+          <div><span style={{ color: 'var(--muted)' }}>SKU:</span> {f.sku || '—'}</div>
+          <div><span style={{ color: 'var(--muted)' }}>Código de barras:</span> <b style={{ fontFamily: 'ui-monospace, monospace' }}>{f.codigo || '—'}</b></div>
+          {(f.marca || f.modelo) && <div style={{ color: 'var(--muted)' }}>{[f.marca, f.modelo].filter(Boolean).join(' · ')}</div>}
+        </div>
+        {f.conflicto && <div style={{ color: 'var(--red, #b91c1c)', fontWeight: 700, fontSize: 11, marginTop: 4 }}>PRECIO DISTINTO ENTRE SUCURSALES: {precios.map(p => moneda(p)).join(' vs ')}</div>}
+        <button className="btn sm o" style={{ marginTop: 6 }} onClick={() => onVer(f)}>Ver registros y fotos</button>
       </td>
       <td style={{ textAlign: 'right' }}>{f.precio_catalogo != null ? moneda(f.precio_catalogo) : '—'}</td>
       {sedes.map(s => { const x = porSede[s.id]; return (
         <td key={s.id} style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-          {x ? <><b>{x.precio != null ? moneda(x.precio) : 'sin precio'}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{num(x.piezas)} pzas</div></> : <span style={{ color: 'var(--muted)' }}>—</span>}
+          {x ? <><b style={{ color: f.conflicto ? 'var(--red, #b91c1c)' : undefined }}>{x.precio != null ? moneda(x.precio) : 'sin precio'}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{num(x.piezas)} pzas</div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'normal' }}>{x.persona ?? '—'}{x.hora ? ` · ${fechaHora(x.hora)}` : ''}</div></> : <span style={{ color: 'var(--muted)' }}>—</span>}
         </td>) })}
       {esAdmin && <td style={{ minWidth: 210 }}>
         {precios.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -78,11 +88,12 @@ export default function DiferenciasPrecios() {
   const { productos } = useProductos()
   const [filas, setFilas] = useState(null)
   const [error, setError] = useState(null)
-  const [filtro, setFiltro] = useState('todos')   // todos | conflictos | nuevos
+  const [filtro, setFiltro] = useState(null)   // todos | conflictos | nuevos · al cargar: «conflictos» si los hay (lo que pidió el dueño)
+  const [ver, setVer] = useState(null)
   const categorias = useMemo(() => [...new Set([...(productos ?? []).map(p => p.categoria), ...(filas ?? []).map(f => f.categoria)].filter(c => c && c !== 'Por clasificar'))].sort((a, b) => a.localeCompare(b, 'es')), [productos, filas])
   const cargar = async () => {
     const { data, error: e } = await rpc('invm_precios_diferencias')
-    if (e) setError(msgError(e)); else { setError(null); setFilas(data ?? []) }
+    if (e) setError(msgError(e)); else { setError(null); setFilas(data ?? []); setFiltro(fl => fl ?? ((data ?? []).some(f => f.conflicto) ? 'conflictos' : 'todos')) }
   }
   useEffect(() => { cargar() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,7 +102,7 @@ export default function DiferenciasPrecios() {
     for (const f of filas ?? []) for (const s of f.sedes ?? []) m.set(s.sede_id, { id: s.sede_id, nombre: s.sede })
     return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   }, [filas])
-  const visibles = useMemo(() => (filas ?? []).filter(f => filtro === 'todos' || (filtro === 'conflictos' ? f.conflicto : f.nuevo)), [filas, filtro])
+  const visibles = useMemo(() => (filas ?? []).filter(f => !filtro || filtro === 'todos' || (filtro === 'conflictos' ? f.conflicto : f.nuevo)), [filas, filtro])
   const nConf = (filas ?? []).filter(f => f.conflicto).length, nNuevos = (filas ?? []).filter(f => f.nuevo).length
 
   if (error) return <div className="card" style={{ color: 'var(--red)' }}>{error}</div>
@@ -109,7 +120,7 @@ export default function DiferenciasPrecios() {
             A cada uno elígele proveedor y categoría, confirma el precio (el que capturó la sucursal ya viene marcado) y «Guardar y dar de alta»: queda activo y listo para aplicar en el inventario inicial.</div>
         </div>)}
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select aria-label="Mostrar" value={filtro} onChange={e => setFiltro(e.target.value)}>
+        <select aria-label="Mostrar" value={filtro ?? 'todos'} onChange={e => setFiltro(e.target.value)}>
           <option value="todos">Todos ({(filas ?? []).length})</option><option value="conflictos">Solo precios distintos ({nConf})</option><option value="nuevos">Solo productos nuevos ({nNuevos})</option>
         </select>
         {nConf > 0 && <span style={{ color: '#b45309', display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><AlertTriangle size={14} /> «Aplicar» del inventario inicial no avanza en las sucursales con precios distintos.</span>}
@@ -118,10 +129,13 @@ export default function DiferenciasPrecios() {
         <div className="card" style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
             <thead><tr style={{ textAlign: 'left' }}><th /><th>Producto</th><th style={{ textAlign: 'right' }}>Catálogo</th>{sedes.map(s => <th key={s.id} style={{ textAlign: 'right' }}>{s.nombre.replace(/^Pie Clinic\s*/i, '')}</th>)}{esAdmin && <th>Decisión</th>}</tr></thead>
-            <tbody>{visibles.map(f => <Fila key={f.producto_id + (f.sedes ?? []).map(s => s.precio).join()} f={f} sedes={sedes} proveedores={proveedores} categorias={categorias} esAdmin={esAdmin} onDecidido={cargar} />)}</tbody>
+            <tbody>{visibles.map(f => <Fila key={f.producto_id + (f.sedes ?? []).map(s => s.precio).join()} f={f} sedes={sedes} proveedores={proveedores} categorias={categorias} esAdmin={esAdmin} onDecidido={cargar} onVer={setVer} />)}</tbody>
           </table>
         </div>
       )}
+      {ver && <DetalleDiferencia sedesNombre={Object.fromEntries(sedes.map(s => [s.id, s.nombre]))} onCerrar={() => setVer(null)} onCorregido={() => { setVer(null); cargar() }}
+        f={{ ...ver, id: ver.producto_id, nombre: ver.producto,
+             sedes: (ver.sedes ?? []).map(x => ({ ...x, capturo: x.persona, fecha: x.hora })) }} />}
     </div>
   )
 }

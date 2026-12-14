@@ -178,3 +178,82 @@ export function filtrarMatriz(filas, q = {}) {
     return true
   })
 }
+
+// ───────── Orden por columna, filtros por columna (combos) y distribución por sucursal (pedido del dueño, 2026-12-14) ─────────
+/** Sucursales distintas donde se capturó el producto. */
+export const nSucursales = f => new Set((f.sedes ?? []).map(s => s.sede_id)).size
+const capturaDe = (f, sede) => (f.sedes ?? []).find(s => s.sede_id === sede)
+
+/** Valor de una columna para ordenar. col: id | codigo | marca | nombre | capturo | origen | catalogo | dif | nsuc | sede:<id> */
+export function valorColumna(f, col) {
+  if (col?.startsWith('sede:')) { const s = capturaDe(f, col.slice(5)); return s ? (num(s.precio) > 0 ? num(s.precio) : 0) : null }
+  switch (col) {
+    case 'id': return f.folio ?? ''
+    case 'codigo': return f.codigo || f.sku || ''
+    case 'marca': return `${f.marca ?? ''} ${f.modelo ?? ''}`.trim()
+    case 'nombre': return f.nombre ?? ''
+    case 'capturo': return f.creado_en ?? ''
+    case 'origen': return f.sede_origen ?? ''
+    case 'catalogo': return num(f.precio_catalogo) > 0 ? num(f.precio_catalogo) : null
+    case 'dif': return discrepancia(f)?.dif ?? null
+    case 'nsuc': return nSucursales(f)
+    default: return null
+  }
+}
+
+/** Ordena sin mutar. Los vacíos (null / '') van siempre al final, en ambos sentidos. */
+export function ordenarMatriz(filas, orden) {
+  if (!orden?.col) return filas ?? []
+  const dir = orden.dir === 'desc' ? -1 : 1
+  return [...(filas ?? [])].sort((a, b) => {
+    const x = valorColumna(a, orden.col), y = valorColumna(b, orden.col)
+    const vx = x == null || x === '', vy = y == null || y === ''
+    if (vx || vy) return vx === vy ? 0 : vx ? 1 : -1
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true })) * dir
+  })
+}
+
+/**
+ * Filtros de columna (combos bajo los encabezados). fc = { marca, capturo, origen, catalogo: con|sin, dif: con|sin, nsuc: '1'..,
+ * codigo: valido|interno|sku|por_confirmar|sin_codigo, 'sede:<id>': capturado|no|con_precio|sin_precio }
+ */
+export function filtrarColumnas(filas, fc = {}) {
+  const act = Object.entries(fc).filter(([, v]) => v !== '' && v != null)
+  if (!act.length) return filas ?? []
+  return (filas ?? []).filter(f => act.every(([k, v]) => {
+    if (k.startsWith('sede:')) {
+      const s = capturaDe(f, k.slice(5))
+      return v === 'capturado' ? !!s : v === 'no' ? !s : v === 'con_precio' ? !!s && num(s.precio) > 0 : v === 'sin_precio' ? !!s && !(num(s.precio) > 0) : true
+    }
+    switch (k) {
+      case 'marca': return (f.marca || 'Sin marca') === v
+      case 'capturo': return (f.creado_por ?? '—') === v
+      case 'origen': return (f.sede_origen_id ?? '') === v
+      case 'catalogo': return v === 'con' ? num(f.precio_catalogo) > 0 : !(num(f.precio_catalogo) > 0)
+      case 'dif': return v === 'con' ? !!discrepancia(f) : !discrepancia(f)
+      case 'nsuc': return v === '2+' ? nSucursales(f) >= 2 : String(nSucursales(f)) === v
+      case 'codigo': return (f.codigo_estado ?? 'sin_codigo') === v
+      default: return true
+    }
+  }))
+}
+
+/** Distribución: por sucursal (productos, piezas, solo ahí) y cuántos productos están en 1, 2, 3… sucursales. */
+export function distribucion(filas) {
+  const porSede = new Map(), porN = new Map()
+  for (const f of filas ?? []) {
+    const n = nSucursales(f)
+    if (!n) continue
+    porN.set(n, (porN.get(n) ?? 0) + 1)
+    for (const s of f.sedes ?? []) {
+      const x = porSede.get(s.sede_id) ?? { sede_id: s.sede_id, productos: new Set(), piezas: 0, soloAqui: 0 }
+      if (!x.productos.has(f.id) && n === 1) x.soloAqui++
+      x.productos.add(f.id); x.piezas += num(s.piezas) ?? 0
+      porSede.set(s.sede_id, x)
+    }
+  }
+  return {
+    sedes: [...porSede.values()].map(x => ({ ...x, productos: x.productos.size })),
+    porN: [...porN.entries()].sort((a, b) => a[0] - b[0]).map(([n, productos]) => ({ n, productos })),
+  }
+}
