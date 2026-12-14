@@ -2,7 +2,8 @@
 // Un renglón por producto del catálogo central; columnas fijas (ID, código, marca y modelo, nombre, quién y cuándo, sucursal de origen)
 // y una columna por sucursal con el precio que capturó, la existencia y quién lo capturó (al pasar el cursor o tocar).
 // Regla del dueño: el precio es del PRODUCTO, no de la sucursal → dos precios distintos son SIEMPRE un error (renglón rojo).
-// Pestañas: Matriz · Pendientes de precio (resolver en lote) · Posibles duplicados (fusionar con confirmación).
+// Pestañas: Matriz · Pendientes de precio (resolver en lote) · Posibles duplicados (fusionar con confirmación)
+// · Equivalencias entre sucursales (mismo artículo con ID distinto) · Códigos internos (imprimir etiquetas para no duplicar).
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertTriangle, Camera, GitMerge, RefreshCw } from 'lucide-react'
@@ -20,6 +21,7 @@ import Modal from '../../../components/ui/Modal'
 import MenuExportar from '../../../components/ui/MenuExportar'
 import { msgError } from './comun'
 import DetalleDiferencia from './DetalleDiferencia'
+import { Equivalencias, CodigosInternos } from './EquivalenciasSucursales'
 
 const num = v => Number(v ?? 0)
 const ROJO = 'var(--red, #b91c1c)', AMARILLO = '#b45309'
@@ -224,7 +226,7 @@ export default function MatrizProductos() {
         <KPICard title="Sin fotografía" value={cifras.sinFoto} subtitle="no se puede verificar" />
       </div>
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        {[['matriz', 'Matriz'], ['pendientes', `Pendientes de precio (${cifras.pend})`], ['duplicados', 'Posibles duplicados']].map(([k, t]) =>
+        {[['matriz', 'Matriz'], ['pendientes', `Pendientes de precio (${cifras.pend})`], ['duplicados', 'Posibles duplicados'], ['equivalencias', 'Equivalencias entre sucursales'], ['internos', 'Códigos internos (imprimir)']].map(([k, t]) =>
           <button key={k} className={`btn sm${pestana === k ? '' : ' o'}`} onClick={() => setPestana(k)}>{t}</button>)}
         <span style={{ flex: 1 }} />
         <label style={{ fontSize: 13, display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={todo} onChange={e => setTodo(e.target.checked)} /> Todo el catálogo (también lo no capturado)</label>
@@ -326,7 +328,11 @@ export default function MatrizProductos() {
           </table>
           {visibles.length > limite && <div style={{ padding: 10, textAlign: 'center' }}><button className="btn sm o" onClick={() => setLimite(l => l + 300)}>Mostrar más ({visibles.length - limite} restantes)</button></div>}
         </div>
-      </> : pestana === 'pendientes' ? (
+      </> : pestana === 'equivalencias' ? (
+        <Equivalencias filas={filas} sedes={sedes} esAdmin={esAdmin} onRevisar={setFusion} />
+      ) : pestana === 'internos' ? (
+        <CodigosInternos filas={filas} sedesNombre={sedesNombre} />
+      ) : pestana === 'pendientes' ? (
         <div className="card">
           <p style={{ marginTop: 0, fontSize: 13 }}><AlertTriangle size={14} style={{ color: ROJO }} /> Estos productos <b>no aparecen en Caja</b> hasta tener precio. Escriba el precio de cada uno (o tome el que capturó la sucursal) y guarde todos juntos: se aplica a todas las sucursales y queda en la bitácora.</p>
           <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
