@@ -173,5 +173,5 @@ export const ESTADOS = {
 /** Peor estado de los tres atributos (para filtrar y ordenar). */
 export function resumen(v) {
   const orden = ['distinta', 'ambigua', 'falta', 'formato', 'ok', 'sin_dato']
-  return orden.find(e => [v.talla, v.color, v.marca].some(x => x.estado === e)) ?? 'sin_dato'
+  return orden.find(e => [v.talla, v.color, v.marca, v.zona].some(x => x?.estado === e)) ?? 'sin_dato'
 }

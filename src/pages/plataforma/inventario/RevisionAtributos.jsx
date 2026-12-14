@@ -12,8 +12,9 @@ import LimpiarBusqueda from '../../../components/ui/LimpiarBusqueda'
 import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar } from '../../../lib/api'
-import { CAT_TALLA, CAT_COLOR } from '../../../lib/catalogosClinica'
+import { CAT_TALLA, CAT_COLOR, CAT_ZONA } from '../../../lib/catalogosClinica'
 import { validarAtributos, marcasDelCatalogo, resumen, ESTADOS } from '../../../lib/plataforma/atributosProducto'
+import { validarZona } from '../../../lib/plataforma/zonaCuerpo'
 import { useQuery } from '@tanstack/react-query'
 import { leer } from '../../../lib/api'
 import { useApp } from '../../../context/AppContext'
@@ -36,7 +37,23 @@ function useCatalogoCompleto() {
       return todo
     },
   })
-  return { filas: r.data ?? [], error: r.error ?? null, cargando: r.isLoading, refrescar: r.refetch }
+  // Zona del cuerpo (434): se lee directo de productos (la vista prp_productos no la trae). Si la columna aún no existe, la columna se oculta.
+  const z = useQuery({
+    queryKey: ['atributos-zona', organizacion?.id],
+    enabled: !!organizacion?.id,
+    queryFn: async () => {
+      const m = {}
+      for (let pagina = 0; pagina < 30; pagina++) {
+        const x = await leer('productos', { sedeCol: false, columnas: 'id,zona_cuerpo', orden: { columna: 'id' }, pagina, tamano: 1000 })
+        if (x.error) return null
+        for (const f of x.data) m[f.id] = f.zona_cuerpo
+        if (x.data.length < 1000) break
+      }
+      return m
+    },
+  })
+  const filas = useMemo(() => (z.data ? (r.data ?? []).map(p => ({ ...p, zona_cuerpo: z.data[p.id] ?? null })) : r.data ?? []), [r.data, z.data])
+  return { filas, conZona: !!z.data, error: r.error ?? null, cargando: r.isLoading || z.isLoading, refrescar: () => Promise.all([r.refetch(), z.refetch()]) }
 }
 
 const CAMPOS = ['nombre', 'talla', 'color', 'marca', 'modelo']
@@ -87,10 +104,11 @@ export default function RevisionAtributos() {
   const filas = useMemo(() => productos.map(p => {
     const d = { ...p, ...(cambios[p.id] ?? {}) }
     const v = validarAtributos(d, marcas)
+    if (q.conZona) v.zona = validarZona(d)
     return { ...d, _v: v, _peor: resumen(v), _sucio: !!cambios[p.id] }
-  }), [productos, cambios, marcas])
+  }), [productos, cambios, marcas, q.conZona])
 
-  const conteo = useMemo(() => { const c = {}; for (const f of filas) for (const k of ['talla', 'color', 'marca']) c[f._v[k].estado] = (c[f._v[k].estado] ?? 0) + 1; return c }, [filas])
+  const conteo = useMemo(() => { const c = {}; for (const f of filas) for (const k of ['talla', 'color', 'marca', 'zona']) if (f._v[k]) c[f._v[k].estado] = (c[f._v[k].estado] ?? 0) + 1; return c }, [filas])
   const porPeor = useMemo(() => { const c = {}; for (const f of filas) c[f._peor] = (c[f._peor] ?? 0) + 1; return c }, [filas])
   const pendientes = (porPeor.distinta ?? 0) + (porPeor.ambigua ?? 0) + (porPeor.falta ?? 0) + (porPeor.formato ?? 0)
 
@@ -106,6 +124,7 @@ export default function RevisionAtributos() {
     columna('talla', 'Talla', f => f.talla, { texto: (x, f) => `${x} · ${ESTADOS[f._v.talla.estado].texto || 'sin dato'}` }),
     columna('color', 'Color', f => f.color),
     columna('marca', 'Marca / fabricante', f => f.marca),
+    columna('zona_cuerpo', 'Zona del cuerpo', f => f.zona_cuerpo),
     columna('modelo', 'Modelo', f => f.modelo),
     columna('peor', 'Revisión', f => ESTADOS[f._peor].texto || 'Sin dato que validar', { orden: f => ['distinta', 'ambigua', 'falta', 'formato', 'ok', 'sin_dato'].indexOf(f._peor) }),
   ], [])
@@ -126,7 +145,7 @@ export default function RevisionAtributos() {
   })
   const aceptarPagina = () => {
     let n = 0
-    for (const f of enPagina) for (const k of ['talla', 'color', 'marca']) { const v = f._v[k]; if (v.sugerida && ['falta', 'formato', 'distinta'].includes(v.estado)) { fijar(f.id, k, v.sugerida); n++ } }
+    for (const f of enPagina) for (const k of ['talla', 'color', 'marca', 'zona']) { const v = f._v[k]; if (v?.sugerida && ['falta', 'formato', 'distinta'].includes(v.estado)) { fijar(f.id, k === 'zona' ? 'zona_cuerpo' : k, v.sugerida); n++ } }
     toast(n ? `${n} sugerencias puestas en esta página: revísalas y guarda` : 'No hay sugerencias en esta página')
   }
   const nCambios = Object.keys(cambios).length
@@ -155,7 +174,7 @@ export default function RevisionAtributos() {
 
   return (
     <div className="pagina">
-      <PageHeader title="Revisión de talla, color y marca" subtitle="Cada producto con su descripción y sus datos lado a lado, editables como en Excel. El sistema lee la descripción («CHICA», «XL», «NEGRA», «MARCA: SUPER CONFORT») y marca lo que no cuadra." />
+      <PageHeader titulo="Revisión de talla, color, marca y zona del cuerpo" subtitulo="Cada producto con su descripción y sus datos lado a lado, editables como en Excel. El sistema lee la descripción («CHICA», «XL», «NEGRA», «MARCA: SUPER CONFORT», «RODILLERA») y marca lo que no cuadra; también sugiere la zona del cuerpo en que va." />
 
       <div className="card" style={{ display: 'grid', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -191,11 +210,11 @@ export default function RevisionAtributos() {
         {q.error && <p style={{ color: 'var(--danger)', padding: 12 }}>{msgError(q.error)}</p>}
         <table className="tabla" style={{ fontSize: 13 }}>
           <thead><tr>
-            <ThCol t={t} k="folio" /><ThCol t={t} k="nombre" /><ThCol t={t} k="talla" /><ThCol t={t} k="color" /><ThCol t={t} k="marca" /><ThCol t={t} k="modelo" /><ThCol t={t} k="peor" />
+            <ThCol t={t} k="folio" /><ThCol t={t} k="nombre" /><ThCol t={t} k="talla" /><ThCol t={t} k="color" /><ThCol t={t} k="marca" />{q.conZona && <ThCol t={t} k="zona_cuerpo" />}<ThCol t={t} k="modelo" /><ThCol t={t} k="peor" />
           </tr></thead>
           <tbody>
-            {q.cargando && <tr><td colSpan={7}>Cargando…</td></tr>}
-            {!q.cargando && enPagina.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>No hay productos con este criterio.</td></tr>}
+            {q.cargando && <tr><td colSpan={8}>Cargando…</td></tr>}
+            {!q.cargando && enPagina.length === 0 && <tr><td colSpan={8} style={{ color: 'var(--muted)' }}>No hay productos con este criterio.</td></tr>}
             {enPagina.map((f, i) => {
               const sucio = cambios[f.id] ?? {}
               const estiloSucio = c => (c in sucio ? { outline: '2px solid #f59e0b' } : undefined)
@@ -215,6 +234,9 @@ export default function RevisionAtributos() {
                   <Celda v={f._v.marca} onSugerencia={x => fijar(f.id, 'marca', x)}>
                     {txt('marca', { list: 'pf-marcas', placeholder: 'Elige o escribe' })}
                   </Celda>
+                  {q.conZona && <Celda v={f._v.zona} onSugerencia={x => fijar(f.id, 'zona_cuerpo', x)}>
+                    <ComboCatalogo catalogo={CAT_ZONA} conCampo={false} value={f.zona_cuerpo ?? ''} disabled={!puedeEditar} data-r={i} data-c="zona" onKeyDown={mover} onChange={e => fijar(f.id, 'zona_cuerpo', e.target.value)} style={{ width: '100%', ...estiloSucio('zona_cuerpo') }} placeholder="—" />
+                  </Celda>}
                   <td style={{ verticalAlign: 'top', minWidth: 110 }}>{txt('modelo')}</td>
                   <td style={{ verticalAlign: 'top', whiteSpace: 'nowrap' }}>
                     <span style={{ color: ESTADOS[f._peor].color, fontWeight: 600 }}>{ESTADOS[f._peor].texto || 'Sin dato que validar'}</span>

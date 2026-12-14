@@ -5,11 +5,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import LimpiarBusqueda from '../../../components/ui/LimpiarBusqueda'
 import {
-  CRITERIOS_VACIOS, ETIQUETAS, OPC_ESTATUS, OPC_EXISTENCIA, OPC_PRECIO, OPC_PRECIO_SEDE, aplicados, opcionesCascada, metricas,
+  CRITERIOS_VACIOS, ETIQUETAS, OPC_ESTATUS, OPC_EXISTENCIA, OPC_PRECIO, OPC_PRECIO_SEDE, OPC_COMPRA, aplicados, opcionesCascada, metricas,
 } from '../../../lib/comercial/criteriosProductos'
 import { moneda } from '../../../lib/formato'
 
-const LISTAS = [['tipo', 'Tipo de producto'], ['proveedor', 'Proveedor'], ['departamento', 'Departamento'], ['linea', 'Línea'], ['marca', 'Fabricante (marca)'], ['color', 'Color'], ['talla', 'Talla']]
+const LISTAS = [['tipo', 'Tipo de producto'], ['zona', 'Zona del cuerpo'], ['proveedor', 'Proveedor'], ['departamento', 'Departamento'], ['linea', 'Línea'], ['marca', 'Fabricante (marca)'], ['color', 'Color'], ['talla', 'Talla']]
 const pct = (n, d) => (d ? `${Math.round((n / d) * 1000) / 10} %` : '—')
 const Cifra = ({ titulo, valor, nota, color }) => (
   <div style={{ flex: '1 1 130px', minWidth: 120, padding: '6px 10px', borderLeft: `3px solid ${color ?? 'var(--border, #ddd)'}` }}>
@@ -18,14 +18,15 @@ const Cifra = ({ titulo, valor, nota, color }) => (
     {nota && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{nota}</div>}
   </div>
 )
-const etiquetaValor = (k, v) => {
-  const t = { estatus: OPC_ESTATUS, existencia: OPC_EXISTENCIA, precio: OPC_PRECIO, precioSede: OPC_PRECIO_SEDE }[k]
+const etiquetaValor = (k, v, notas) => {
+  if (k === 'nota') return notas?.find(n => n.id === v)?.ref ?? v
+  const t = { estatus: OPC_ESTATUS, existencia: OPC_EXISTENCIA, precio: OPC_PRECIO, precioSede: OPC_PRECIO_SEDE, compra: OPC_COMPRA }[k]
   if (t) return t.find(o => o[0] === v)?.[1] ?? v
   if (k === 'precioMin' || k === 'precioMax') return `$${v}`
   return v
 }
 
-export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, conProveedor, extras }) {
+export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, conProveedor, extras, notas, onVerNotas }) {
   // Siempre sobre los criterios más recientes (el texto se aplica con retraso y no debe pisar una lista elegida mientras tanto).
   const actual = useRef(criterios)
   actual.current = criterios
@@ -44,7 +45,7 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
   const m = useMemo(() => metricas(filtradas, ctx), [filtradas, ctx])
   const total = filas.length
   const chips = aplicados(criterios)
-  const [mas, setMas] = useState(() => chips.some(([k]) => !['texto', 'tipo', 'proveedor', 'departamento', 'linea', 'marca', 'color', 'talla'].includes(k)))
+  const [mas, setMas] = useState(() => chips.some(([k]) => !['texto', 'tipo', 'zona', 'proveedor', 'departamento', 'linea', 'marca', 'color', 'talla', 'compra', 'nota'].includes(k)))
 
   return (
     <div className="card" style={{ margin: '10px 0', padding: 12 }}>
@@ -55,12 +56,20 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
             placeholder="Palabras del nombre, SKU, modelo, marca…" aria-label="Buscar productos por texto" style={{ width: '100%', paddingLeft: 32, paddingRight: 34 }} />
           <LimpiarBusqueda valor={texto} onLimpiar={() => { setTexto(''); set('texto', '') }} />
         </div>
-        {listas.filter(([k]) => k !== 'departamento' || opciones[k].length || criterios[k]).map(([k, label]) => (  // sin departamentos dados de alta, no estorba
+        {listas.filter(([k]) => !['departamento', 'zona'].includes(k) || opciones[k].length || criterios[k]).map(([k, label]) => (  // sin departamentos dados de alta, no estorba
           <select key={k} value={criterios[k]} onChange={e => set(k, e.target.value)} aria-label={`Filtrar por ${label}`} style={{ maxWidth: 220 }}>
             <option value="">{label}: {['tipo', 'proveedor', 'departamento', 'marca'].includes(k) ? 'todos' : 'todas'} ({opciones[k].length})</option>
             {opciones[k].map(o => <option key={o.valor} value={o.valor}>{o.valor} ({o.n})</option>)}
           </select>
         ))}
+        {notas && <>
+          <select value={criterios.compra} onChange={e => set('compra', e.target.value)} aria-label="Comprados en nota o factura">{OPC_COMPRA.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <select value={criterios.nota} onChange={e => set('nota', e.target.value)} aria-label="Nota de compra" style={{ maxWidth: 240 }}>
+            <option value="">Nota de compra: todas ({notas.length})</option>
+            {notas.map(n => <option key={n.id} value={n.id}>{n.ref} · {n.fecha} · {n.proveedor || 'sin proveedor'} ({n.productos} prod.)</option>)}
+          </select>
+          {onVerNotas && <button type="button" className="btn o sm" onClick={onVerNotas} title="Cada nota con sus renglones, productos y cuadre contra el total">Revisar notas de compra</button>}
+        </>}
         <button type="button" className={`btn ${mas ? '' : 'o'} sm`} onClick={() => setMas(v => !v)} aria-expanded={mas}>
           <SlidersHorizontal size={13} style={{ verticalAlign: -2 }} /> {mas ? 'Menos criterios' : 'Más criterios'}
         </button>
@@ -97,7 +106,7 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8, fontSize: 13 }}>
         {chips.map(([k, v]) => (
           <span key={k} style={{ background: 'rgba(0,0,0,.06)', borderRadius: 14, padding: '3px 6px 3px 10px' }}>
-            {ETIQUETAS[k]}: <b>{etiquetaValor(k, v) || 'Todos'}</b>{' '}
+            {ETIQUETAS[k]}: <b>{etiquetaValor(k, v, notas) || 'Todos'}</b>{' '}
             <button type="button" className="btn ghost sm" aria-label={`Quitar ${ETIQUETAS[k]}`} style={{ padding: '0 4px' }}
               onClick={() => { if (k === 'texto') setTexto(''); set(k, CRITERIOS_VACIOS[k]) }}><X size={12} /></button>
           </span>

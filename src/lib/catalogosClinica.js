@@ -4,8 +4,8 @@
 import { useEffect, useState } from 'react'
 import { rpc } from './api.js'
 
-import { CAT_TALLA, CAT_COLOR, RESPALDO, opcionesCombo, valorDelCatalogo } from './catalogosClinicaPuro.js'
-export { CAT_TALLA, CAT_COLOR, RESPALDO, opcionesCombo, valorDelCatalogo }
+import { CAT_TALLA, CAT_COLOR, CAT_ZONA, RESPALDO, opcionesCombo, valorDelCatalogo } from './catalogosClinicaPuro.js'
+export { CAT_TALLA, CAT_COLOR, CAT_ZONA, RESPALDO, opcionesCombo, valorDelCatalogo }
 
 const memoria = new Map()
 const clave = c => `pf-cat-${c}`

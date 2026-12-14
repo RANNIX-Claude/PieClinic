@@ -30,6 +30,8 @@ import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
 import { filtrar as filtrarProductos, desdeURL, aURL, aplicados, ETIQUETAS } from '../../lib/comercial/criteriosProductos'
+import { indexarCompras, calidadNotas } from '../../lib/comercial/comprasProducto'
+import CalidadNotasCompra from './componentes/CalidadNotasCompra'
 import MenuExportar from '../../components/ui/MenuExportar'
 import CriteriosProductos from './componentes/CriteriosProductos'
 import VistasProductos from './componentes/VistasProductos'
@@ -103,11 +105,14 @@ export default function Catalogo({ modo }) {
   // Tipo de producto (371/373): se lee directo de productos.tipo_producto_id para no depender de la versión de la vista prp_productos.
   const prodTipo = useLeer('cat-prod-tipo', 'productos', { sedeCol: false, columnas: 'id,tipo_producto_id', limite: 5000 }, modo !== 'servicios')
   const tiposProd = useLeer('cat-tipos', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,activo,orden', orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 500 }, modo !== 'servicios')
+  // Zona del cuerpo (434): aparte, para que un ambiente sin la columna no rompa el tipo (la consulta falla y simplemente no hay zona).
+  const prodZona = useLeer('cat-prod-zona', 'productos', { sedeCol: false, columnas: 'id,zona_cuerpo', limite: 10000 }, modo !== 'servicios')
   const prodFilas = useMemo(() => {
+    const zonaDe = Object.fromEntries(prodZona.filas.map(x => [x.id, x.zona_cuerpo]))
     const tipoDe = Object.fromEntries(prodTipo.filas.map(x => [x.id, x.tipo_producto_id]))
     const nombreTipo = Object.fromEntries(tiposProd.filas.map(t => [t.id, t.nombre]))
-    return prodBase.filas.map(p => { const t = tipoDe[p.id] ?? p.tipo_producto_id ?? null; return { ...p, tipo_producto_id: t, tipo_producto: t ? nombreTipo[t] ?? p.tipo_producto ?? null : null } })
-  }, [prodBase.cargando ? SIN : prodBase.filas, prodTipo.cargando ? SIN : prodTipo.filas, tiposProd.cargando ? SIN : tiposProd.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+    return prodBase.filas.map(p => { const t = tipoDe[p.id] ?? p.tipo_producto_id ?? null; return { ...p, tipo_producto_id: t, tipo_producto: t ? nombreTipo[t] ?? p.tipo_producto ?? null : null, zona_cuerpo: zonaDe[p.id] ?? p.zona_cuerpo ?? null } })
+  }, [prodBase.cargando ? SIN : prodBase.filas, prodTipo.cargando ? SIN : prodTipo.filas, tiposProd.cargando ? SIN : tiposProd.filas, prodZona.cargando ? SIN : prodZona.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   const prod = { ...prodBase, filas: prodFilas }
   const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', limite: 5000 })
   const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 })
@@ -131,8 +136,19 @@ export default function Catalogo({ modo }) {
     for (const x of provProd.filas) if (nom[x.proveedor_id] && (!ult[x.producto_id] || clave(x) > clave(ult[x.producto_id]))) ult[x.producto_id] = x
     return Object.fromEntries(Object.entries(ult).map(([k, x]) => [k, nom[x.proveedor_id]]))
   }, [verCostos && !provProd.cargando ? provProd.filas : SIN, verCostos && !provs.cargando ? provs.filas : SIN]) // eslint-disable-line react-hooks/exhaustive-deps
+  // COMPRAS: notas y facturas capturadas desde sus fotos (Cargar compras). Marca qué productos se han comprado de verdad, en qué nota
+  // y a qué costo (comprasProducto.js). Costos: solo administrador y supervisor.
+  const compDocs = useLeer('cat-compdocs', 'compras_documentos', { sedeCol: false, columnas: 'id,folio,serie,fecha,proveedor_id,proveedor_texto,subtotal,total,renglones_omitidos,archivo_path', limite: 10000 }, modo !== 'servicios' && verCostos)
+  const compRen = useLeer('cat-compren', 'compras_renglones', { sedeCol: false, columnas: 'producto_id,documento_id,cantidad,costo_unitario,importe', limite: 10000 }, modo !== 'servicios' && verCostos)
+  const docsCompra = useMemo(() => {
+    const nom = Object.fromEntries(provs.filas.map(x => [x.id, x.nombre]))
+    return compDocs.filas.map(d => ({ ...d, proveedor: nom[d.proveedor_id] ?? d.proveedor_texto ?? '' }))
+  }, [verCostos && !compDocs.cargando ? compDocs.filas : SIN, verCostos && !provs.cargando ? provs.filas : SIN]) // eslint-disable-line react-hooks/exhaustive-deps
+  const comprasDe = useMemo(() => indexarCompras(compRen.filas, docsCompra), [verCostos && !compRen.cargando ? compRen.filas : SIN, docsCompra]) // eslint-disable-line react-hooks/exhaustive-deps
+  const notasCompra = useMemo(() => calidadNotas(compRen.filas, docsCompra), [verCostos && !compRen.cargando ? compRen.filas : SIN, docsCompra]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [verNotas, setVerNotas] = useState(false)
   const deptoNom = useMemo(() => Object.fromEntries(deptos.filas.map(d => [d.id, d.nombre])), [deptos.cargando ? SIN : deptos.filas]) // eslint-disable-line react-hooks/exhaustive-deps
-  const ctxCriterios = useMemo(() => ({ precio: p => precioSede[p.id] ?? p.precio_lista, existencia: p => existencia[p.id] ?? 0, existenciaSede: p => existenciaSede[p.id] ?? 0, proveedores: p => (proveedoresDe[p.id] ? [proveedoresDe[p.id]] : []), departamento: p => deptoNom[p.departamento_id] ?? '' }), [precioSede, existencia, existenciaSede, proveedoresDe, deptoNom])
+  const ctxCriterios = useMemo(() => ({ precio: p => precioSede[p.id] ?? p.precio_lista, existencia: p => existencia[p.id] ?? 0, existenciaSede: p => existenciaSede[p.id] ?? 0, proveedores: p => (proveedoresDe[p.id] ? [proveedoresDe[p.id]] : []), departamento: p => deptoNom[p.departamento_id] ?? '', compras: p => comprasDe.get(p.id)?.notas ?? [] }), [precioSede, existencia, existenciaSede, proveedoresDe, deptoNom, comprasDe])
 
   const programados = hp.filas.filter(p => p.situacion === 'programado').length
   const ultimoCambio = hp.filas.reduce((m, p) => (p.cambiado_en > m ? p.cambiado_en : m), '')
@@ -165,7 +181,11 @@ export default function Catalogo({ modo }) {
   const colProd = columnasVisibles([
     { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color' }, { key: 'talla', label: 'Talla' },
     { key: 'tipo_producto', label: 'Tipo', render: p => p.tipo_producto ?? <span style={{ color: 'var(--muted)' }}>Sin tipo</span>, valor: p => p.tipo_producto ?? '' },
+    { key: 'zona_cuerpo', label: 'Zona del cuerpo', render: p => p.zona_cuerpo ?? <span style={{ color: 'var(--muted)' }}>—</span>, valor: p => p.zona_cuerpo ?? '' },
     { key: 'categoria', label: 'Línea' }, { key: 'marca', label: 'Fabricante (marca)' },
+    colCosto({ key: 'comprado', label: 'Comprado', render: p => { const c = comprasDe.get(p.id); return c ? <span style={{ color: 'var(--green)', fontWeight: 600 }}>Sí · {c.notas.length} nota{c.notas.length === 1 ? '' : 's'}</span> : <span style={{ color: 'var(--muted)' }}>No</span> }, valor: p => (comprasDe.get(p.id) ? `Sí` : 'No') }),
+    colCosto({ key: 'nota_compra', label: 'Nota de compra', render: p => { const c = comprasDe.get(p.id); return c ? <span title={c.notas.map(n => `${n.ref} · ${n.fecha} · ${n.proveedor} · ${n.cantidad} pzas`).join('\n')}>{c.ultimaRef}{c.notas.length > 1 && <small style={{ color: 'var(--muted)' }}> +{c.notas.length - 1}</small>}<br /><small style={{ color: 'var(--muted)' }}>{c.ultimaFecha}</small></span> : '—' }, valor: p => (comprasDe.get(p.id)?.notas ?? []).map(n => n.ref).join(', ') }),
+    colCosto({ key: 'costo_compra', label: 'Costo última compra', align: 'right', render: p => { const v = comprasDe.get(p.id)?.ultimoCosto; return v == null ? '—' : moneda(v) }, valor: p => Number(comprasDe.get(p.id)?.ultimoCosto ?? 0) }),
     colCosto({ key: 'proveedor', label: 'Proveedor actual', render: p => proveedoresDe[p.id] ?? '—', valor: p => proveedoresDe[p.id] ?? '' }),
     { key: 'precio_lista', label: sedeActiva ? `Precio venta · ${sedeActiva.nombre}` : 'Precio venta', align: 'right', render: p => {
       const v = precioSede[p.id] ?? p.precio_lista
@@ -200,8 +220,9 @@ export default function Catalogo({ modo }) {
         <KPICard title="Último cambio de precios" value={ultimoCambio ? fecha(ultimoCambio) : '—'} loading={hp.cargando} />
       </div>}
       <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios', oculto: modo === 'productos' }, { id: 'productos', label: 'Productos', oculto: modo === 'servicios' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />
-      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} conProveedor={verCostos}
+      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} conProveedor={verCostos} notas={verCostos ? notasCompra : null} onVerNotas={verCostos ? () => setVerNotas(true) : null}
         extras={[{ titulo: 'Precios con vigencia futura', valor: programados, color: 'var(--gold)' }, { titulo: 'Último cambio de precios', valor: ultimoCambio ? fecha(ultimoCambio) : '—' }]} />}
+      {verNotas && <CalidadNotasCompra notas={notasCompra} onClose={() => setVerNotas(false)} onElegir={id => { setVerNotas(false); setCriterios({ ...criterios, nota: id, estatus: '' }) }} />}
       {tab === 'servicios' && (
         <div className="toolbar" style={{ margin: '10px 0' }}>
           <select value={filtro.cat} onChange={e => setFiltro(f => ({ ...f, cat: e.target.value }))}><option value="">Categoría: todas</option>{categorias.map(c => <option key={c}>{c}</option>)}</select>

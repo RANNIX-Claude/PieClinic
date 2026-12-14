@@ -5,22 +5,26 @@
 // criterios (con su conteo), para que nunca se pueda armar una combinación que de antemano no tiene productos.
 
 export const CRITERIOS_VACIOS = Object.freeze({
-  texto: '', tipo: '', proveedor: '', departamento: '', linea: '', marca: '', color: '', talla: '',
+  texto: '', tipo: '', zona: '', proveedor: '', departamento: '', linea: '', marca: '', color: '', talla: '',
   estatus: 'activos',      // activos (todo menos pausado) | activo | sin_existencia | provisional | pausado | '' (todos)
   existencia: '',          // '' | con | sin | sede (con existencia en la sucursal activa)
   precio: '',              // '' | con | sin (precio de lista)
   precioMin: '', precioMax: '',
   precioSede: '',          // '' | si | no
+  compra: '',              // '' | si (comprado en alguna nota o factura) | no (nunca comprado) — comprasProducto.js
+  nota: '',                // id de la nota o factura de compra (compras_documentos)
 })
 
 /** Nombre corto de cada criterio para los chips de «criterios aplicados». */
 export const ETIQUETAS = {
-  texto: 'Texto', tipo: 'Tipo de producto', proveedor: 'Proveedor', departamento: 'Departamento', linea: 'Línea', marca: 'Fabricante (marca)', color: 'Color', talla: 'Talla', estatus: 'Estatus',
+  texto: 'Texto', tipo: 'Tipo de producto', zona: 'Zona del cuerpo', proveedor: 'Proveedor', departamento: 'Departamento', linea: 'Línea', marca: 'Fabricante (marca)', color: 'Color', talla: 'Talla', estatus: 'Estatus',
   existencia: 'Existencia', precio: 'Precio de lista', precioMin: 'Precio desde', precioMax: 'Precio hasta', precioSede: 'Precio por sucursal',
+  compra: 'Compras', nota: 'Nota de compra',
 }
 export const OPC_ESTATUS = [['activos', 'Activos (sin pausados)'], ['activo', 'Solo activos'], ['sin_existencia', 'Marcados sin existencia'], ['provisional', 'Provisionales'], ['pausado', 'Pausados'], ['', 'Todos']]
 export const OPC_EXISTENCIA = [['', 'Existencia: toda'], ['con', 'Con existencia'], ['sin', 'Sin existencia (0)'], ['sede', 'Con existencia en mi sucursal']]
 export const OPC_PRECIO = [['', 'Precio: todos'], ['con', 'Con precio de lista'], ['sin', 'Sin precio de lista']]
+export const OPC_COMPRA = [['', 'Compras: todos'], ['si', 'Comprados (en nota o factura)'], ['no', 'Nunca comprados']]
 export const OPC_PRECIO_SEDE = [['', 'Precio por sucursal: todos'], ['si', 'Con precio por sucursal'], ['no', 'Sin precio por sucursal']]
 
 const CAMPOS_TEXTO = ['tipo_producto', 'nombre', 'sku', 'codigo_barras', 'clave_alterna', 'modelo', 'marca', 'color', 'talla', 'categoria', 'presentacion', 'folio']
@@ -47,7 +51,7 @@ export function cumple(p, c, ctx = {}, omitir = null) {
   }
   if (usa('proveedor') && !(ctx.proveedores?.(p) ?? []).some(v => igual(v, c.proveedor))) return false
   if (usa('departamento') && !igual(ctx.departamento?.(p), c.departamento)) return false
-  for (const [k, col] of [['tipo', 'tipo_producto'], ['linea', 'categoria'], ['marca', 'marca'], ['color', 'color'], ['talla', 'talla']])
+  for (const [k, col] of [['tipo', 'tipo_producto'], ['zona', 'zona_cuerpo'], ['linea', 'categoria'], ['marca', 'marca'], ['color', 'color'], ['talla', 'talla']])
     if (usa(k) && !igual(p[col], c[k])) return false
   if (usa('estatus')) {
     if (c.estatus === 'activos' ? p.estado === 'pausado' : p.estado !== c.estatus) return false
@@ -68,6 +72,8 @@ export function cumple(p, c, ctx = {}, omitir = null) {
   if (min != null && !(precio >= min)) return false
   if (max != null && !(precio <= max)) return false
   if (usa('precioSede') && !!p.precio_por_sede !== (c.precioSede === 'si')) return false
+  if (usa('compra') && (ctx.compras?.(p)?.length > 0) !== (c.compra === 'si')) return false
+  if (usa('nota') && !(ctx.compras?.(p) ?? []).some(n => n.documento_id === c.nota)) return false
   return true
 }
 
@@ -75,7 +81,7 @@ export const filtrar = (filas, c, ctx) => filas.filter(p => cumple(p, c, ctx))
 
 /** Opciones en cascada de una lista (tipo | proveedor | departamento | linea | marca | color | talla): [{ valor, n }] ordenadas alfabéticamente. */
 export function opcionesCascada(filas, c, ctx, criterio) {
-  const col = { tipo: 'tipo_producto', linea: 'categoria', marca: 'marca', color: 'color', talla: 'talla' }[criterio]
+  const col = { tipo: 'tipo_producto', zona: 'zona_cuerpo', linea: 'categoria', marca: 'marca', color: 'color', talla: 'talla' }[criterio]
   const valores = criterio === 'proveedor' ? p => ctx.proveedores?.(p) ?? [] : criterio === 'departamento' ? p => [ctx.departamento?.(p)] : p => [p[col]]
   const cuenta = new Map()
   for (const p of filas) {
@@ -109,14 +115,14 @@ export const aplicados = c => Object.entries(c).filter(([k, v]) => String(v ?? '
 /** Lee los criterios de la URL (?q=&linea=&marca=…). Acepta los parámetros viejos ?categoria= (Líneas de producto). */
 export function desdeURL(sp) {
   const c = { ...CRITERIOS_VACIOS }
-  const mapa = { q: 'texto', tipo: 'tipo', proveedor: 'proveedor', depto: 'departamento', linea: 'linea', categoria: 'linea', marca: 'marca', color: 'color', talla: 'talla', estatus: 'estatus', existencia: 'existencia', precio: 'precio', pmin: 'precioMin', pmax: 'precioMax', psede: 'precioSede' }
+  const mapa = { q: 'texto', tipo: 'tipo', zona: 'zona', proveedor: 'proveedor', depto: 'departamento', linea: 'linea', categoria: 'linea', marca: 'marca', color: 'color', talla: 'talla', estatus: 'estatus', existencia: 'existencia', precio: 'precio', pmin: 'precioMin', pmax: 'precioMax', psede: 'precioSede', compra: 'compra', nota: 'nota' }
   for (const [param, k] of Object.entries(mapa)) { const v = sp.get(param); if (v != null) c[k] = v }
   return c
 }
 
 /** Escribe los criterios en la URL (solo los distintos de omisión), para poder compartir o regresar a la consulta. */
 export function aURL(c) {
-  const inv = { texto: 'q', tipo: 'tipo', proveedor: 'proveedor', departamento: 'depto', linea: 'linea', marca: 'marca', color: 'color', talla: 'talla', estatus: 'estatus', existencia: 'existencia', precio: 'precio', precioMin: 'pmin', precioMax: 'pmax', precioSede: 'psede' }
+  const inv = { texto: 'q', tipo: 'tipo', zona: 'zona', proveedor: 'proveedor', departamento: 'depto', linea: 'linea', marca: 'marca', color: 'color', talla: 'talla', estatus: 'estatus', existencia: 'existencia', precio: 'precio', precioMin: 'pmin', precioMax: 'pmax', precioSede: 'psede', compra: 'compra', nota: 'nota' }
   const o = {}
   for (const [k, v] of aplicados(c)) o[inv[k]] = v
   return o

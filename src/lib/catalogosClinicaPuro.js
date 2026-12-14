@@ -1,9 +1,11 @@
 // Parte pura de los catálogos de la clínica (sin red): constantes, respaldo y opciones del combo. Ver catalogosClinica.js.
 export const CAT_TALLA = 'talla_producto'
 export const CAT_COLOR = 'color_producto'
+export const CAT_ZONA = 'zona_cuerpo'   // migración 434
 /** Respaldo si el catálogo aún no existe en la base (antes de la 407) o no hay señal la primera vez. */
 export const RESPALDO = {
   [CAT_TALLA]: ['Sin talla', 'XCH', 'CH', 'MD', 'GD', 'XG', 'XXG', 'Única'].map(n => ({ nombre: n })),
+  [CAT_ZONA]: ['Cabeza y cuello', 'Hombro', 'Brazo y codo', 'Muñeca y mano', 'Columna y espalda', 'Tórax y abdomen', 'Cadera y muslo', 'Rodilla', 'Pierna y tobillo', 'Pie', 'Movilidad y traslado', 'Equipo y diagnóstico', 'Varias zonas / general'].map(n => ({ nombre: n })),
   [CAT_COLOR]: ['Negro', 'Blanco', 'Beige', 'Piel', 'Gris', 'Azul', 'Azul marino', 'Rojo', 'Rosa', 'Morado', 'Verde', 'Café', 'Multicolor'].map(n => ({ nombre: n })),
 }
 

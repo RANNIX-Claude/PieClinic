@@ -3,6 +3,7 @@
 export const CATALOGOS_SISTEMA = [
   { id: 'tallas', vista: 'prp_catalogos', clinica: 'talla_producto', editable: true, nombre: 'Tallas de producto', grupo: 'Productos', sede: false },
   { id: 'colores', vista: 'prp_catalogos', clinica: 'color_producto', editable: true, nombre: 'Colores de producto', grupo: 'Productos', sede: false },
+  { id: 'zonas_cuerpo', vista: 'prp_catalogos', clinica: 'zona_cuerpo', editable: true, nombre: 'Zonas del cuerpo (en qué parte va el producto)', grupo: 'Productos', sede: false },
   { id: 'tipos_producto', vista: 'prp_tipos_producto', nombre: 'Tipos de producto', grupo: 'Productos', sede: false, editar: '/productos/tipos', editarLabel: 'Productos → Tipos' },
   { id: 'cat_config', vista: 'prp_catalogos', editable: true, nombre: 'Catálogos de la clínica (estado civil, parentesco, orígenes, categorías…)', grupo: 'Configuración', sede: false, editar: '/configuracion', editarLabel: 'Configuración → Catálogos', orden: [{ columna: 'catalogo' }, { columna: 'orden' }] },
   { id: 'servicios', vista: 'prp_servicios', nombre: 'Servicios', grupo: 'Comercial', sede: false, editar: '/catalogo', editarLabel: 'Catálogo y precios' },
@@ -16,7 +17,7 @@ export const CATALOGOS_SISTEMA = [
 ]
 
 /** Nombre legible de un catálogo de la clínica (clave de catalogos_clinica.catalogo). */
-export const NOMBRES_CATALOGO = { estado_civil: 'Estado civil', parentesco: 'Parentesco', origen_paciente: 'Origen del paciente', canal_contacto: 'Canal de contacto', categoria_servicio: 'Categorías de servicio', categoria_producto: 'Categorías de producto', categoria_proveedor: 'Categorías de proveedor', categoria_gasto: 'Categorías de gasto', categoria_ot: 'Categorías de mantenimiento (OT)', tipo_queja: 'Tipos de queja', transporte: 'Transporte', ciclo_autoclave: 'Ciclos de autoclave', origen_sistema_importacion: 'Origen de importación', talla_producto: 'Tallas de producto', color_producto: 'Colores de producto' }
+export const NOMBRES_CATALOGO = { estado_civil: 'Estado civil', parentesco: 'Parentesco', origen_paciente: 'Origen del paciente', canal_contacto: 'Canal de contacto', categoria_servicio: 'Categorías de servicio', categoria_producto: 'Categorías de producto', categoria_proveedor: 'Categorías de proveedor', categoria_gasto: 'Categorías de gasto', categoria_ot: 'Categorías de mantenimiento (OT)', tipo_queja: 'Tipos de queja', transporte: 'Transporte', ciclo_autoclave: 'Ciclos de autoclave', origen_sistema_importacion: 'Origen de importación', talla_producto: 'Tallas de producto', color_producto: 'Colores de producto', zona_cuerpo: 'Zonas del cuerpo' }
 
 export const textoCelda = v => {
   if (v === null || v === undefined) return ''
