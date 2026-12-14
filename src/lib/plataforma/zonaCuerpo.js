@@ -14,8 +14,8 @@ export const ZONAS = {
   'Rodilla': ['rodilla', 'rodillera', 'rotula', 'rotuliano', 'patelar', 'menisco'],
   'Pierna y tobillo': ['tobillo', 'tobillera', 'pierna', 'pantorrilla', 'espinilla', 'walker', 'bota', 'media de compresion', 'medias', 'varices', 'tibia', 'aquiles'],
   'Pie': ['pie', 'pies', 'plantilla', 'zapato', 'calzado', 'sandalia', 'talon', 'talonera', 'juanete', 'juanetera', 'hallux', 'metatars', 'fascitis', 'separador', 'callo', 'una', 'unas', 'calcetin', 'calceta', 'dedo del pie', 'dedos del pie', 'ortopie', 'arco'],
-  'Movilidad y traslado': ['silla de ruedas', 'silla', 'andadera', 'andador', 'baston', 'muleta', 'traslado', 'ducha', 'regadera', 'comodo', 'cono', 'llanta', 'canuela', 'pedales', 'elevador de asiento', 'barra de apoyo', 'grua'],
-  'Equipo y diagnóstico': ['baumanometro', 'oximetro', 'termometro', 'lampara', 'glucometro', 'nebulizador', 'estetoscopio', 'bascula', 'tensiometro', 'cubre bocas', 'cubrebocas', 'mascarilla', 'inspirometro', 'inpirometro', 'aspirador', 'dopler', 'doppler', 'mandil', 'tina'],
+  'Movilidad y traslado': ['silla de ruedas', 'silla', 'andadera', 'andador', 'baston', 'muleta', 'traslado', 'ducha', 'regadera', 'comodo', 'cono', 'llanta', 'canuela', 'pedales', 'elevador de asiento', 'barra de apoyo', 'grua', 'sanitario', 'wc'],
+  'Equipo y diagnóstico': ['baumanometro', 'oximetro', 'termometro', 'lampara', 'glucometro', 'nebulizador', 'estetoscopio', 'bascula', 'tensiometro', 'cubre bocas', 'cubrebocas', 'mascarilla', 'inspirometro', 'inpirometro', 'aspirador', 'dopler', 'doppler', 'dobler', 'mandil', 'tina'],
   'Varias zonas / general': ['venda', 'vendaje', 'kinesiolog', 'compresa', 'manta', 'colchon', 'cojin', 'pelota', 'liga', 'ligas', 'gel', 'crema', 'cinta', 'banda', 'plastilina', 'disco', 'rodillo', 'pesas', 'mancuerna', 'ferula de aluminio'],
 }
 // Expresiones de varias palabras que cambian la zona aunque otra palabra aparezca antes («manga para RODILLA», «media de compresión»).
