@@ -1,6 +1,5 @@
 // Pestaña «Tickets del día»: lista, reimpresión marcada «copia», cancelación con motivo, retomar cuentas abiertas y facturar.
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
@@ -15,19 +14,21 @@ import { suma } from '../../../lib/comercial/dinero'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, AvisoError, textoError, rangoDias } from './comun'
 import CajaCancelacion from './CajaCancelacion'
+import CajaTicketDetalle from './CajaTicketDetalle'
+import CajaDevolucion from './CajaDevolucion'
 import { cancelacionRequiere, cancelacionesPendientes, parametrosCaja, PARAMETROS_CAJA_OMISION } from '../../../lib/comercial/cajaControl'
 
 export default function CajaTickets({ turno, onCambio, onRetomar }) {
   const { organizacion, sedeActiva, sedeActivaId } = useApp()
-  const nav = useNavigate()
   const qc = useQueryClient()
   const puedeCancelar = usePermiso('ventas.cancelar')
-  const puedeFacturar = usePermiso('facturas.timbrar')
   const [dia, setDia] = useState(hoyISO())
   const [cancelar, setCancelar] = useState(null)
+  const [detalle, setDetalle] = useState(null)                       // ticket cuyo detalle se consulta para validarlo
   const [ocupado, setOcupado] = useState(false)
   const [params, setParams] = useState(PARAMETROS_CAJA_OMISION)   // controles de Caja (Etapa 1): cancelación con bloqueo, motivos y autorizadores
-  const [validar, setValidar] = useState(null)                     // ticket cuya cancelación se valida con pieza, foto y clave
+  const [devolver, setDevolver] = useState(null)                   // ticket cobrado del que se devuelve (361)
+  const [validar, setValidar] = useState(null)                    // ticket cuya cancelación se valida con pieza, foto y clave
   const [pendientes, setPendientes] = useState([])
   const [r0, r1] = rangoDias(dia, dia)
   const dia_ = useLeer('tickets-dia', 'prp_ventas', { filtros: { created_at: { gte: r0, lte: r1 } }, orden: { columna: 'created_at', asc: false }, limite: 500 })
@@ -78,9 +79,10 @@ export default function CajaTickets({ turno, onCambio, onRetomar }) {
     { key: 'estado', label: 'Estado', render: v => <StatusBadge estado={v.estado} />, filtro: true },
     { key: 'acc', label: 'Acciones', sortable: false, exportar: false, render: v => (
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        <button className="btn o" onClick={() => setDetalle(v)}>Detalle</button>
         {['por_cobrar', 'cuenta_abierta'].includes(v.estado) && <button className="btn" onClick={() => onRetomar(v.id)}>Retomar</button>}
         {['cobrada', 'por_facturar', 'facturada'].includes(v.estado) && <button className="btn o" onClick={() => copia(v)}>Reimprimir (copia)</button>}
-        {['cobrada', 'por_facturar'].includes(v.estado) && puedeFacturar && <button className="btn o" onClick={() => nav(`/facturacion?venta=${v.id}`)}>Facturar</button>}
+        {puedeCancelar && ['cobrada', 'por_facturar'].includes(v.estado) && <button className="btn o" onClick={() => setDevolver(v)}>Devolver</button>}
         {puedeCancelar && v.estado !== 'cancelada' && <button className="btn red" onClick={() => iniciarCancelacion(v)}>Cancelar</button>}
         {v.estado === 'cancelada' && <span className="text-muted" style={{ fontSize: 12 }}>{v.motivo_cancelacion}</span>}
       </div>) },
@@ -106,6 +108,8 @@ export default function CajaTickets({ turno, onCambio, onRetomar }) {
       <ConfirmDialog open={!!cancelar} titulo={`Cancelar ticket ${cancelar?.folio ?? ''}`} peligro pedirMotivo ocupado={ocupado} textoConfirmar="Cancelar ticket"
         mensaje="El ticket no se borra: queda cancelado con su motivo, se revierten inventario y comisiones y los anticipos vuelven a estar disponibles. Si tiene CFDI vigente, cancélalo o acredítalo primero. Tras cerrar el turno solo Administración puede cancelar."
         onConfirm={confirmarCancelar} onCancel={() => setCancelar(null)} />
+      <CajaTicketDetalle venta={detalle} onClose={() => setDetalle(null)} />
+      {devolver && <CajaDevolucion venta={devolver} params={params} onClose={() => setDevolver(null)} onHecha={refrescar} />}
       {validar && <CajaCancelacion venta={validar} params={params} onClose={() => setValidar(null)} onResuelta={refrescar} />}
     </div>
   )

@@ -19,8 +19,10 @@ export default [
   { path: '/productos/catalogo', element: lazy(() => import('../pages/comercial/CatalogoProductos.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Catálogo de productos', cap: 'catalogo.ver' },
   { path: '/catalogo/caracteristicas', element: lazy(() => import('../pages/comercial/Caracteristicas.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Características y adaptaciones', cap: 'catalogo.ver' },
   { path: '/paquetes', element: lazy(() => import('../pages/comercial/Paquetes.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Paquetes y membresías', cap: 'catalogo.ver' },
+  { path: '/promociones', element: lazy(() => import('../pages/comercial/Promociones.jsx')), roles: ['administrador'], titulo: 'Promociones', cap: 'configuracion.editar' },
   // Portal público del paciente (sin sesión)
   { path: '/reservar/:clinica', element: lazy(() => import('../pages/portal/PortalReservar.jsx')), publica: true, titulo: 'Reserva tu cita' },
+  { path: '/promociones/:clinica', element: lazy(() => import('../pages/portal/PortalPromociones.jsx')), publica: true, titulo: 'Promociones' },
   { path: '/cita/:token', element: lazy(() => import('../pages/portal/PortalCita.jsx')), publica: true, titulo: 'Tu cita' },
   { path: '/sala/:token', element: lazy(() => import('../pages/portal/PortalSala.jsx')), publica: true, titulo: 'Videoconsulta' },
 ]

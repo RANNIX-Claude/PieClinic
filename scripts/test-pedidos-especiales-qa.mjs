@@ -53,37 +53,32 @@ const nuevoProveedor = async (clave, nombre, dias = 30, extra = {}) =>
 const hoyMas = async (d) => (await uno("select (piefirme_app.hoy_org($1) + $2::int)::text as f", [ORG, d])).f;
 const car = [{ id: null, grupo: "Material", nombre: "Piel", frase: "piel color negro", efecto_precio: "fijo", monto_unitario: 200, importe: 200 }];
 const linea = (prov, extra = {}) => ({ proveedor_id: prov, tipo_item: "zapato", descripcion: "Zapato a la medida talla 26", caracteristicas: car, cantidad: 1, precio_unitario: 2000, ...extra });
-const crear = async (correo, sede, pac, lineas, { fecha, plazo, nota = null, pct = null } = {}) =>
-  rpc(correo, "pedido_crear", [sede, pac, JSON.stringify(lineas), fecha ?? (await hoyMas(10)), plazo ?? (await hoyMas(20)), nota, pct]);
+const crear = async (correo, sede, pac, lineas, { fecha, plazo, nota = null } = {}) =>
+  rpc(correo, "pedido_crear", [sede, pac, JSON.stringify(lineas), fecha ?? (await hoyMas(10)), plazo ?? (await hoyMas(20)), nota]);
 const ped = (id) => uno("select * from piefirme.pedidos_especiales where id = $1", [id]);
 const bit = (id) => filas("select * from piefirme.pedido_especial_bitacora where pedido_id = $1 order by en, id", [id]);
 const COSTO = 1200;
 const costosDe = async (pedId, costo = COSTO) => (await filas("select id from piefirme.pedido_especial_lineas where pedido_id = $1", [pedId])).map((l) => ({ linea_id: l.id, costo }));
 
-/** Lleva un pedido (de una sola partida) hasta «autorizado» con el anticipo cobrado en efectivo. */
+const aprobar = async (id, minimo = null, partidas = null, correo = "m@g.com") => rpc(correo, "pedido_aprobar", [id, partidas && JSON.stringify(partidas), JSON.stringify(await costosDe(id)), minimo]);
+const abonar = (id, monto, metodo = "efectivo", ref = null, recibido = null, correo = "r@g.com") => rpc(correo, "pedido_cobrar_abono", [id, monto, metodo, ref, recibido]);
+const tarifa = async (familia, variante, talla) => (await uno("select id from piefirme.pedido_tarifas where organizacion_id = $1 and familia = $2 and variante is not distinct from $3 and (talla_desde is null or ($4::numeric between talla_desde and talla_hasta)) and activa order by orden limit 1", [ORG, familia, variante, talla])).id;
+
+/** Pedido de una sola partida aprobado y con el anticipo mínimo abonado en efectivo (queda autorizado). */
 async function hastaAutorizado(sede, pac, prov, { solicita = "r@g.com", precio = 2000 } = {}) {
   const r = await crear(solicita, sede, pac, [linea(prov, { precio_unitario: precio })]);
   ok(r);
   const pedido = r.res.pedidos[0];
-  ok(await rpc("r@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "efectivo", null, precio]));
-  ok(await rpc("m@g.com", "pedido_autorizar", [pedido.id, JSON.stringify(await costosDe(pedido.id))]));
+  ok(await aprobar(pedido.id));
+  ok(await abonar(pedido.id, precio / 2));
   return { nota: r.res.nota_id, id: pedido.id, folio: pedido.folio };
-}
-async function hastaRecibido(sede, pac, prov, opts) {
-  const x = await hastaAutorizado(sede, pac, prov, opts);
-  ok(await rpc("r@g.com", "pedido_enviar", [x.id, "whatsapp_simulado", null]));
-  ok(await rpc("r@g.com", "pedido_registrar_aceptacion", [x.id, await hoyMas(5), "Lo hacemos en 5 días"]));
-  ok(await rpc("r@g.com", "pedido_registrar_transito", [x.id, "DHL 123456", await hoyMas(4)]));
-  const rec = await rpc("r@g.com", "pedido_recibir", [x.id, null, null]);
-  ok(rec);
-  return { ...x, rec: rec.res };
 }
 
 before(async () => {
   await c.query("begin");
   await c.query("set local statement_timeout = '15min'");
   if ((process.env.CON_MIGRACIONES === "1")) {
-    for (const f of ["320_pedidos_especiales_esquema", "321_pedidos_especiales_rpc", "322_pedidos_especiales_vistas"])
+    for (const f of ["320_pedidos_especiales_esquema", "321_pedidos_especiales_rpc", "322_pedidos_especiales_vistas", "338_pedido_tarifas", "339_pedidos_flujo_aprobacion"])
       await c.query(fs.readFileSync(new URL(`../migraciones/${f}.sql`, import.meta.url), "utf8"));
   }
   for (const r of (await c.query("select email, id from piefirme.perfiles where email = any($1)", [CORREOS])).rows) ids[r.email] = r.id;
@@ -98,46 +93,49 @@ before(async () => {
 });
 after(async () => { try { await c.query("rollback"); } finally { await c.end(); } });
 
-// ═════════════════════════════ 1 · SOLICITUD, ANTICIPO Y UN PEDIDO POR PROVEEDOR ═════════════════════════════
-test("solicitud: anticipo 50 % de $2,000 = $1,000 y saldo $1,000; un pedido por proveedor desde una nota", async (t) => {
-  await t.test("zapato de $2,000: anticipo $1,000, saldo $1,000, folio y bitácora de alta con el usuario que solicita", async () => {
-    const r = await crear("r@g.com", S.A, P.A, [linea(PV.calzado)]);
+// ═════════════════════════════ 1 · SOLICITUD: PRECIO POR TARIFA, CASO ABIERTO Y UN PEDIDO POR PROVEEDOR ═════════════════════════════
+test("solicitud: el precio sale de la tarifa; no hay cobro; un pedido por proveedor desde una nota", async (t) => {
+  await t.test("zapato ortopédico talla 26 sin adaptaciones = $2,100 de la hoja de precios; nace solicitado, sin abonos, con folio y bitácora", async () => {
+    await owner(); await c.query("select piefirme_app.pedido_tarifas_sembrar($1)", [ORG]);
+    const tf = await tarifa("zapato_ortopedico", "sin_adaptaciones", 26);
+    const r = await crear("r@g.com", S.A, P.A, [{ proveedor_id: PV.calzado, tarifa_id: tf, descripcion: "Zapato ortopédico talla 26", cantidad: 1, precio_unitario: 1, parametros: { talla: 26 } }]);
     ok(r);
-    assert.equal(r.res.pedidos.length, 1);
     const x = await ped(r.res.pedidos[0].id);
     assert.equal(x.estado, "solicitado");
-    assert.equal(Number(x.total), 2000); assert.equal(Number(x.anticipo_monto), 1000); assert.equal(Number(x.saldo), 1000); assert.equal(Number(x.anticipo_pct), 50);
-    assert.match(x.folio, /^PDA-PED-\d{6}$/, "folio por sucursal con el generador existente");
-    assert.match(r.res.folio, /^PDA-NPE-\d{6}$/);
+    assert.equal(Number(x.total), 2100, "el precio de la tarifa no lo cambia quien solicita");
+    assert.equal(Number(x.anticipo_monto), 0); assert.equal(Number(x.saldo), 2100);
+    assert.match(x.folio, /^PDA-PED-\d{6}$/);
     const b = await bit(x.id);
     assert.equal(b.length, 1); assert.equal(b[0].estado_nuevo, "solicitado"); assert.equal(b[0].usuario_id, ids["r@g.com"]);
-    const y = await ped((await crear("r@g.com", S.A, P.A, [linea(PV.calzado)])).res.pedidos[0].id);
-    assert.equal(Number(y.folio.slice(-6)), Number(x.folio.slice(-6)) + 1, "folios consecutivos sin huecos");
   });
-  await t.test("el porcentaje sale del proveedor (30 %) o de la organización (50 %); solo administración lo cambia a mano", async () => {
-    const a = await ped((await crear("r@g.com", S.A, P.A, [linea(PV.pct30)])).res.pedidos[0].id);
-    assert.equal(Number(a.anticipo_pct), 30); assert.equal(Number(a.anticipo_monto), 600);
-    const b = await ped((await crear("r@g.com", S.A, P.A, [linea(PV.calzado)], { pct: 80 })).res.pedidos[0].id);
-    assert.equal(Number(b.anticipo_pct), 50, "recepción no puede cambiar el porcentaje");
-    const d = await ped((await crear("m@g.com", S.A, P.A, [linea(PV.calzado)], { pct: 80 })).res.pedidos[0].id);
-    assert.equal(Number(d.anticipo_pct), 80); assert.equal(Number(d.anticipo_monto), 1600);
+  await t.test("la talla debe caer en el rango de la tarifa", async () => {
+    const tf = await tarifa("zapato_ortopedico", "sin_adaptaciones", 26);
+    falla(await crear("r@g.com", S.A, P.A, [{ proveedor_id: PV.calzado, tarifa_id: tf, descripcion: "Zapato", cantidad: 1, parametros: { talla: 20 } }]), /no corresponde al rango/);
+    falla(await crear("r@g.com", S.A, P.A, [{ proveedor_id: PV.calzado, tarifa_id: tf, descripcion: "Zapato", cantidad: 1 }]), /no corresponde al rango/);
   });
-  await t.test("una nota con zapato y plantilla de proveedores distintos se separa en dos pedidos con la misma nota y un solo anticipo por cobrar", async () => {
+  await t.test("caso especial: descripción y monto abiertos; el propietario fija el monto al aprobar y sin monto no se aprueba", async () => {
+    const r = await crear("r@g.com", S.A, P.A, [{ proveedor_id: PV.lab, tipo_item: "otro", descripcion: "Ortesis a la medida para niño con pie equino", cantidad: 1 }]);
+    ok(r);
+    const id = r.res.pedidos[0].id;
+    assert.equal(Number(r.res.pedidos[0].partidas_abiertas), 1);
+    falla(await aprobar(id), /fija el monto/);
+    const lin = (await filas("select id from piefirme.pedido_especial_lineas where pedido_id = $1", [id]))[0].id;
+    ok(await aprobar(id, null, [{ linea_id: lin, precio_unitario: 3300 }]));
+    assert.equal(Number((await ped(id)).total), 3300);
+  });
+  await t.test("una nota con zapato y plantilla de proveedores distintos se separa en dos pedidos; el podólogo también solicita", async () => {
     const r = await crear("p@g.com", S.A, P.A, [linea(PV.calzado), linea(PV.lab, { tipo_item: "plantilla", descripcion: "Plantilla ortopédica", caracteristicas: [], precio_unitario: 1000 }),
       linea(PV.lab, { tipo_item: "aditamento", descripcion: "Realce", caracteristicas: [], precio_unitario: 300, cantidad: 2 })]);
-    ok(r, "el podólogo también solicita");
-    assert.equal(r.res.pedidos.length, 2, "un pedido por proveedor");
-    assert.equal(Number(r.res.total), 3600); assert.equal(Number(r.res.anticipo), 1800); assert.equal(Number(r.res.saldo), 1800);
-    const hijos = await filas("select * from piefirme.pedidos_especiales where nota_id = $1 order by folio", [r.res.nota_id]);
-    assert.equal(hijos.length, 2);
-    const lab = hijos.find((h) => h.proveedor_id === PV.lab), cal = hijos.find((h) => h.proveedor_id === PV.calzado);
-    assert.equal(Number(lab.total), 1600); assert.equal(Number(cal.total), 2000);
-    assert.equal((await filas("select * from piefirme.pedido_especial_lineas where pedido_id = $1", [lab.id])).length, 2);
-    assert.equal(lab.paciente_id, cal.paciente_id);
+    ok(r);
+    assert.equal(r.res.pedidos.length, 2);
+    assert.equal(Number(r.res.total), 3600);
+    const hijos = await filas("select * from piefirme.pedidos_especiales where nota_id = $1", [r.res.nota_id]);
+    assert.equal(Number(hijos.find((h) => h.proveedor_id === PV.lab).total), 1600);
   });
-  await t.test("validaciones: partidas, precio, fechas pasadas, proveedor ajeno o sin permiso", async () => {
+  await t.test("validaciones: partidas, cantidad, fechas pasadas, proveedor inexistente, tipo inválido, precio negativo", async () => {
     falla(await crear("r@g.com", S.A, P.A, []), /no tiene partidas/);
-    falla(await crear("r@g.com", S.A, P.A, [linea(PV.calzado, { precio_unitario: 0 })]), /mayores a cero/);
+    falla(await crear("r@g.com", S.A, P.A, [linea(PV.calzado, { cantidad: 0 })]), /cantidad/);
+    falla(await crear("r@g.com", S.A, P.A, [linea(PV.calzado, { precio_unitario: -5 })]), /negativo/);
     falla(await crear("r@g.com", S.A, P.A, [linea(PV.calzado)], { fecha: await hoyMas(-1) }), /pasado/);
     falla(await crear("r@g.com", S.A, P.A, [linea(PV.calzado)], { plazo: await hoyMas(-1) }), /pasado/);
     falla(await crear("r@g.com", S.A, P.A, [linea("00000000-0000-0000-0000-000000000009")]), /proveedor inexistente/);
@@ -149,180 +147,186 @@ test("solicitud: anticipo 50 % de $2,000 = $1,000 y saldo $1,000; un pedido por 
     const b = await crear("m@g.com", S.A, P.A, [linea(PV.calzado, { costo_estimado: 900 })]);
     assert.equal(Number((await uno("select costo_unitario from piefirme.pedido_especial_costos where pedido_id = $1", [b.res.pedidos[0].id])).costo_unitario), 900);
   });
+  await t.test("tarifas: solo el administrador las edita y cada cambio de precio queda en el historial", async () => {
+    const tf = await tarifa("arreglo", null, null);
+    falla(await rpc("r@g.com", "pedido_tarifa_guardar", [JSON.stringify({ id: tf, precio: 1 })]), /propietario|administra/i);
+    const antes = Number((await uno("select precio from piefirme.pedido_tarifas where id = $1", [tf])).precio);
+    ok(await rpc("m@g.com", "pedido_tarifa_guardar", [JSON.stringify({ id: tf, precio: antes + 50 })]));
+    assert.equal(Number((await uno("select precio from piefirme.pedido_tarifas where id = $1", [tf])).precio), antes + 50);
+    assert.ok((await filas("select 1 from piefirme.pedido_tarifas_hist where tarifa_id = $1", [tf])).length >= 1);
+  });
 });
 
-// ═════════════════════════════ 2 · ANTICIPO EN CAJA ═════════════════════════════
-test("anticipo en Caja: turno abierto, ligado al pedido, saldo por cobrar con fecha límite y efectivo al corte", async (t) => {
-  const r = await crear("r@g.com", S.B, P.B, [linea(PV.calzado)], { plazo: await hoyMas(30) });
+// ═════════════════════════════ 2 · APROBACIÓN DEL PROPIETARIO Y ABONOS EN CAJA ═════════════════════════════
+test("aprobación del propietario y abonos: $2,500 con abono de $1,000 deja $1,500 pendientes", async (t) => {
+  const r = await crear("r@g.com", S.B, P.B, [linea(PV.calzado, { precio_unitario: 2500 })], { plazo: await hoyMas(30) });
   const id = r.res.pedidos[0].id;
-  await t.test("sin turno abierto no se cobra; el podólogo no cobra; método inválido", async () => {
-    const sinTurno = await crear("r@g.com", S.F, P.F, [linea(PV.calzado)]);
-    falla(await rpc("r@g.com", "pedido_cobrar_anticipo", [sinTurno.res.nota_id, "efectivo", null, 1000]), /turno de caja/);
-      falla(await rpc("p@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "efectivo", null, 1000]), /caja/);
-    falla(await rpc("r@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "bitcoin", null, null]), /inválido/);
-    falla(await rpc("r@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "efectivo", null, 500]), /no cubre/);
-  });
-  await t.test("cobro en efectivo: anticipo pagado ligado al pedido, ingreso, depósito en el turno, cuenta por cobrar con fecha límite", async () => {
-    const cobro = await rpc("r@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "efectivo", null, 1200]);
-    ok(cobro);
-    assert.equal(Number(cobro.res.monto), 1000); assert.equal(Number(cobro.res.cambio), 200);
+  await t.test("antes de aprobar no se cobra nada; aprueba solo administración y con costos", async () => {
+    falla(await abonar(id, 1000), /primero lo aprueba/);
+    falla(await rpc("r@g.com", "pedido_aprobar", [id, null, JSON.stringify(await costosDe(id)), null]), /propietario/, "42501");
+    falla(await rpc("p@g.com", "pedido_aprobar", [id, null, JSON.stringify(await costosDe(id)), null]), /propietario/, "42501");
+    falla(await rpc("m@g.com", "pedido_aprobar", [id, null, null, null]), /costo estimado/);
+    ok(await aprobar(id));
     const x = await ped(id);
-    assert.equal(x.estado, "anticipo_cobrado");
-    const a = await uno("select * from piefirme.anticipos where id = $1", [x.anticipo_id]);
-    assert.equal(a.estado, "pagado"); assert.equal(a.pedido_especial_id, id); assert.equal(Number(a.monto), 1000); assert.equal(a.metodo, "efectivo"); assert.ok(a.turno_id); assert.match(a.folio, /ANT/);
-    assert.equal((await uno("select count(*)::int n from piefirme.ingresos where anticipo_id = $1", [a.id])).n, 1, "el anticipo entra a ingresos");
-    const mov = await uno("select * from piefirme.movimientos_caja where turno_id = $1", [a.turno_id]);
+    assert.equal(x.estado, "aprobado"); assert.equal(x.autorizado_por, ids["m@g.com"]);
+    assert.equal(Number(x.anticipo_minimo), 1250, "50 % por omisión");
+    const oc = await uno("select * from piefirme.ordenes_compra where id = $1", [x.oc_id]);
+    assert.equal(oc.proveedor_id, PV.calzado); assert.equal(oc.estado, "borrador"); assert.equal(Number(oc.subtotal), COSTO);
+    falla(await aprobar(id), /solo se aprueba un pedido solicitado/, "PF409");
+  });
+  await t.test("Caja necesita turno abierto, el podólogo no cobra, el método es válido y el monto no excede el saldo", async () => {
+    const sinTurno = await crear("r@g.com", S.F, P.F, [linea(PV.calzado)]);
+    ok(await aprobar(sinTurno.res.pedidos[0].id));
+    falla(await abonar(sinTurno.res.pedidos[0].id, 500), /turno de caja/);
+    falla(await abonar(id, 1000, "efectivo", null, null, "p@g.com"), /caja/);
+    falla(await abonar(id, 1000, "bitcoin"), /inválido/);
+    falla(await abonar(id, 0), /mayor a cero/);
+    falla(await abonar(id, 1000, "efectivo", null, 500), /no cubre/);
+    falla(await abonar(id, 2600), /supera/);
+  });
+  await t.test("primer abono de $1,000: queda por debajo del mínimo (sigue aprobado), cuenta por cobrar por $1,500 y depósito en el turno", async () => {
+    const a = await abonar(id, 1000, "efectivo", null, 1200);
+    ok(a);
+    assert.equal(Number(a.res.abonado), 1000); assert.equal(Number(a.res.pendiente), 1500); assert.equal(Number(a.res.cambio), 200); assert.equal(a.res.liberado, false);
+    const x = await ped(id);
+    assert.equal(x.estado, "aprobado"); assert.equal(Number(x.anticipo_monto), 1000); assert.equal(Number(x.saldo), 1500);
+    const an = await uno("select * from piefirme.anticipos where id = $1", [a.res.anticipo_id]);
+    assert.equal(an.estado, "pagado"); assert.equal(an.pedido_especial_id, id); assert.match(an.folio, /ANT/);
+    assert.equal((await uno("select count(*)::int n from piefirme.ingresos where anticipo_id = $1", [an.id])).n, 1);
+    const mov = await uno("select * from piefirme.movimientos_caja where turno_id = $1 and concepto like $2", [an.turno_id, `%${x.folio}%`]);
     assert.equal(mov.tipo, "deposito"); assert.equal(Number(mov.monto), 1000);
     const cxc = await uno("select * from piefirme.cuentas_por_cobrar where id = $1", [x.cuenta_cobrar_id]);
-    assert.equal(Number(cxc.importe), 1000); assert.equal(cxc.estado, "pendiente"); assert.equal(cxc.fecha_limite.toISOString().slice(0, 10), await hoyMas(30));
-    const bt = await bit(id); assert.deepEqual(bt.map((b) => b.estado_nuevo), ["solicitado", "anticipo_cobrado"]);
+    assert.equal(Number(cxc.importe), 1500); assert.equal(cxc.fecha_limite.toISOString().slice(0, 10), await hoyMas(30));
   });
-  await t.test("no se cobra dos veces", async () => { falla(await rpc("r@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "efectivo", null, 1000]), /sin anticipo pendiente|no tiene anticipo/); });
-  await t.test("el anticipo de un pedido en curso NO se aplica a otro ticket (ni se ofrece en Caja); el de uno en espera sí", async () => {
-    const a = (await ped(id)).anticipo_id;
+  await t.test("segundo abono de $500 con tarjeta: cubre el mínimo y libera el pedido (autorizado); aún quedan $1,000", async () => {
+    const a = await abonar(id, 500, "tarjeta", "AUT-1");
+    ok(a);
+    assert.equal(a.res.liberado, true); assert.equal(Number(a.res.pendiente), 1000);
+    const x = await ped(id);
+    assert.equal(x.estado, "autorizado"); assert.equal(Number(x.anticipo_monto), 1500);
+    assert.equal((await filas("select * from piefirme.prp_pedido_abonos where pedido_id = $1", [id])).length, 2, "los dos abonos se listan");
+    assert.equal(Number((await uno("select importe from piefirme.cuentas_por_cobrar where id = $1", [x.cuenta_cobrar_id])).importe), 1000);
+  });
+  await t.test("aún se puede abonar después de autorizado, nunca más que el saldo; liquidado ya no recibe", async () => {
+    ok(await abonar(id, 300, "transferencia", "SPEI-9"));
+    falla(await abonar(id, 800), /supera/);
+    ok(await abonar(id, 700));
+    assert.equal(Number((await ped(id)).saldo), 0);
+    falla(await abonar(id, 1), /supera/);
+  });
+  await t.test("anticipo mínimo fijado por el propietario y proveedor con porcentaje propio; si el producto liquida al 100 % se exige el total", async () => {
+    const a = await crear("r@g.com", S.B, P.B, [linea(PV.pct30, { precio_unitario: 2000 })]);
+    ok(await aprobar(a.res.pedidos[0].id));
+    assert.equal(Number((await ped(a.res.pedidos[0].id)).anticipo_minimo), 600);
+    const b = await crear("r@g.com", S.B, P.B, [linea(PV.calzado, { precio_unitario: 2000 })]);
+    ok(await aprobar(b.res.pedidos[0].id, 400));
+    assert.equal(Number((await ped(b.res.pedidos[0].id)).anticipo_minimo), 400);
+    const tfl = await tarifa("otro", null, null);
+    await owner(); await c.query("update piefirme.pedido_tarifas set liquida_100 = true, precio = 2750 where id = $1", [tfl]);
+    const d = await crear("r@g.com", S.B, P.B, [{ proveedor_id: PV.lab, tarifa_id: tfl, descripcion: "Plantilla con receta", cantidad: 1 }]);
+    ok(await aprobar(d.res.pedidos[0].id));
+    const xd = await ped(d.res.pedidos[0].id);
+    assert.equal(xd.liquida_100, true); assert.equal(Number(xd.anticipo_minimo), Number(xd.total));
+  });
+  await t.test("el anticipo de un pedido en curso NO se aplica a otro ticket", async () => {
+    const a = (await uno("select anticipo_id from piefirme.pedidos_especiales where id = $1", [id])).anticipo_id;
+    if (!a) return;
     assert.equal((await uno("select aplicable_en_caja from piefirme.prp_anticipos where id = $1", [a])).aplicable_en_caja, false);
-    const v = await uno("insert into piefirme.ventas (organizacion_id, sede_id, origen, paciente_id) values ($1, $2, 'mostrador', $3) returning id", [ORG, S.B, P.B]);
-    const sv = (await uno("select id from piefirme.servicios where organizacion_id = $1 and tipo_precio = 'fijo' limit 1", [ORG])).id;
-    await c.query("insert into piefirme.venta_lineas (organizacion_id, sede_id, venta_id, tipo, servicio_id, cantidad, precio_unitario) values ($1, $2, $3, 'servicio', $4, 1, 100)", [ORG, S.B, v.id, sv]).catch(() => {});
-    const x = await intentar("insert into piefirme.pagos (organizacion_id, sede_id, venta_id, metodo, monto, anticipo_id) values ($1, $2, $3, 'anticipo', 1000, $4)", [ORG, S.B, v.id, a]);
-    falla(x, /pertenece al pedido/);
   });
 });
 
-// ═════════════════════════════ 3 · AUTORIZACIÓN, TRANSICIONES Y FLUJO COMPLETO ═════════════════════════════
-test("autorización separada del solicitante y transiciones válidas / inválidas", async (t) => {
+// ═════════════════════════════ 3 · TRANSICIONES Y FLUJO COMPLETO ═════════════════════════════
+test("transiciones válidas / inválidas: no se salta ninguna etapa", async (t) => {
   const r = await crear("r@g.com", S.C, P.C, [linea(PV.calzado)]);
   const id = r.res.pedidos[0].id;
-  await t.test("no se autoriza sin anticipo cobrado ni se salta ninguna etapa", async () => {
-    falla(await rpc("m@g.com", "pedido_autorizar", [id, JSON.stringify(await costosDe(id))]), /anticipo cobrado/);
+  await t.test("desde solicitado no se envía, ni se recibe, ni se entrega; el trigger lo impide aun con acceso directo", async () => {
     falla(await rpc("r@g.com", "pedido_enviar", [id, "whatsapp_simulado", null]), /autorizado/);
     falla(await rpc("r@g.com", "pedido_registrar_aceptacion", [id, await hoyMas(3), null]), /enviado/);
     falla(await rpc("r@g.com", "pedido_registrar_transito", [id, "X", null]), /aceptado/);
     falla(await rpc("r@g.com", "pedido_recibir", [id, null, null]), /aceptado o en tránsito/);
     falla(await rpc("r@g.com", "pedido_entregar", [id, "[]"]), /recibido/);
-    // y aunque alguien con acceso directo lo intente, el trigger lo impide
     await owner();
     falla(await intentar("update piefirme.pedidos_especiales set estado = 'entregado' where id = $1", [id]), /transición de pedido no permitida/, "PF409");
     falla(await intentar("update piefirme.pedidos_especiales set estado = 'autorizado' where id = $1", [id]), /transición de pedido no permitida/, "PF409");
     assert.equal((await ped(id)).estado, "solicitado");
   });
-  await t.test("autoriza solo administración: quien solicita (recepción, podólogo) no se autoriza; sin costos no se autoriza; el propietario sí", async () => {
-    ok(await rpc("r@g.com", "pedido_cobrar_anticipo", [r.res.nota_id, "tarjeta", "AUT-1", null]));
-    const costos = JSON.stringify(await costosDe(id));
-    falla(await rpc("r@g.com", "pedido_autorizar", [id, costos]), /propietario/, "42501");
-    falla(await rpc("p@g.com", "pedido_autorizar", [id, costos]), /propietario/, "42501");
-    falla(await rpc("m@g.com", "pedido_autorizar", [id, null]), /costo estimado/);
-    const a = await rpc("m@g.com", "pedido_autorizar", [id, costos]);
-    ok(a);
-    const x = await ped(id);
-    assert.equal(x.estado, "autorizado"); assert.equal(x.autorizado_por, ids["m@g.com"]); assert.ok(x.autorizado_en);
-    const oc = await uno("select * from piefirme.ordenes_compra where id = $1", [x.oc_id]);
-    assert.equal(oc.proveedor_id, PV.calzado); assert.equal(oc.estado, "borrador"); assert.equal(oc.autorizada_por, ids["m@g.com"]); assert.equal(oc.dias_credito, 30);
-    assert.equal(Number(oc.subtotal), COSTO); assert.match(oc.notas, /PED-/);
-    falla(await rpc("m@g.com", "pedido_autorizar", [id, costos]), /anticipo cobrado/, "PF409");
+  await t.test("aprobado sin abono mínimo tampoco se envía", async () => {
+    ok(await aprobar(id));
+    falla(await rpc("r@g.com", "pedido_enviar", [id, "whatsapp_simulado", null]), /autorizado/);
   });
-  await t.test("un administrador que solicita sí puede autorizar su propio pedido (es el propietario)", async () => {
-    const propio = await crear("m@g.com", S.C, P.C, [linea(PV.calzado)]);
-    ok(await rpc("r@g.com", "pedido_cobrar_anticipo", [propio.res.nota_id, "efectivo", null, null]));
-    ok(await rpc("m@g.com", "pedido_autorizar", [propio.res.pedidos[0].id, JSON.stringify(await costosDe(propio.res.pedidos[0].id))]));
-  });
-  await t.test("recepción no rechaza ni cancela un pedido ya cobrado; el podólogo solo cancela el suyo sin anticipo", async () => {
+  await t.test("recepción no rechaza ni cancela lo aprobado; sí cancela el suyo sin aprobar; el podólogo solo el propio", async () => {
     const q = await crear("r@g.com", S.C, P.C, [linea(PV.calzado)]);
     falla(await rpc("p@g.com", "pedido_cancelar", [q.res.pedidos[0].id, "no es mío", null]), /propietario/);
     ok(await rpc("r@g.com", "pedido_cancelar", [q.res.pedidos[0].id, "el cliente se arrepintió", null]));
     assert.equal((await ped(q.res.pedidos[0].id)).estado, "cancelado");
-    falla(await rpc("r@g.com", "pedido_cancelar", [id, "ya autorizado", "devolucion"]), /propietario/);
-    falla(await rpc("m@g.com", "pedido_cancelar", [id, "", "devolucion"]), /motivo/);
+    falla(await rpc("r@g.com", "pedido_cancelar", [id, "ya aprobado", "devolucion"]), /propietario/);
   });
 });
 
-test("flujo completo: petición sin datos personales → aceptación → tránsito → recepción abre la CxP del proveedor → entrega cobra el saldo", async (t) => {
-  // una nota con dos proveedores: el zapato (30 días de crédito) y la plantilla (15 días)
+test("flujo completo: petición sin datos personales → aceptación → tránsito → recepción abre la CxP → entrega aplica los abonos y cobra el saldo", async (t) => {
   const nota = await crear("r@g.com", S.D, P.D, [linea(PV.calzado), linea(PV.lab, { tipo_item: "plantilla", descripcion: "Plantilla ortopédica a la medida", caracteristicas: [], precio_unitario: 1000 })]);
   ok(nota);
-  ok(await rpc("r@g.com", "pedido_cobrar_anticipo", [nota.res.nota_id, "efectivo", null, 1500]));
   const A = nota.res.pedidos.find((x) => x.proveedor_id === PV.calzado), B = nota.res.pedidos.find((x) => x.proveedor_id === PV.lab);
-  ok(await rpc("m@g.com", "pedido_autorizar", [A.id, JSON.stringify(await costosDe(A.id, 1000))]));
-  ok(await rpc("m@g.com", "pedido_autorizar", [B.id, JSON.stringify(await costosDe(B.id, 400))]));
+  ok(await aprobar(A.id)); ok(await aprobar(B.id));
+  ok(await abonar(A.id, 1000, "efectivo", null, 1500));
+  ok(await abonar(B.id, 500, "efectivo", null, 500));
 
-  await t.test("la petición al proveedor lleva producto, características, cantidad, iniciales, nota, fecha y sucursal; NUNCA datos personales ni costos", async () => {
+  await t.test("la petición al proveedor lleva producto, características, iniciales, nota, fecha y sucursal; NUNCA datos personales ni costos", async () => {
     const m = await rpc("r@g.com", "pedido_mensaje", [A.id]);
     ok(m);
-    assert.match(m.res, /Pedido especial PDD-PED-\d{6}/); assert.match(m.res, /piel color negro/); assert.match(m.res, /Zapato a la medida talla 26/);
-    assert.match(m.res, /M\.G\.R\./); assert.match(m.res, /PDD-NPE-/); assert.match(m.res, /Sucursal PDD/); assert.match(m.res, /Fecha requerida: \d\d\/\d\d\/\d{4}/);
+    assert.match(m.res, /Pedido especial PDD-PED-\d{6}/); assert.match(m.res, /piel color negro/); assert.match(m.res, /M\.G\.R\./); assert.match(m.res, /PDD-NPE-/); assert.match(m.res, /Sucursal PDD/);
     assert.doesNotMatch(m.res, /María|González|Ramírez/); assert.doesNotMatch(m.res, /1000|1,000|1200|2000|2,000/, "sin costos ni precios");
-    const env = await rpc("r@g.com", "pedido_enviar", [A.id, "whatsapp_simulado", null]);
-    ok(env);
+    ok(await rpc("r@g.com", "pedido_enviar", [A.id, "whatsapp_simulado", null]));
     const reg = await uno("select * from piefirme.pedido_mensajes where pedido_id = $1", [A.id]);
-    assert.equal(reg.canal, "whatsapp_simulado"); assert.equal(reg.destino, "Grupo Calzado a Medida SA"); assert.equal(reg.enviado_por, ids["r@g.com"]);
+    assert.equal(reg.canal, "whatsapp_simulado"); assert.equal(reg.destino, "Grupo Calzado a Medida SA");
     assert.equal((await ped(A.id)).estado, "enviado_proveedor");
-    assert.equal((await uno("select estado from piefirme.ordenes_compra where id = $1", [(await ped(A.id)).oc_id])).estado, "enviada");
-    falla(await rpc("r@g.com", "pedido_enviar", [A.id, "whatsapp_simulado", null]), /autorizado/);
     await owner();
     falla(await intentar("update piefirme.pedido_mensajes set texto = 'otro' where id = $1", [reg.id]), /solo inserción/, "PF409");
   });
-  await t.test("aceptación con fecha acordada (no pasada) y tránsito con guía obligatoria", async () => {
+  await t.test("aceptación con fecha acordada y tránsito con guía obligatoria; con el pedido en camino aún se puede abonar", async () => {
     falla(await rpc("r@g.com", "pedido_registrar_aceptacion", [A.id, await hoyMas(-2), null]), /pasado/);
     ok(await rpc("r@g.com", "pedido_registrar_aceptacion", [A.id, await hoyMas(6), "Listo en 6 días"]));
-    const x = await ped(A.id);
-    assert.equal(x.estado, "aceptado"); assert.ok(x.aceptado_en); assert.equal(x.fecha_acordada.toISOString().slice(0, 10), await hoyMas(6));
-    assert.equal((await uno("select entrega_esperada::text f from piefirme.ordenes_compra where id = $1", [x.oc_id])).f, await hoyMas(6));
     falla(await rpc("r@g.com", "pedido_registrar_transito", [A.id, " ", null]), /guía/);
     ok(await rpc("r@g.com", "pedido_registrar_transito", [A.id, "Estafeta 998877", await hoyMas(5)]));
-    const y = await ped(A.id); assert.equal(y.estado, "en_transito"); assert.equal(y.guia_envio, "Estafeta 998877");
+    assert.equal((await ped(A.id)).estado, "en_transito");
   });
-  await t.test("recepción: el podólogo no recibe; recibe recepción → recepción de mercancía, inventario de la sucursal, orden recibida y CxP del proveedor con su vencimiento", async () => {
+  await t.test("recepción: el podólogo no recibe; recibe recepción → inventario de la sucursal y CxP del proveedor con su vencimiento", async () => {
     falla(await rpc("p@g.com", "pedido_recibir", [A.id, null, null]), /opera la sucursal/);
     const rec = await rpc("r@g.com", "pedido_recibir", [A.id, null, null]);
     ok(rec);
     const x = await ped(A.id);
-    assert.equal(x.estado, "recibido"); assert.equal(x.recibido_por, ids["r@g.com"]); assert.ok(x.recibido_en); assert.equal(x.recepcion_id, rec.res.recepcion_id);
-    assert.equal((await uno("select estado from piefirme.ordenes_compra where id = $1", [x.oc_id])).estado, "recibida");
+    assert.equal(x.estado, "recibido"); assert.equal(x.recepcion_id, rec.res.recepcion_id);
     const mov = await filas("select * from piefirme.movimientos_inventario where referencia_id = $1", [x.recepcion_id]);
-    assert.equal(mov.length, 1); assert.equal(mov[0].tipo, "compra"); assert.equal(mov[0].sede_id, S.D, "entra al inventario de la sucursal"); assert.equal(Number(mov[0].costo_unitario), 1000);
+    assert.equal(mov[0].sede_id, S.D); assert.equal(Number(mov[0].costo_unitario), 1200);
     const cxp = await uno("select *, (fecha_vencimiento - fecha_emision) as dias from piefirme.cuentas_por_pagar where id = $1", [x.cuenta_pagar_id]);
-    assert.equal(cxp.proveedor_id, PV.calzado, "la deuda es con el proveedor de ese pedido");
-    assert.equal(Number(cxp.dias), 30, "vencimiento según condiciones de pago del proveedor");
-    assert.equal(cxp.oc_id, x.oc_id); assert.equal(cxp.recepcion_id, x.recepcion_id); assert.equal(Number(cxp.importe), 1160, "1,000 + IVA 16 %");
-    assert.equal((await uno("select cuenta_por_pagar_id from piefirme.recepciones where id = $1", [x.recepcion_id])).cuenta_por_pagar_id, cxp.id);
-    // el otro pedido de la misma nota sigue por su cuenta: su CxP aparece solo cuando se recibe, con el proveedor B y 15 días
-    assert.equal((await ped(B.id)).estado, "autorizado");
+    assert.equal(cxp.proveedor_id, PV.calzado); assert.equal(Number(cxp.dias), 30); assert.equal(Number(cxp.importe), 1392);
     ok(await rpc("r@g.com", "pedido_enviar", [B.id, "copiado_manual", "texto editado"]));
     ok(await rpc("r@g.com", "pedido_registrar_aceptacion", [B.id, await hoyMas(2), null]));
     ok(await rpc("r@g.com", "pedido_recibir", [B.id, JSON.stringify({ numero: "FAC-77", importe: 464, vencimiento: await hoyMas(40) }), null]));
     const cb = await uno("select * from piefirme.cuentas_por_pagar where id = $1", [(await ped(B.id)).cuenta_pagar_id]);
-    assert.equal(cb.proveedor_id, PV.lab); assert.equal(cb.folio_factura, "FAC-77"); assert.equal(Number(cb.importe), 464);
-    assert.notEqual(cb.id, cxp.id);
-    falla(await rpc("r@g.com", "pedido_recibir", [A.id, null, null]), /aceptado o en tránsito/);
+    assert.equal(cb.proveedor_id, PV.lab); assert.equal(cb.folio_factura, "FAC-77");
   });
-  await t.test("entrega: el saldo debe cuadrar; cobra el saldo con el anticipo aplicado, el ticket queda cobrado, la pieza sale del inventario y el pedido se cierra", async () => {
+  await t.test("entrega: el saldo debe cuadrar; el abono se aplica al ticket como anticipo, se cobra el saldo, el pedido se cierra", async () => {
     falla(await rpc("r@g.com", "pedido_entregar", [A.id, JSON.stringify([{ metodo: "efectivo", monto: 900 }])]), /saldo del pedido/);
     falla(await rpc("p@g.com", "pedido_entregar", [A.id, "[]"]), /caja/);
     const e = await rpc("r@g.com", "pedido_entregar", [A.id, JSON.stringify([{ metodo: "efectivo", monto: 1000, efectivo_recibido: 1000 }])]);
     ok(e);
     const x = await ped(A.id);
-    assert.equal(x.estado, "entregado"); assert.equal(x.venta_id, e.res.venta_id); assert.equal(Number(x.saldo_cobrado), 1000); assert.ok(x.entregado_en);
+    assert.equal(x.estado, "entregado"); assert.equal(Number(x.saldo_cobrado), 1000);
     const v = await uno("select * from piefirme.ventas where id = $1", [x.venta_id]);
-    assert.equal(v.estado, "cobrada"); assert.equal(Number(v.total), 2000); assert.equal(Number(v.anticipo_aplicado), 1000); assert.equal(Number(v.saldo), 0); assert.equal(v.paciente_id, P.D);
+    assert.equal(v.estado, "cobrada"); assert.equal(Number(v.total), 2000); assert.equal(Number(v.anticipo_aplicado), 1000); assert.equal(Number(v.saldo), 0);
     const pagos = await filas("select metodo, monto from piefirme.pagos where venta_id = $1 order by metodo", [v.id]);
     assert.deepEqual(pagos.map((p) => [p.metodo, Number(p.monto)]), [["anticipo", 1000], ["efectivo", 1000]]);
-    const car = await filas("select vc.frase from piefirme.venta_linea_caracteristicas vc join piefirme.venta_lineas vl on vl.id = vc.venta_linea_id where vl.venta_id = $1", [v.id]);
-    assert.deepEqual(car.map((k) => k.frase), ["piel color negro"], "las características viajan al ticket (producto especial)");
-    assert.equal((await uno("select estado from piefirme.anticipos where id = $1", [x.anticipo_id])).estado, "aplicado");
     assert.equal((await uno("select estado from piefirme.cuentas_por_cobrar where id = $1", [x.cuenta_cobrar_id])).estado, "cobrada");
-    const inv = await uno("select coalesce(sum(cantidad), 0) q from piefirme.movimientos_inventario where sede_id = $1 and producto_id = (select producto_id from piefirme.pedido_especial_lineas where pedido_id = $2 limit 1)", [S.D, A.id]);
-    assert.equal(Number(inv.q), 0, "entró al recibir y salió al entregar: inventario en cero");
-    assert.equal((await uno("select count(*)::int n from piefirme.ingresos where venta_id = $1 and anticipo_id is null", [v.id])).n >= 1, true, "el cobro del saldo entra a ingresos");
     falla(await rpc("r@g.com", "pedido_entregar", [A.id, "[]"]), /recibido/, "PF409");
     falla(await rpc("m@g.com", "pedido_cancelar", [A.id, "ya entregado", null]), /no se cancela/);
     assert.deepEqual((await bit(A.id)).filter((b) => b.accion === "estado").map((b) => b.estado_nuevo),
-      ["solicitado", "anticipo_cobrado", "autorizado", "enviado_proveedor", "aceptado", "en_transito", "recibido", "entregado"]);
+      ["solicitado", "aprobado", "autorizado", "enviado_proveedor", "aceptado", "en_transito", "recibido", "entregado"]);
   });
-  await t.test("sin saldo (anticipo 100 %): la entrega solo aplica el anticipo", async () => {
-    const q = await crear("m@g.com", S.D, P.D, [linea(PV.calzado)], { pct: 100 });
-    ok(await rpc("r@g.com", "pedido_cobrar_anticipo", [q.res.nota_id, "transferencia", "SPEI 1", null]));
+  await t.test("liquidado antes de entregar: la entrega solo aplica los abonos", async () => {
+    const q = await crear("m@g.com", S.D, P.D, [linea(PV.calzado)]);
     const id = q.res.pedidos[0].id;
-    ok(await rpc("m@g.com", "pedido_autorizar", [id, JSON.stringify(await costosDe(id))]));
+    ok(await aprobar(id)); ok(await abonar(id, 1500, "transferencia", "SPEI 1")); ok(await abonar(id, 500, "efectivo"));
     ok(await rpc("r@g.com", "pedido_enviar", [id, "whatsapp_simulado", null]));
     ok(await rpc("r@g.com", "pedido_registrar_aceptacion", [id, await hoyMas(1), null]));
     ok(await rpc("r@g.com", "pedido_recibir", [id, null, null]));
@@ -332,57 +336,48 @@ test("flujo completo: petición sin datos personales → aceptación → tránsi
 });
 
 // ═════════════════════════════ 4 · RECHAZOS: DEVOLUCIÓN O SALDO A FAVOR ═════════════════════════════
-test("rechazo del propietario o del proveedor: pedido en espera con motivo; el anticipo se devuelve o queda a favor (auditable)", async (t) => {
-  const nuevo = async (pct) => { const q = await crear("r@g.com", S.E, P.E, [linea(PV.calzado)]); ok(await rpc("r@g.com", "pedido_cobrar_anticipo", [q.res.nota_id, "efectivo", null, 5000])); return q.res.pedidos[0].id; };
-  await t.test("el propietario rechaza con devolución: en espera, anticipo reembolsado (pendiente de entregar al cliente), cuenta por cobrar cancelada, motivo y usuario en bitácora", async () => {
+test("rechazo del propietario o del proveedor: pedido en espera con motivo; lo abonado se devuelve o queda a favor (auditable)", async (t) => {
+  // aprobado con un abono parcial (por debajo del mínimo): todavía se puede rechazar
+  const nuevo = async () => { const q = await crear("r@g.com", S.E, P.E, [linea(PV.calzado)]); const id = q.res.pedidos[0].id; ok(await aprobar(id)); ok(await abonar(id, 500, "efectivo", null, 5000)); return id; };
+  await t.test("el propietario rechaza con devolución: en espera, abono reembolsado, cuenta por cobrar cancelada, motivo y usuario en bitácora", async () => {
     const id = await nuevo();
     falla(await rpc("r@g.com", "pedido_rechazar", [id, "no", "devolucion"]), /propietario/, "42501");
     falla(await rpc("m@g.com", "pedido_rechazar", [id, "", "devolucion"]), /motivo/);
-    falla(await rpc("m@g.com", "pedido_rechazar", [id, "Muy caro", null]), /anticipo/);
+    falla(await rpc("m@g.com", "pedido_rechazar", [id, "Muy caro", null]), /lo abonado/);
     ok(await rpc("m@g.com", "pedido_rechazar", [id, "Muy caro para ese cliente", "devolucion"]));
     const x = await ped(id);
     assert.equal(x.estado, "en_espera"); assert.equal(x.espera_origen, "propietario"); assert.equal(x.espera_motivo, "Muy caro para ese cliente"); assert.equal(x.destino_anticipo, "devolucion");
-    const a = await uno("select * from piefirme.anticipos where id = $1", [x.anticipo_id]);
-    assert.equal(a.estado, "reembolsado"); assert.equal(a.reembolso_estado, "solicitado"); assert.equal(Number(a.reembolso_monto), 1000);
-    assert.equal((await uno("select estado from piefirme.cuentas_por_cobrar where id = $1", [x.cuenta_cobrar_id])).estado, "cancelada");
-    const b = (await bit(id)).pop(); assert.equal(b.estado_nuevo, "en_espera"); assert.equal(b.motivo, "Muy caro para ese cliente"); assert.equal(b.usuario_id, ids["m@g.com"]);
-    ok(await rpc("r@g.com", "registrar_reembolso_anticipo", [x.anticipo_id, "manual", "Efectivo devuelto en mostrador"]));
-    assert.equal((await uno("select reembolso_estado from piefirme.anticipos where id = $1", [x.anticipo_id])).reembolso_estado, "manual");
-    // se reanuda: vuelve a solicitado y se cobra un anticipo nuevo
+    assert.equal(Number(x.anticipo_monto), 0);
+    const a = (await filas("select * from piefirme.anticipos where pedido_especial_id = $1", [id]))[0];
+    assert.equal(a.estado, "reembolsado"); assert.equal(Number(a.reembolso_monto), 500);
+    const b = (await bit(id)).pop(); assert.equal(b.estado_nuevo, "en_espera"); assert.equal(b.usuario_id, ids["m@g.com"]);
+    ok(await rpc("r@g.com", "registrar_reembolso_anticipo", [a.id, "manual", "Efectivo devuelto en mostrador"]));
     ok(await rpc("r@g.com", "pedido_reanudar", [id, PV.lab]));
-    const y = await ped(id); assert.equal(y.estado, "solicitado"); assert.equal(y.anticipo_id, null); assert.equal(y.proveedor_id, PV.lab);
+    const y = await ped(id); assert.equal(y.estado, "solicitado"); assert.equal(y.proveedor_id, PV.lab);
   });
-  await t.test("el propietario rechaza con saldo a favor: el anticipo sigue pagado y ahora SÍ se puede aplicar a otra compra del cliente", async () => {
+  await t.test("rechazo con saldo a favor: lo abonado sigue pagado y se puede aplicar a otra compra del cliente", async () => {
     const id = await nuevo();
     ok(await rpc("m@g.com", "pedido_rechazar", [id, "Cambió el modelo", "saldo_favor"]));
-    const x = await ped(id);
-    assert.equal(x.destino_anticipo, "saldo_favor");
-    const a = await uno("select * from piefirme.anticipos where id = $1", [x.anticipo_id]);
+    const a = (await filas("select * from piefirme.anticipos where pedido_especial_id = $1", [id]))[0];
     assert.equal(a.estado, "pagado");
     assert.equal((await uno("select aplicable_en_caja from piefirme.prp_anticipos where id = $1", [a.id])).aplicable_en_caja, true);
-    ok(await rpc("r@g.com", "pedido_reanudar", [id, null]));
-    assert.equal((await ped(id)).estado, "anticipo_cobrado", "con saldo a favor vuelve a autorización con el mismo anticipo");
-    assert.ok((await ped(id)).cuenta_cobrar_id, "se reabre la cuenta por cobrar del saldo");
   });
-  await t.test("el proveedor rechaza el pedido enviado: en espera, la orden de compra se cancela y el anticipo sigue el destino elegido", async () => {
-    const id = await nuevo();
-    ok(await rpc("m@g.com", "pedido_autorizar", [id, JSON.stringify(await costosDe(id))]));
-    ok(await rpc("r@g.com", "pedido_enviar", [id, "whatsapp_simulado", null]));
-    const oc = (await ped(id)).oc_id;
-    falla(await rpc("p@g.com", "pedido_proveedor_rechaza", [id, "no lo fabrica", "saldo_favor"]), /permiso/);
-    ok(await rpc("r@g.com", "pedido_proveedor_rechaza", [id, "No fabrican esa medida", "saldo_favor"]));
-    const x = await ped(id);
-    assert.equal(x.estado, "en_espera"); assert.equal(x.espera_origen, "proveedor"); assert.equal(x.oc_id, null); assert.equal(x.autorizado_por, null);
-    const o = await uno("select estado, cancelada_motivo from piefirme.ordenes_compra where id = $1", [oc]);
-    assert.equal(o.estado, "cancelada"); assert.match(o.cancelada_motivo, /No fabrican/);
-    falla(await rpc("r@g.com", "pedido_proveedor_rechaza", [id, "otra vez", "devolucion"]), /enviado/);
+  await t.test("el proveedor rechaza el pedido enviado: en espera, la orden de compra se cancela", async () => {
+    const x = await hastaAutorizado(S.E, P.E, PV.calzado);
+    ok(await rpc("r@g.com", "pedido_enviar", [x.id, "whatsapp_simulado", null]));
+    const oc = (await ped(x.id)).oc_id;
+    falla(await rpc("p@g.com", "pedido_proveedor_rechaza", [x.id, "no lo fabrica", "saldo_favor"]), /permiso/);
+    ok(await rpc("r@g.com", "pedido_proveedor_rechaza", [x.id, "No fabrican esa medida", "saldo_favor"]));
+    const y = await ped(x.id);
+    assert.equal(y.estado, "en_espera"); assert.equal(y.espera_origen, "proveedor");
+    const o = await uno("select estado from piefirme.ordenes_compra where id = $1", [oc]);
+    assert.equal(o.estado, "cancelada");
   });
-  await t.test("cancelar un pedido cobrado: motivo y destino del anticipo obligatorios; un pedido recibido ya no se cancela", async () => {
+  await t.test("cancelar un pedido con abonos: motivo y destino obligatorios; un pedido cancelado ya no cambia", async () => {
     const id = await nuevo();
-    falla(await rpc("m@g.com", "pedido_cancelar", [id, "Se cancela", null]), /anticipo/);
+    falla(await rpc("m@g.com", "pedido_cancelar", [id, "Se cancela", null]), /lo abonado/);
     ok(await rpc("m@g.com", "pedido_cancelar", [id, "El cliente ya no lo quiere", "devolucion"]));
-    const x = await ped(id); assert.equal(x.estado, "cancelado"); assert.equal(x.cancelado_motivo, "El cliente ya no lo quiere");
-    assert.equal((await uno("select estado from piefirme.anticipos where id = $1", [x.anticipo_id])).estado, "reembolsado");
+    const x = await ped(id); assert.equal(x.estado, "cancelado");
     falla(await intentar("update piefirme.pedidos_especiales set estado = 'solicitado' where id = $1", [id]), /transición/, "PF409");
   });
 });

@@ -48,7 +48,7 @@ function Semana() {
           <thead><tr><th>Empleado</th>{dias.map((d, i) => <th key={d} style={{ textAlign: 'center' }}>{DIAS[i + 1]} {d.slice(8)}</th>)}</tr></thead>
           <tbody>
             {(qe.data ?? []).map(e => (
-              <tr key={e.id}><td><b>{e.nombre_completo}</b></td>
+              <tr key={e.id}><td><b>{e.nombre_completo}</b>{(e.numero_empleado || e.sede_nombre) && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{[e.numero_empleado, e.sede_nombre].filter(Boolean).join(' · ')}</div>}</td>
                 {dias.map(d => { const a = mapa[`${e.id}|${d}`]; return (
                   <td key={d} style={{ textAlign: 'center' }} title={a ? `${a.estado}${a.hora_entrada ? ` · ${hora(a.hora_entrada)}–${hora(a.hora_salida)}` : ''}${a.minutos_retardo ? ` · ${a.minutos_retardo} min de retardo` : ''}` : 'Sin registro'}>
                     {a ? <span className={`bd ${COLOR[a.estado]}`}>{ABREV[a.estado]}</span> : <span style={{ color: 'var(--muted)' }}>·</span>}

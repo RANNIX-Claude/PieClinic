@@ -4,6 +4,7 @@ export default {
     { label: 'Tablero de inventario', path: '/inventario/tablero', icon: 'LayoutDashboard', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Consulta de producto', path: '/inventario/consulta', icon: 'Search', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Inventario', path: '/inventario', icon: 'Package', roles: ['administrador', 'podologo', 'recepcion'] },
+    { label: 'Modelos y variantes', path: '/inventario/modelos', icon: 'Layers', roles: ['administrador'] },   // gran producto color × talla; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Captura de precios', path: '/inventario/precios', icon: 'Tags', roles: ['administrador'] },
     { label: 'Movimientos', path: '/inventario/movimientos', icon: 'History', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Cargar compras', path: '/compras/cargar', icon: 'Upload', roles: ['administrador'] },

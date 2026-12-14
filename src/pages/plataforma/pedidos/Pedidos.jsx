@@ -1,4 +1,4 @@
-// Pedidos especiales: zapatos, plantillas y aditamentos que se piden al proveedor a nombre de un cliente. Tablero por etapa, lista, «Por autorizar» del propietario,
+// Pedidos especiales: zapatos, plantillas y aditamentos que se piden al proveedor a nombre de un cliente. Tablero por etapa, lista, «Por aprobar» del propietario,
 // alerta de pedidos vencidos y exportación a Excel. Diseño acordado: docs/pedidos_especiales_diagrama.html · reglas y decisiones: docs/PEDIDOS_ESPECIALES.md.
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -31,8 +31,9 @@ export default function Pedidos() {
   const k = useMemo(() => {
     const abiertos = filas.filter(p => !FINALES.includes(p.estado))
     return {
-      porAutorizar: filas.filter(p => p.estado === 'anticipo_cobrado').length,
-      enProceso: abiertos.filter(p => !['en_espera', 'recibido'].includes(p.estado)).length,
+      porAutorizar: filas.filter(p => p.estado === 'solicitado').length,
+      porAbonar: filas.filter(p => p.estado === 'aprobado').length,
+      enProceso: abiertos.filter(p => !['en_espera', 'recibido', 'solicitado', 'aprobado'].includes(p.estado)).length,
       porEntregar: filas.filter(p => p.estado === 'recibido').length,
       atrasados: filas.filter(p => p.semaforo === 'rojo').length,
       saldo: abiertos.filter(p => p.estado !== 'en_espera').reduce((s, p) => s + num(p.saldo), 0),
@@ -41,7 +42,7 @@ export default function Pedidos() {
   }, [filas])
   useEffect(() => { if (!esAdmin && tab === 'autorizar') setTab('proceso') }, [esAdmin, tab])
   const visibles = useMemo(() => filas.filter(p => ({
-    autorizar: p.estado === 'anticipo_cobrado', proceso: !FINALES.includes(p.estado) && p.estado !== 'en_espera', atrasados: p.semaforo === 'rojo', espera: p.estado === 'en_espera',
+    autorizar: p.estado === 'solicitado', abonar: p.estado === 'aprobado', proceso: !FINALES.includes(p.estado) && p.estado !== 'en_espera', atrasados: p.semaforo === 'rojo', espera: p.estado === 'en_espera',
     cerrados: FINALES.includes(p.estado), todos: true,
   }[tab] ?? true)), [filas, tab])
 
@@ -61,7 +62,8 @@ export default function Pedidos() {
           <button className="btn o sm" onClick={() => setTab('atrasados')}>Ver atrasados</button>
         </div>)}
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
-        {esAdmin && <KPICard title="Por autorizar" value={k.porAutorizar} icon={ClipboardCheck} color={k.porAutorizar ? 'var(--red)' : undefined} subtitle="anticipo cobrado, espera tu autorización" loading={q.cargando} />}
+        {esAdmin && <KPICard title="Por aprobar" value={k.porAutorizar} icon={ClipboardCheck} color={k.porAutorizar ? 'var(--red)' : undefined} subtitle="solicitados: fija el monto y apruébalos" loading={q.cargando} />}
+        <KPICard title="Por abonar" value={k.porAbonar} icon={Wallet} color={k.porAbonar ? 'var(--gold)' : undefined} subtitle="aprobados, esperan el anticipo del cliente" loading={q.cargando} />
         <KPICard title="En proceso" value={k.enProceso} icon={LayoutGrid} subtitle="con el proveedor o por llegar" loading={q.cargando} />
         <KPICard title="Listos para entregar" value={k.porEntregar} icon={PackageCheck} color="var(--green)" subtitle="recibidos en la sucursal" loading={q.cargando} />
         <KPICard title="Saldo por cobrar" value={moneda(k.saldo)} icon={Wallet} color="var(--gold)" subtitle={k.enEspera ? `${k.enEspera} en espera` : undefined} loading={q.cargando} />
@@ -69,7 +71,7 @@ export default function Pedidos() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         <div style={{ flex: 1, minWidth: 260 }}>
           <Tabs value={tab} onChange={setTab} items={[
-            { id: 'autorizar', label: 'Por autorizar', badge: k.porAutorizar || null, oculto: !esAdmin }, { id: 'proceso', label: 'En proceso' }, { id: 'atrasados', label: 'Atrasados', badge: k.atrasados || null },
+            { id: 'autorizar', label: 'Por aprobar', badge: k.porAutorizar || null, oculto: !esAdmin }, { id: 'abonar', label: 'Por abonar', badge: k.porAbonar || null }, { id: 'proceso', label: 'En proceso' }, { id: 'atrasados', label: 'Atrasados', badge: k.atrasados || null },
             { id: 'espera', label: 'En espera', badge: k.enEspera || null }, { id: 'cerrados', label: 'Cerrados' }, { id: 'todos', label: 'Todos' }]} />
         </div>
         <label style={{ fontSize: 12.5, display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> Todas mis sucursales</label>
@@ -81,7 +83,7 @@ export default function Pedidos() {
       {q.error ? <EmptyState title="No se pudo cargar" description={msgError(q.error)} /> : vista === 'tablero' && tab !== 'cerrados'
         ? <Tablero filas={visibles} cargando={q.cargando} onAbrir={abrir} />
         : <DataTable cargando={q.cargando} filas={visibles} exportarNombre="pedidos_especiales" onFila={abrir} columnas={colsPedido({ verCostos })}
-            vacio={{ title: 'Sin pedidos aquí', description: tab === 'autorizar' ? 'Nada espera tu autorización.' : 'Crea un pedido con «Nuevo pedido».' }} />}
+            vacio={{ title: 'Sin pedidos aquí', description: tab === 'autorizar' ? 'Nada espera tu aprobación.' : 'Crea un pedido con «Nuevo pedido».' }} />}
       <div className="text-muted" style={{ fontSize: 11.5, marginTop: 8 }}>Petición al proveedor: {AVISO_MENSAJERIA}</div>
       {venc && (
         <Modal open onClose={() => setVenc(null)} title="Pedidos con fecha vencida" size="sm" footer={<button className="btn" onClick={() => setVenc(null)}>Cerrar</button>}>

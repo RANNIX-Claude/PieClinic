@@ -182,6 +182,13 @@ Decisiones del dueño. Marcadas «decidido por defecto, revisable» las extras d
 | Pruebas | `node scripts/test-cobertura-local.mjs` (PGlite, 19 comprobaciones). |
 Límite conocido: algunas funciones antiguas (conteos y servicios de auditoría) leen `perfiles.sedes` directamente y no ven la cobertura del día; el RLS de las tablas sí.
 
+## Gran producto (modelo) con variantes de color y talla (migraciones 331–333)
+| Qué | Quién |
+|---|---|
+| Alta y edición de modelos, generar variantes (SKU, código de barras, precio propio), inventario por sucursal de cada variante (capacidad `modelos.editar`, RPC `modelo_*`, `variante_guardar`, `inventario_variantes_guardar`) | **Administrador y supervisor.** Menú INVENTARIO › Modelos y variantes (el supervisor entra por `RUTAS_SUPERVISOR`). El RLS deja las tablas solo en lectura: todo se escribe por RPC. |
+| Consulta de existencias de la red por ID/SKU/código/nombre, matriz color × talla por sucursal, filtros y movimientos (`modelo_existencias`, pantalla «Consulta de producto») | Administrador, supervisor, **recepción** y podología. Sin costos: solo precio de lista. |
+| Costo y valor en `prp_modelo_existencias` | Solo `piefirme_app.ve_costos()` (administrador y supervisor); recepción y podología reciben NULL. |
+
 ## Operario y Encargado (migraciones 350–353, 2026-12-04)
 - El rol `recepcion` se renombró **en la base** a `operario` y nació el rol **`encargado`** (encargado de la sucursal; antes era una función de Recepción, ya migrada). Los dos comparten la base de permisos que tenía Recepción: las políticas y funciones que nombraban a `recepcion` ahora nombran a `operario` y `encargado` (351–352). **Toda migración nueva debe usar `'operario', 'encargado'`; un `'recepcion'` como rol ya no existe.** Siguen usando 'recepcion' los datos que no son el rol de la cuenta: puesto/cargo de RR. HH., origen de sellos y movimientos de recepción.
 - En el código (`lib/permisos.js`) las matrices conservan el token histórico `R = 'recepcion'` y `rolBase()` traduce operario/encargado → `recepcion`; `esOperativo(rol)` identifica a la familia.

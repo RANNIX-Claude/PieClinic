@@ -202,7 +202,9 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
     else setVista(null)
     return () => { if (url) URL.revokeObjectURL(url) }
   }, [hoja.archivo, hoja.fotoPath])
-  const cambio = k => e => setHoja({ ...hoja, [k]: e.target.value })
+  // Lo que se teclea a mano deja de ser «automático»: una lectura posterior de la foto ya no lo pisa (se perdía un precio de 300 que quedaba en 2).
+  const AUTO = { precio: 'precioAuto', nombre: 'nombreAuto', talla: 'tallaAuto', color: 'colorAuto', modelo: 'modeloAuto', descripcion: 'descripcionAuto' }
+  const cambio = k => e => { const v = e.target.value; setHoja(h => ({ ...h, [k]: v, ...(AUTO[k] ? { [AUTO[k]]: false } : {}) })) }
   const paso = d => setHoja({ ...hoja, cantidad: String(Math.max(0, (Number(hoja.cantidad) || 0) + d)) })
   // Fotos de un producto NUEVO (frente y atrás): se lee el texto en el teléfono (sin IA externa) y se PRECARGAN nombre, modelo, talla, color,
   // descripción y precio de venta; lo escrito a mano nunca se pisa.
@@ -289,6 +291,7 @@ function Hoja({ hoja, setHoja, aviso, guardando, onGuardar, onCerrar }) {
       {hoja.nuevo && sug && <div className="hint" style={{ marginTop: 8 }}>{sug.nombres?.length ? <>Sugerencias de nombre: {sug.nombres.map(n => <button key={n} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0' }} onClick={() => setHoja(h => ({ ...h, nombre: n, nombreAuto: false }))}>{n}</button>)}</> : 'No se pudo leer el nombre: escríbelo a mano.'}
         {sug.lineas?.length > 0 && <div style={{ marginTop: 8 }}>Toca las líneas que faltan para <b>agregarlas al nombre</b>: {sug.lineas.map(l => <button key={l} type="button" className="btn sm o" style={{ minHeight: 36, margin: '2px 4px 2px 0', textAlign: 'left' }} onClick={() => setHoja(h => ({ ...h, nombre: `${(h.nombre || '').trim()} ${l}`.trim(), nombreAuto: false }))}>+ {l}</button>)}</div>}</div>}
       <button className="btn bloque" disabled={guardando} onClick={onGuardar} style={{ marginTop: 20 }}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+      <button className="btn bloque o" disabled={guardando} onClick={onCerrar} style={{ marginTop: 10 }}>Cancelar · salir sin guardar</button>
     </div>
   )
 }

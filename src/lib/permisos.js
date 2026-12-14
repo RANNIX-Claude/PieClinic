@@ -21,24 +21,25 @@ export const ROLES_ASIGNABLES = [...ROLES_CLINICA, 'encargado', 'supervisor']
 export const esOperativo = rol => rol === 'operario' || rol === 'encargado'
 export const rolBase = rol => (esOperativo(rol) ? 'recepcion' : rol)
 // Funciones que se habilitan a un usuario además de su rol (perfiles.funciones). Cobrar exige además firmar con el PIN personal.
-export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepción de mercancía', podologia: 'Servicio de podología', encargado: 'Encargado de sucursal (obsoleta: ahora es un rol)' }
+export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepción de mercancía', podologia: 'Servicio de podología', encargado: 'Encargado de sucursal (obsoleta: ahora es un rol)', fotos_catalogo: 'Fotografías del catálogo (subir y cambiar fotos de productos)' }
 // El supervisor ve (solo lectura) lo de sus sedes y autoriza descuentos y devoluciones dentro del tope que fijan los dueños.
 // No cambia precios, catálogo ni configuración. La autoridad real es el RLS (073).
 export const CAPS_SUPERVISOR = new Set([
   'agenda.ver', 'ventas.ver', 'inventario.ver', 'compras.ver', 'catalogo.ver', 'dashboard.ver', 'reportes.ver', 'mantenimiento.solicitar',
-  'conteo.operar', 'conteo.iniciar', 'conteo.provisionales', 'inventario.ver_costos',
+  'jornada.registrar', 'conteo.operar', 'conteo.iniciar', 'conteo.provisionales', 'inventario.ver_costos',
+  'modelos.editar',   // gran producto (modelo con variantes color × talla): administrador y supervisor dan de alta y ven todo
   'personal.asignar', // solo Rotación de personal (mover a alguien por día) en SUS sucursales (391); el ALTA de empleados y el responsable de sucursal son solo de los propietarios
 ])
 export const RUTAS_SUPERVISOR = [
   '/dashboard', '/resumen-semanal', '/analisis/ejecutivo', '/operacion-dia', '/reportes', '/agenda', '/catalogo',
   '/productos/catalogo', '/productos/lineas', '/inventario/tablero', '/inventario/consulta', '/inventario/movimientos',
-  '/inventario', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/inventario-movil/admin', '/rh/rotacion', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
+  '/inventario', '/inventario/modelos', '/inventario/modelos/nuevo', '/inventario/modelos/:id', '/inventario/analisis', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/inventario-movil/admin', '/mi-jornada', '/rh/rotacion', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
   // Control y Auditoría: el supervisor captura, ve diferencias e investiga (NO autoriza ni configura; ver lib/auditoria/roles.js)
   '/auditoria', '/auditoria/diferencias', '/auditoria/casos', '/auditoria/reportes', '/auditoria/alertas', '/auditoria/conteos', '/auditoria/cierres', '/auditoria/custodia', '/auditoria/custodia/recepcion', '/auditoria/servicios',
 ]
 // Inventarista (migración 336/337): empleado de sucursal que cuenta, fotografía y propone precios SOLO desde el móvil. Se da de alta por la liga de su sucursal
 // (no se asigna a mano) y no tiene capacidades: sus únicas rutas son las de abajo y todo su acceso a datos son las funciones invm_* (sin costos).
-export const RUTAS_INVENTARISTA = ['/inventario-movil', '/inventario-movil/venta']
+export const RUTAS_INVENTARISTA = ['/inventario-movil', '/inventario-movil/venta', '/mi-jornada']
 export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista', 'rannix']
 
 const A = 'administrador', P = 'podologo', R = 'recepcion', X = 'rannix'
@@ -82,10 +83,12 @@ export const CAPACIDADES = {
   'facturas.cancelar':        cap([A], true),
   'catalogo.ver':             cap([A, P, R]),
   'catalogo.editar':          cap([A], true),
+  'productos.importar':       cap([A], true),               // Importar productos por Excel (altas, cambios y precios de venta): solo propietario y Superadministrador (ambos son 'administrador')
   // Inventario (4.3)
   'inventario.ver':           cap([A, P, R]),
   'inventario.operar':        cap([A, R], true),
   'inventario.autorizar':     cap([A], true),
+  'modelos.editar':           cap([A], true),               // alta y edición de modelos con variantes (el supervisor lo suma en CAPS_SUPERVISOR)
   // Costos (costo promedio, valor al costo, margen, historial de costos, precios de proveedor, montos de compra): dueños y supervisor.
   // Recepción y podología ven solo el PRECIO DE LISTA. La base (migración 270) devuelve NULL en las vistas prp_* para esos roles.
   'inventario.ver_costos':    cap([A, X]),
@@ -111,6 +114,7 @@ export const CAPACIDADES = {
   'rh.ver':                   cap([A]),
   'rh.editar':                cap([A], true),
   'rh.propio':                cap([P, R]),
+  'jornada.registrar':        cap([P, R], true),            // registrar MI entrada y MI salida (supervisor e inventarista por CAPS_SUPERVISOR / RUTAS_INVENTARISTA); los dueños no registran: consultan en /asistencia
   'comisiones.ver_todas':     cap([A]),
   'comisiones.ver_propias':   cap([P]),
   'mantenimiento.solicitar':  cap([A, P, R], true),

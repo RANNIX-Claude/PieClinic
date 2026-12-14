@@ -11,6 +11,7 @@ import { usePermiso } from '../../../lib/permisos'
 import { rpc, borrar, actualizar } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import GaleriaProducto from './GaleriaProducto'
+import { usePuedeFotos } from '../../../lib/plataforma/fotosCatalogo'
 import { codigoEtiqueta } from '../../../lib/plataforma/etiquetas'
 import Modal from '../../../components/ui/Modal'
 import StatusBadge from '../../../components/ui/StatusBadge'
@@ -31,6 +32,7 @@ const Dato = ({ k, v }) => <div><div style={{ fontSize: 11.5, color: 'var(--mute
 export default function FichaProducto({ producto: p, onClose, onEditar, onCambio, borrarAlAbrir = false }) {
   const nav = useNavigate()
   const puedeEditar = usePermiso('catalogo.editar')
+  const puedeFotos = usePuedeFotos()   // Administración o función «fotos_catalogo» (374)
   const verCostos = usePermiso('inventario.ver_costos')
   const [red, setRed] = useState(null)
   const [ocupado, setOcupado] = useState(false)
@@ -78,7 +80,7 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
         {puedeEditar && <button className="btn o" style={{ color: 'var(--danger, #b91c1c)' }} disabled={ocupado} onClick={eliminar}><Trash2 size={14} /> Borrar</button>}
       </div>}>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <div style={{ flex: '0 0 240px', maxWidth: '100%' }}><GaleriaProducto producto={p} editable={puedeEditar} alto={220} onCambio={onCambio} /></div>
+        <div style={{ flex: '0 0 240px', maxWidth: '100%' }}><GaleriaProducto producto={p} editable={puedeEditar || puedeFotos} alto={220} onCambio={onCambio} /></div>
         <div style={{ flex: '1 1 320px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <Dato k="SKU (ID interno)" v={<code>{p.sku}</code>} />
           <Dato k="Código de barras" v={p.codigo_barras ? <code>{p.codigo_barras}</code> : 'Sin código de fábrica'} />

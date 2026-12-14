@@ -6,20 +6,25 @@ const sinCeros = t => String(t ?? '').replace(/^0+/, '')
 
 /** Índice para buscar rápido: Map de código/SKU/clave → producto. Gana el producto activo sobre el provisional. */
 export function indexarCatalogo(productos) {
-  const exacto = new Map(), sinCero = new Map()
+  const exacto = new Map(), sinCero = new Map(), largos = []
   const poner = (m, k, p) => { if (k && (!m.has(k) || (m.get(k).e && !p.e))) m.set(k, p) }
   for (const p of productos ?? []) {
     poner(exacto, p.c, p); poner(exacto, p.s, p); poner(exacto, p.a, p)
     if (p.c && sinCeros(p.c)) poner(sinCero, sinCeros(p.c), p)
+    if (/^[0-9]{10,}$/.test(p.c ?? '')) largos.push(p)
   }
-  return { exacto, sinCero }
+  return { exacto, sinCero, largos }
 }
 
 /** Producto del catálogo local para un código escaneado, o null. */
 export function buscarEnCatalogo(indice, codigo) {
   const v = String(codigo ?? '').trim()
   if (!v || !indice) return null
-  return indice.exacto.get(v) ?? (sinCeros(v) ? indice.sinCero.get(sinCeros(v)) : null) ?? null
+  const directo = indice.exacto.get(v) ?? (sinCeros(v) ? indice.sinCero.get(sinCeros(v)) : null) ?? indice.exacto.get('PROV-' + v) ?? null
+  if (directo || !/^[0-9]{10,}$/.test(v)) return directo
+  // misma tolerancia que invm_buscar (368): un código contiene al otro con 10 dígitos o más (lectura parcial de la cámara)
+  const cand = (indice.largos ?? []).filter(p => v.includes(p.c) || p.c.includes(v) || v.startsWith(p.c) || p.c.startsWith(v))
+  return cand.find(p => !p.e) ?? cand[0] ?? null
 }
 
 /** Búsqueda por nombre en el catálogo local (3 letras o más, todas las palabras): máximo `limite` resultados. */

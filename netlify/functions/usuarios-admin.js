@@ -6,7 +6,7 @@
 import { json, identificar, leerCuerpo, rpc, rest, entorno, origenSitio } from './_lib/comun.js'
 
 const ROLES = ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista']
-const FUNCIONES = ['caja', 'recepcion_mercancia', 'podologia', 'encargado']   // perfiles.funciones (073)
+const FUNCIONES = ['caja', 'recepcion_mercancia', 'podologia', 'encargado', 'fotos_catalogo']   // perfiles.funciones (073; fotos_catalogo: 374)
 
 export default async req => {
   if (req.method !== 'POST') return json(405, { error: 'Método no permitido' })

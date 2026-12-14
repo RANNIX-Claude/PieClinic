@@ -2,9 +2,10 @@
 // anticipos aplicados, pago dividido, ticket. Escribe ventas / venta_lineas / pagos y cierra con la RPC cobrar_venta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Package, Stethoscope, CalendarCheck, Layers, Save, Percent } from 'lucide-react'
+import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
+import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar, borrar, insertar, leer, leerUno, rpc } from '../../../lib/api'
 import { fecha, moneda } from '../../../lib/formato'
@@ -13,6 +14,8 @@ import ConfirmDialog from '../../../components/ui/ConfirmDialog'
 import { totalesVenta, repartirDescuentoGlobal, pctEfectivo, requierePin, cambio, calcularLinea } from '../../../lib/comercial/ventas'
 import { param } from '../../../lib/comercial/anticipo'
 import { redondear, suma } from '../../../lib/comercial/dinero'
+import SubirComprobante from '../../finanzas/componentes/SubirComprobante'
+import { alternarMetodo, quitarPago, fijarMonto, completarPago, fijarRecibido as fijarRecibidoPuro, recibirExacto, ajustarAuto, validarPagos } from '../../../lib/comercial/pagosCaja'
 import { COBRO_TERMINAL_AVISO } from '../../../lib/adaptadores/clip'
 import PacienteBuscador from './PacienteBuscador'
 import PinModal from './PinModal'
@@ -25,7 +28,7 @@ import { ticketHtml, imprimirHtml } from './ticket'
 import { encolarTicket, nuevoUuid, folioProvisional } from '../../../lib/offline/cola'
 import { guardarSnapshot, leerSnapshot } from '../../../lib/offline/almacen'
 
-const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['cortesia', 'Cortesía (sin cobro)']]
+const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['monedero', 'Monedero del cliente'], ['cortesia', 'Cortesía (sin cobro)']]
 const MOTIVOS = ['Cortesía', 'Promoción', 'Cliente frecuente', 'Otro']
 let _k = 0
 const nuevaClave = () => `l${++_k}`
@@ -51,6 +54,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [global, setGlobal] = useState({ tipo: 'pct', valor: '', motivo: '', motivo_id: '', aut: null })
   const [anticiposSel, setAnticiposSel] = useState([])
   const [pagos, setPagos] = useState([])
+  const cobrandoRef = useRef(false)
   const [requiereFactura, setRequiereFactura] = useState(false)
   const [busca, setBusca] = useState('')
   const [pin, setPin] = useState(null)           // { tipo:'linea'|'global', clave?, pct }
@@ -61,6 +65,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [panel, setPanel] = useState(null)       // 'citas' | 'mas' | null
   const [abiertas, setAbiertas] = useState(() => new Set())  // líneas con el detalle de precio/descuento abierto
   const buscaRef = useRef(null)
+  const clienteRef = useRef(null)   // paso 1: el cursor empieza aquí en cada ticket nuevo
   useEffect(() => {
     if (!sedeActivaId) return
     const clave = `caja-parametros-${sedeActivaId}`
@@ -74,6 +79,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const prodQ = useLeerOffline('cat-productos', 'prp_productos', { sedeCol: false, filtros: { estado: ['activo', 'sin_existencia'], tipo: ['venta', 'por_encargo'] }, orden: { columna: 'nombre' }, limite: 5000 })
   const ofQ = useLeerOffline('cat-ofertas', 'prp_ofertas', { sedeCol: false, filtros: { estado_efectivo: 'activa' }, orden: { columna: 'nombre' }, limite: 300 })
   const antQ = useLeer('anticipos-paciente', 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'pagado', aplicable_en_caja: true }, limite: 20 }, !!paciente?.id)
+  const monQ = useLeer('monedero-paciente', 'prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: paciente?.id }, limite: 1 }, !!paciente?.id && navigator.onLine)
+  const saldoMonedero = paciente?.id ? Number(monQ.filas[0]?.saldo ?? 0) : 0
   const planQ = useLeer('planes-paciente', 'prp_planes_adquiridos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'vigente' }, limite: 20 }, !!paciente?.id)
 
   // ── precarga desde la cita (?cita=) o ticket abierto (?venta=) ───────────────────────────────────
@@ -176,6 +183,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const tot = totalesVenta(lineasConGlobal, { anticipo: sumaAnticipos, pagos: pagosNoAnticipo })
   const anticipoExcede = sumaAnticipos > tot.total
   const pctGlobalEfectivo = tot.subtotal > 0 ? (tot.descuento_total / tot.subtotal) * 100 : 0
+  // El pago automático sigue al total cuando cambian los conceptos (lógica y pruebas en lib/comercial/pagosCaja.js).
+  useEffect(() => { setPagos(ps => ajustarAuto(ps, tot.a_cobrar)) }, [tot.a_cobrar])
 
   const pinNecesarioLinea = l => {
     const c = calcularLinea(l)
@@ -184,12 +193,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const pinNecesarioGlobal = Number(global.valor) > 0 && requierePin({ pct: pctGlobalEfectivo, maxPct: maxPctEf, esAdmin }) && !global.aut
 
   // ── pagos ────────────────────────────────────────────────────────────────────────────────────────
-  const agregarPago = metodo => setPagos(ps => [...ps, { clave: nuevaClave(), metodo, monto: Math.max(0, tot.saldo), referencia: '', recibido: '', ultimos4: '', codigoGift: '', gift: null }])
   const setP = (clave, c) => setPagos(ps => ps.map(p => (p.clave === clave ? { ...p, ...c } : p)))
   const buscarGift = async p => {
     const { data } = await leer('prp_gift_cards', { sedeCol: false, filtros: { codigo: p.codigoGift.trim().toUpperCase(), estado: 'activa' }, limite: 1 })
     if (!data[0]) return toast.error('Gift card no encontrada o inactiva')
-    setP(p.clave, { gift: data[0], monto: Math.min(Number(p.monto) || tot.saldo, Number(data[0].saldo)) })
+    setPagos(ps => fijarMonto(ps.map(x => (x.clave === p.clave ? { ...x, gift: data[0] } : x)), p.clave, Math.min(Number(p.monto) || Math.max(0, tot.saldo), Number(data[0].saldo)), tot.a_cobrar))
   }
 
   // ── guardar / cobrar ─────────────────────────────────────────────────────────────────────────────
@@ -209,18 +217,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (lineas.some(pinNecesarioLinea) || pinNecesarioGlobal) return params.descuento_motivo_cerrado ? `Los descuentos de más de ${maxPctEf} % requieren la clave de un supervisor` : `Descuentos de más de ${maxPct} % requieren PIN de Administrador`
     if (['plan', 'membresia'].some(t => lineas.some(l => l.tipo === t)) && !paciente) return 'Los planes y membresías se venden a un paciente'
     if (requiereFactura && !paciente) return 'Para facturar elige al paciente'
-    if (!paciente && !clienteGeneral) return 'Elige al cliente o marca «Cliente general» si no quiere dar su nombre'
+    if (!paciente && !clienteGeneral) return 'Falta el cliente: elígelo en la parte de arriba o marca «Cliente general»'
     if (anticipoExcede) return 'El anticipo seleccionado excede el total del ticket'
     if (cobrar) {
       if (!turno) return 'Abre tu turno de caja para cobrar'
-      if (tot.saldo !== 0) return `Los pagos no cubren el total (saldo ${moneda(tot.saldo)})`
-      for (const p of pagos) {
-        if (!(p.monto > 0)) return 'Hay un pago sin monto'
-        if (p.metodo === 'efectivo' && p.recibido !== '' && Number(p.recibido) < p.monto) return 'El efectivo recibido es menor al monto'
-        if (p.metodo === 'cortesia' && !String(p.referencia).trim()) return 'La cortesía exige motivo'
-        if (p.metodo === 'gift_card' && (!p.gift || p.monto > Number(p.gift.saldo))) return 'Revisa la gift card (código y saldo)'
-        if (p.metodo === 'clip' && !String(p.referencia).trim()) return 'Captura el ID de pago de Clip'
-      }
+      const errPago = validarPagos(pagos, tot.a_cobrar, { saldoMonedero, moneda, etiqueta: m => METODOS.find(x => x[0] === m)?.[1] ?? m }); if (errPago) return errPago
     }
     return null
   }
@@ -287,7 +288,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       const html = ticketHtml({ org: organizacion, sede: sedeActiva, copia: 'PROVISIONAL: se validará al sincronizar', logo, qr: null,
         venta: { folio, created_at: creado, cajero_nombre: `${perfil?.nombre ?? ''} ${perfil?.apellidos ?? ''}`.trim(), paciente_nombre: paciente?.nombre_completo ?? null, subtotal: tot.subtotal, descuento_total: tot.descuento_total, iva_total: tot.iva_total, total: tot.a_cobrar },
         lineas: lineas.map(l => { const c = calcularLinea(l); return { descripcion: l.descripcion, cantidad: l.cantidad, precio_unitario: l.precio_unitario, importe_bruto: c.importe + c.descuento, descuento: c.descuento } }),
-        pagos: pagos.map(p => ({ metodo: p.metodo, monto: p.monto, ultimos4: p.ultimos4 || null, efectivo_recibido: efRec(p), cambio: cambioDe(p) })) })
+        pagos: pagos.map(p => ({ metodo: p.metodo, monto: p.monto, referencia: p.referencia || null, ultimos4: p.ultimos4 || null, efectivo_recibido: efRec(p), cambio: cambioDe(p) })) })
       setHecho({ ventaId: null, folio, total: tot.a_cobrar, offline: true, html })
       toast.success(`Ticket ${folio} guardado sin conexión`)
       if (imprimir) imprimirHtml(html)
@@ -298,17 +299,25 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (bloqueo) return toast.error(bloqueo)
     if (!navigator.onLine) return cobrarOffline(imprimir)
     const e = validar(true); if (e) return toast.error(e)
+    if (cobrandoRef.current) return   // doble clic: un solo cobro a la vez
+    cobrandoRef.current = true
     setOcupado(true)
     try {
       const id = await guardarTicket('por_cobrar')
       const filasPago = [
         ...anticiposElegidos.map(a => ({ venta_id: id, metodo: 'anticipo', monto: Number(a.monto), anticipo_id: a.id })),
         ...pagos.map(p => ({ venta_id: id, metodo: p.metodo, monto: p.monto, referencia: p.referencia || null, ultimos4: /^\d{4}$/.test(p.ultimos4) ? p.ultimos4 : null,
-          efectivo_recibido: p.metodo === 'efectivo' && p.recibido !== '' ? Number(p.recibido) : null, cambio: p.metodo === 'efectivo' && p.recibido !== '' ? cambio(p.recibido, p.monto) : null, gift_card_id: p.gift?.id ?? null })),
+          efectivo_recibido: p.metodo === 'efectivo' && p.recibido !== '' ? Number(p.recibido) : null, cambio: p.metodo === 'efectivo' && p.recibido !== '' ? cambio(p.recibido, p.monto) : null, gift_card_id: p.gift?.id ?? null,
+          ...(p.comprobante ? { comprobante_path: p.comprobante } : {}) })),
       ]
       // pagos ya registrados de un intento anterior no se pueden borrar: solo se insertan los que faltan
       const previos = await leer('pagos', { sedeCol: false, filtros: { venta_id: id } })
-      if (!previos.data.length && filasPago.length) { const rp = await insertar('pagos', filasPago); if (rp.error) throw new Error(textoError(rp.error)) }
+      if (previos.data.length) {
+        // un intento anterior ya dejó pagos que no se pueden borrar: si lo de pantalla es distinto, no se cobra con otros pagos sin avisar
+        const clave = x => `${x.metodo}:${Number(x.monto).toFixed(2)}`
+        const a = previos.data.map(clave).sort().join('|'), b = filasPago.map(clave).sort().join('|')
+        if (a !== b) throw new Error('Este ticket ya tiene pagos guardados de un intento anterior y son distintos a los de la pantalla. Déjalo como estaba o cancélalo desde «Tickets del día».')
+      } else if (filasPago.length) { const rp = await insertar('pagos', filasPago); if (rp.error) throw new Error(textoError(rp.error)) }
       const rc = await rpc('cobrar_venta', { p_venta: id })
       if (rc.error) throw new Error(textoError(rc.error))
       const v = await leerUno('prp_ventas', { id })
@@ -317,19 +326,31 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       onListo?.()
       if (imprimir) imprimirTicketDe(id, { org: organizacion, sede: sedeActiva })
     } catch (err) { toast.error(textoError(err)) }
+    cobrandoRef.current = false
     setOcupado(false)
   }
   function limpiar() {
+    setTimeout(() => clienteRef.current?.focus(), 50)
     setVentaId(null); setCita(null); setPaciente(null); setClienteGeneral(false); setLineas([]); setPagos([]); setAnticiposSel([]); setGlobal({ tipo: 'pct', valor: '', motivo: '', motivo_id: '', aut: null }); setRequiereFactura(false); setHecho(null); setPodologoId('')
     const n = new URLSearchParams(sp); n.delete('cita'); n.delete('venta'); setSp(n, { replace: true })
   }
 
   // ── pantalla de cajero: atajos de teclado (F2…F9) y ayudas ───────────────────────────────────────
   const efectivo = pagos.find(p => p.metodo === 'efectivo')
-  const pagarCon = metodo => { if (!pagos.some(p => p.metodo === metodo)) agregarPago(metodo) }
-  const recibir = n => efectivo && setP(efectivo.clave, { recibido: n === 'exacto' ? String(efectivo.monto) : String(n) })
+  // Pulsar un método ya elegido lo quita (así se corrige un método elegido por error).
+  const pagarCon = metodo => setPagos(ps => {
+    const nuevo = alternarMetodo(ps, metodo, tot.a_cobrar, nuevaClave())
+    // el monedero entra con lo que alcance (nunca más que su saldo); lo que falte lo toma el otro método o queda por cubrir
+    const m = metodo === 'monedero' ? nuevo.find(p => p.metodo === 'monedero') : null
+    if (!m || ps.some(p => p.metodo === 'monedero')) return nuevo
+    return fijarMonto(nuevo, m.clave, montoMaximoMonedero(saldoMonedero, tot.a_cobrar), tot.a_cobrar)
+  })
+  const recibir = n => efectivo && setPagos(ps => (n === 'exacto' ? recibirExacto(ps, efectivo.clave) : fijarRecibidoPuro(ps, efectivo.clave, n, tot.a_cobrar)))
   const cambiarLinea = (clave, delta) => setLineas(ls => ls.map(l => (l.clave === clave ? { ...l, cantidad: Math.max(1, (Number(l.cantidad) || 1) + delta) } : l)))
   const alternarDesc = clave => setAbiertas(a => { const n = new Set(a); n.has(clave) ? n.delete(clave) : n.add(clave); return n })
+  // Servicio / Producto / Paquete abren una ventana con el catálogo de ese tipo y su propio buscador (se puede agregar varios sin cerrarla).
+  const [qCat, setQCat] = useState('')
+  const abrirCatalogo = t => { setQCat(''); setPanel(p => (p === t ? null : t)) }
   const enfocarBusqueda = f => { setFiltro(f); setPanel(null); setTimeout(() => buscaRef.current?.focus(), 0) }
   const favoritos = useMemo(() => servQ.filas.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servQ.filas])
   const resFiltrados = filtro ? resultados.filter(r => (filtro === 'oferta' ? r.t === 'oferta' : r.t === filtro)) : resultados
@@ -338,8 +359,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   teclas.current = e => {
     if (hecho) { if (e.key === 'Enter') { e.preventDefault(); limpiar() } return }
     const mapa = {
-      F2: () => enfocarBusqueda('servicio'), F3: () => enfocarBusqueda('producto'), F4: () => setPanel(p => (p === 'citas' ? null : 'citas')),
-      F5: () => enfocarBusqueda('oferta'), F6: () => cuentaAbierta(), F7: () => pagarCon('efectivo'), F8: () => pagarCon('tarjeta'), F9: () => cobrar(true),
+      F2: () => abrirCatalogo('servicio'), F3: () => abrirCatalogo('producto'), F4: () => setPanel(p => (p === 'citas' ? null : 'citas')),
+      F5: () => abrirCatalogo('oferta'), F6: () => cuentaAbierta(), F7: () => pagarCon('efectivo'), F8: () => pagarCon('tarjeta'), F9: () => cobrar(true),
     }
     if (mapa[e.key]) { e.preventDefault(); mapa[e.key]() }
   }
@@ -368,7 +389,6 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     )
   }
 
-  const FILTROS = [['', 'Todo'], ['servicio', 'Servicios (F2)'], ['producto', 'Productos (F3)'], ['oferta', 'Paquetes y planes (F5)']]
   const METODO_ICONO = { efectivo: Banknote, tarjeta: CreditCard, transferencia: Landmark, gift_card: Gift }
   const hayPagoRapido = ['efectivo', 'tarjeta', 'transferencia']
 
@@ -376,9 +396,16 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     <div className="cj">
       {/* ───────── columna izquierda: qué se vende ───────── */}
       <div className="cj-izq">
+        {/* Cliente siempre a la vista desde el inicio (obligatorio para cobrar): se elige aquí o se marca «Cliente general». */}
+        <div className="card" style={{ padding: '8px 12px', marginBottom: 10, borderLeft: !paciente && !clienteGeneral ? '4px solid var(--red)' : undefined }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Paso 1 · Elige al cliente <span className="text-muted" style={{ fontWeight: 400 }}>(obligatorio para cobrar)</span></div>
+          <PacienteBuscador valor={paciente} inputRef={clienteRef} autoFocus destacado listarAlEnfocar onGeneral={() => { setClienteGeneral(true); setPaciente(null); setTimeout(() => buscaRef.current?.focus(), 50) }} onElegir={p => { setPaciente(p); if (p) { setClienteGeneral(false); setTimeout(() => buscaRef.current?.focus(), 50) } }} />
+          {!paciente && <label style={{ fontSize: 14, display: 'block', marginTop: 6 }}><input type="checkbox" checked={clienteGeneral} onChange={e => { setClienteGeneral(e.target.checked); if (e.target.checked) setTimeout(() => buscaRef.current?.focus(), 50) }} /> Cliente general (no quiere dar su nombre)</label>}
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 4px' }}>Paso 2 · Elige el servicio o producto</div>
         <div className="cj-buscar">
           <Search size={22} className="cj-buscar-ico" />
-          <input ref={buscaRef} autoFocus className="cj-buscar-in" placeholder="Busca o escanea: servicio, producto, paquete, código de barras…" value={busca}
+          <input ref={buscaRef} className="cj-buscar-in" placeholder="Busca o escanea: servicio, producto, paquete, código de barras…" value={busca}
             onChange={e => setBusca(e.target.value)} onKeyDown={e => { leerCodigo(e); if (e.key === 'Escape') { setBusca(''); setFiltro('') } }} />
           {resFiltrados.length > 0 && (
             <div className="cj-res">
@@ -388,16 +415,15 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           )}
         </div>
         {busca.trim().length >= 2 && resFiltrados.length === 0 && <div className="text-muted" style={{ marginTop: 4 }}>Sin resultados{filtro ? ' en este filtro' : ''}.</div>}
-        <div className="cj-filtros">{FILTROS.map(([v, t]) => <button key={v} type="button" className={`cj-chip ${filtro === v ? 'on' : ''}`} onClick={() => enfocarBusqueda(v)}>{t}</button>)}</div>
         <AvisoError error={servQ.error ?? prodQ.error} titulo="No se pudo cargar el catálogo" />
 
         <div className="cj-atajos">
           <button type="button" className={`cj-tile ${panel === 'citas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'citas' ? null : 'citas'))}><CalendarCheck size={30} /><b>Cita por cobrar</b><span>F4 · {porCobrar.filas.length} pendientes</span></button>
-          <button type="button" className="cj-tile" onClick={() => enfocarBusqueda('servicio')}><Stethoscope size={30} /><b>Servicio</b><span>F2</span></button>
-          <button type="button" className="cj-tile" onClick={() => enfocarBusqueda('producto')}><Package size={30} /><b>Producto</b><span>F3</span></button>
-          <button type="button" className="cj-tile" onClick={() => enfocarBusqueda('oferta')}><Layers size={30} /><b>Paquete / plan</b><span>F5</span></button>
+          <button type="button" className={`cj-tile ${panel === 'servicio' ? 'on' : ''}`} onClick={() => abrirCatalogo('servicio')}><Stethoscope size={30} /><b>Servicio</b><span>F2</span></button>
+          <button type="button" className={`cj-tile ${panel === 'producto' ? 'on' : ''}`} onClick={() => abrirCatalogo('producto')}><Package size={30} /><b>Producto</b><span>F3</span></button>
+          <button type="button" className={`cj-tile ${panel === 'oferta' ? 'on' : ''}`} onClick={() => abrirCatalogo('oferta')}><Layers size={30} /><b>Paquete / plan</b><span>F5</span></button>
           <button type="button" className="cj-tile" disabled={ocupado} onClick={cuentaAbierta}><Save size={30} /><b>Cuenta abierta</b><span>F6 · cobrar después</span></button>
-          <button type="button" className={`cj-tile ${panel === 'mas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'mas' ? null : 'mas'))}><Percent size={30} /><b>Paciente · factura · descuento</b><span>más opciones</span></button>
+          <button type="button" className={`cj-tile ${panel === 'mas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'mas' ? null : 'mas'))}><Percent size={30} /><b>Atención · factura · descuento</b><span>más opciones</span></button>
         </div>
 
         {panel === 'citas' && (
@@ -409,20 +435,35 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               <span><b>{c.paciente_nombre}</b> · {c.servicio_nombre}</span><span>{moneda(c.precio_servicio)}</span></button>)}
           </div>
         )}
+        {['servicio', 'producto', 'oferta'].includes(panel) && (() => {
+          const q = qCat.trim().toLowerCase()
+          const m = (...xs) => !q || xs.some(x => String(x ?? '').toLowerCase().includes(q))
+          const lista = (panel === 'servicio' ? servQ.filas.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
+            : panel === 'producto' ? prodQ.filas.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }))
+            : ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })))
+            .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
+          return (
+            <div className="card cj-panel">
+              <h3>{panel === 'servicio' ? 'Servicios' : panel === 'producto' ? 'Productos' : 'Paquetes y planes'} <span className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>· toca uno para agregarlo; puedes agregar varios</span></h3>
+              <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} placeholder="Filtrar por nombre o código…" style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--accent)', borderRadius: 8, marginBottom: 6 }} />
+              <div style={{ maxHeight: 280, overflow: 'auto' }}>
+                {lista.length === 0 && <div className="text-muted">Sin resultados.</div>}
+                {lista.slice(0, 200).map(r => <button type="button" key={r.t + r.id} className="cj-fila-btn" onClick={() => agregar(r)}><span>{r.nombre}</span><span className="text-muted">{r.extra}</span></button>)}
+              </div>
+            </div>)
+        })()}
         {panel === 'mas' && (
           <div className="card cj-panel">
-            <div className="grid2" style={{ gap: 12 }}>
-              <div>
-                <h3 style={{ marginBottom: 6 }}>Cliente <span className="text-muted" style={{ fontSize: 12, fontWeight: 400 }}>(obligatorio)</span></h3>
-                <PacienteBuscador valor={paciente} onElegir={p => { setPaciente(p); if (p) setClienteGeneral(false) }} />
-                {!paciente && <label style={{ fontSize: 14, display: 'block', margin: '6px 0' }}><input type="checkbox" checked={clienteGeneral} onChange={e => setClienteGeneral(e.target.checked)} /> Cliente general (no quiere dar su nombre)</label>}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 430px), 1fr))', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <h3 style={{ marginBottom: 6 }}>Atención y factura</h3>
                 <FormField label="Podólogo que atendió" as="select" value={podologoId} onChange={e => { const nuevo = e.target.value, previo = podologoId || perfil?.id; setLineas(ls => ls.map(l => (l.atendio_id === previo ? { ...l, atendio_id: nuevo || perfil?.id } : l))); setPodologoId(nuevo) }} placeholder="—" options={podQ.filas.map(p => ({ value: p.id, label: nombrePerfil(p) }))} />
                 <label style={{ fontSize: 14 }}><input type="checkbox" checked={requiereFactura} onChange={e => setRequiereFactura(e.target.checked)} /> ¿Requiere factura?{paciente?.tiene_datos_fiscales ? ' (datos fiscales ✓)' : ''}</label>
                 {cita && <div style={{ fontSize: 12.5, marginTop: 6 }}>Cita <b>{cita.folio}</b> · {cita.sede_nombre}</div>}
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h3 style={{ marginBottom: 6 }}>Descuento global</h3>
-                <div className="grid3">
+                <div className="grid3 cj-desc-grid">
                   <FormField label="Tipo" as="select" value={global.tipo} onChange={e => setGlobal(g => ({ ...g, tipo: e.target.value, aut: null }))} options={[{ value: 'pct', label: '%' }, { value: 'monto', label: '$ monto' }]} />
                   <FormField label="Valor" type="number" min="0" value={global.valor} onChange={e => setGlobal(g => ({ ...g, valor: e.target.value, aut: null }))} />
                   {params.descuento_motivo_cerrado
@@ -454,7 +495,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       {/* ───────── columna derecha: ticket y cobro ───────── */}
       <div className="cj-der">
         <div className="cj-ticket">
-          <div className="cj-sub" style={{ marginTop: 0 }}>Ticket{paciente ? ` · ${paciente.nombre_completo ?? paciente.nombre ?? ''}` : ' · cliente general'}</div>
+          <div className="cj-sub" style={{ marginTop: 0 }}>Ticket{paciente ? ` · ${paciente.nombre_completo ?? paciente.nombre ?? ''}` : clienteGeneral ? ' · cliente general' : ' · sin cliente (elígelo arriba)'}</div>
           <div className="cj-lineas">
             {lineas.length === 0 && <div className="cj-vacio">Agrega un servicio o producto para empezar</div>}
             {lineasConGlobal.map(l0 => {
@@ -508,12 +549,13 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         </div>
 
         <div className="cj-pago">
-          <div className="cj-sub" style={{ marginTop: 0 }}>¿Cómo paga?</div>
+          <div className="cj-sub" style={{ marginTop: 0 }}>Paso 3 · ¿Cómo paga?</div>
           <div className="cj-metodos">
             {hayPagoRapido.map((m, i) => { const I = METODO_ICONO[m]; const act = pagos.some(p => p.metodo === m); return (
               <button key={m} type="button" className={`cj-metodo ${act ? 'on' : ''}`} onClick={() => pagarCon(m)}><I size={26} /><b>{METODOS.find(x => x[0] === m)[1].split(' (')[0]}</b>{i < 2 && <span>F{7 + i}</span>}</button>) })}
+            {(saldoMonedero > 0 || pagos.some(p => p.metodo === 'monedero')) && <button type="button" className={`cj-metodo ${pagos.some(p => p.metodo === 'monedero') ? 'on' : ''}`} onClick={() => pagarCon('monedero')} title="Saldo a favor del cliente (vale en todas las sucursales)"><Wallet size={26} /><b>Monedero</b><span>{moneda(saldoMonedero)} disponible</span></button>}
             <select className="cj-otros" value="" onChange={e => e.target.value && pagarCon(e.target.value)} aria-label="Otro método de pago">
-              <option value="">Otro…</option>{METODOS.filter(([m]) => !hayPagoRapido.includes(m)).map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+              <option value="">Otro…</option>{METODOS.filter(([m]) => !hayPagoRapido.includes(m) && m !== 'monedero').map(([m, l]) => <option key={m} value={m}>{l}</option>)}
             </select>
           </div>
 
@@ -521,9 +563,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
             <div key={p.clave} className="cj-pago-fila">
               <div className="cj-pago-cab">
                 <b>{METODOS.find(m => m[0] === p.metodo)?.[1]}</b>
-                <input type="number" min="0" step="0.01" value={p.monto} onChange={e => setP(p.clave, { monto: Number(e.target.value) })} aria-label="Monto" />
-                <button type="button" className="btn o" style={{ padding: '2px 8px', fontSize: 11.5 }} onClick={() => setP(p.clave, { monto: Math.max(0, redondear(p.monto + tot.saldo)) })}>Completar</button>
-                <button type="button" className="cj-ico" onClick={() => setPagos(ps => ps.filter(x => x.clave !== p.clave))} aria-label="Quitar pago"><X size={15} /></button>
+                <input type="number" min="0" step="0.01" value={p.monto} onChange={e => setPagos(ps => fijarMonto(ps, p.clave, e.target.value, tot.a_cobrar))} aria-label="Monto" />
+                <button type="button" className="btn o" style={{ padding: '2px 8px', fontSize: 11.5 }} onClick={() => setPagos(ps => completarPago(ps, p.clave, tot.a_cobrar))}>Completar</button>
+                <button type="button" className="cj-ico" onClick={() => setPagos(ps => quitarPago(ps, p.clave, tot.a_cobrar))} aria-label="Quitar pago"><X size={15} /></button>
               </div>
               {p.metodo === 'efectivo' && (
                 <div>
@@ -531,15 +573,17 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
                     <button type="button" onClick={() => recibir('exacto')}>Exacto</button>
                     {[100, 200, 500, 1000].map(n => <button type="button" key={n} onClick={() => recibir(n)}>${n}</button>)}
                   </div>
-                  <label className="cj-recibido">Recibido <input type="number" min="0" step="0.01" autoFocus value={p.recibido} onChange={e => setP(p.clave, { recibido: e.target.value })} /></label>
+                  <label className="cj-recibido">Recibido <input type="number" min="0" step="0.01" autoFocus value={p.recibido} onChange={e => setP(p.clave, { recibido: e.target.value })} onBlur={e => setPagos(ps => fijarRecibidoPuro(ps, p.clave, e.target.value, tot.a_cobrar))} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur() }} /></label>
                   {p.recibido !== '' && Number(p.recibido) >= p.monto && <div className="cj-cambio">Cambio <b>{moneda(cambio(p.recibido, p.monto))}</b></div>}
                   {p.recibido !== '' && Number(p.recibido) < p.monto && <div className="text-red">Falta {moneda(p.monto - Number(p.recibido))}</div>}
                 </div>
               )}
-              {p.metodo === 'tarjeta' && <div style={{ display: 'flex', gap: 6, marginTop: 4 }}><input placeholder="Autorización" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} /><input placeholder="Últimos 4" maxLength={4} style={{ width: 90 }} value={p.ultimos4} onChange={e => setP(p.clave, { ultimos4: e.target.value.replace(/\D/g, '') })} /></div>}
-              {p.metodo === 'transferencia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Clave de rastreo" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
+              {p.metodo === 'tarjeta' && <div style={{ display: 'flex', gap: 6, marginTop: 4 }}><input placeholder="Autorización (obligatoria)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} /><input placeholder="Últimos 4" maxLength={4} style={{ width: 90 }} value={p.ultimos4} onChange={e => setP(p.clave, { ultimos4: e.target.value.replace(/\D/g, '') })} /></div>}
+              {p.metodo === 'tarjeta' && <div style={{ marginTop: 6 }}><SubirComprobante carpeta="caja-tarjeta" valor={p.comprobante} capture="environment" etiqueta="Foto del voucher" onSubida={({ ruta }) => setP(p.clave, { comprobante: ruta })} /></div>}
+              {p.metodo === 'transferencia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Clave de rastreo (obligatoria)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
               {p.metodo === 'clip' && <div style={{ marginTop: 4 }}><input style={{ width: '100%' }} placeholder="ID de pago Clip (de la terminal o la liga)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} /><div className="text-muted" style={{ fontSize: 11.5 }}>{COBRO_TERMINAL_AVISO}</div></div>}
               {p.metodo === 'gift_card' && <div style={{ display: 'flex', gap: 6, marginTop: 4, alignItems: 'center' }}><input placeholder="Código (GC-…)" value={p.codigoGift} onChange={e => setP(p.clave, { codigoGift: e.target.value, gift: null })} /><button type="button" className="btn o" onClick={() => buscarGift(p)}>Buscar</button>{p.gift && <span className="bd v">Saldo {moneda(p.gift.saldo)}</span>}</div>}
+              {p.metodo === 'monedero' && <div className="text-muted" style={{ marginTop: 4, fontSize: 12.5 }}>Monedero: {moneda(saldoMonedero)} disponible{paciente ? ` · ${paciente.nombre_completo ?? paciente.nombre ?? ''}` : ''}. No es efectivo: no entra al efectivo del corte.</div>}
               {p.metodo === 'cortesia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Motivo de la cortesía (y quién autoriza)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
             </div>
           ))}
@@ -548,11 +592,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           </div>
         </div>
 
+        <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 4px' }}>Paso 4 · Cobrar</div>
         <button type="button" className="cj-cobrar" disabled={ocupado || !turno || !!bloqueo} onClick={() => cobrar(true)} title={bloqueo || (!turno ? 'Abre tu turno de caja' : '')}>
           <Printer size={26} /> COBRAR E IMPRIMIR · {moneda(tot.a_cobrar)} <span>(F9)</span>
         </button>
         <div className="cj-sec">
-          <button className="btn o" disabled={ocupado || !turno || !!bloqueo} onClick={() => cobrar(false)}>Cobrar sin ticket</button>
           <button className="btn red" disabled={ocupado} onClick={() => setConfirmarLimpiar(true)}>Cancelar venta</button>
         </div>
         {!turno && <div className="text-red" style={{ fontSize: 13 }}>Abre tu turno de caja para cobrar.</div>}

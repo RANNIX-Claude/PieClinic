@@ -2,13 +2,13 @@
 //   src/routes/*.jsx  → export default [{ path, element, roles, titulo }]
 //   src/menu/*.js     → export default { grupo, orden, items: [{ label, path, icon, roles }] }
 // Cada agente/módulo toca SOLO sus propios archivos; nadie edita App.jsx ni Sidebar.jsx.
-import { rolPermitido, esOperativo } from './permisos'
+import { rolPermitido, puede, esSuperadmin, esOperativo } from './permisos'
 
 const modRutas = import.meta.glob('../routes/*.jsx', { eager: true })
 const modMenu = import.meta.glob('../menu/*.js', { eager: true })
 
 /** Orden fijo de los grupos del menú (mockups). RANNIX va aparte y al final. */
-export const GRUPOS_ORDEN = ['INICIO', 'AGENDA', 'PACIENTES', 'CLÍNICA', 'VENTAS', 'INVENTARIO', 'TRASPASOS', 'FINANZAS', 'EQUIPO', 'ANÁLISIS', 'AUDITORÍA', 'ADMIN', 'UTILERÍAS', 'RANNIX']
+export const GRUPOS_ORDEN = ['INICIO', 'AGENDA', 'PACIENTES', 'CLÍNICA', 'VENTAS', 'INVENTARIO', 'TRASPASOS', 'FINANZAS', 'EQUIPO', 'ANÁLISIS', 'AUDITORÍA', 'ADMIN', 'PROMOCIONES', 'UTILERÍAS', 'RANNIX']
 
 /** Todas las rutas declaradas por los módulos (aplanadas). Una ruta repetida avisa en consola. */
 export function obtenerRutas() {
@@ -29,13 +29,16 @@ export function obtenerRutas() {
 export const tituloDeRuta = (path, rutas = obtenerRutas()) =>
   rutas.find(r => r.path === path)?.titulo ?? null
 
+// Grupos del menú que ven únicamente las cuentas de Superadministrador (decisión del dueño, dic-2026).
+// Operario y Encargado: la CAJA va primero, el tablero (INICIO) al final y se ocultan opciones de mantenimiento/análisis para que el menú sea corto.
+export const OCULTO_OPERATIVO = ['/dashboard', '/inventario/tablero', '/productos/lineas', '/catalogo/caracteristicas', '/paquetes', '/recordatorios', '/mantenimiento']
+
+export const GRUPOS_SOLO_SUPERADMIN = ['ADMIN', 'AUDITORÍA', 'FINANZAS']
+
 /**
  * Menú visible para un rol: grupos en orden, ítems filtrados por `roles`.
  * Los archivos que comparten `grupo` se mezclan (ordenados por su `orden`).
  */
-// Operario y Encargado: la CAJA va primero, el tablero (INICIO) al final y se ocultan opciones de mantenimiento/análisis para que el menú sea corto.
-export const OCULTO_OPERATIVO = ['/dashboard', '/inventario/tablero', '/productos/lineas', '/catalogo/caracteristicas', '/paquetes', '/recordatorios', '/mantenimiento']
-
 export function menuParaRol(rol, liberacion) {
   const grupos = new Map()
   const archivos = Object.entries(modMenu)
@@ -43,7 +46,8 @@ export function menuParaRol(rol, liberacion) {
     .filter(({ a, def }) => (def && Array.isArray(def.items)) || (console.warn(`[menú] ${a} debe exportar {grupo, orden, items}`), false))
     .sort((x, y) => (x.def.orden ?? 100) - (y.def.orden ?? 100))
   for (const { def } of archivos) {
-    const items = def.items.filter(i => !(esOperativo(rol) && OCULTO_OPERATIVO.includes(i.path)) && rolPermitido(rol, i.roles, i.path) && rutaLiberada(i.path, liberacion, rol))
+    if (GRUPOS_SOLO_SUPERADMIN.includes(def.grupo) && !esSuperadmin()) continue   // ADMIN, AUDITORÍA y FINANZAS: solo el Superadministrador
+    const items = def.items.filter(i => !(esOperativo(rol) && OCULTO_OPERATIVO.includes(i.path)) && rolPermitido(rol, i.roles, i.path) && (!i.cap || puede(rol, i.cap)) && rutaLiberada(i.path, liberacion, rol))
     if (!items.length) continue
     const g = grupos.get(def.grupo) ?? []
     grupos.set(def.grupo, g.concat(items))

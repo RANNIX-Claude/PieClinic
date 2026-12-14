@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Guía de pruebas · Inventario en el celular</title><link rel="stylesheet" href="manuales/_estilo.css"></head><body>
+<header><h1>Guía de pruebas · Inventario en el celular</h1><p>Pie Clinic · Pruebas del viernes y lunes · Ambiente de pruebas (los datos pueden borrarse)</p></header>
+<div class="aviso"><b>Son usuarios de prueba.</b> Las contraseñas son provisionales: no las compartas fuera del equipo de pruebas y se cambiarán antes de usar el sistema con datos reales.</div>
+
+<h2>Tus datos de acceso</h2>
+<table>
+<tr><th>Persona</th><th>Sucursal</th><th>Usuario</th><th>Contraseña</th></tr>
+<tr><td>Luis</td><td>Pie Clinic Pabellón del Valle</td><td><code>luis@pieclinic.online</code></td><td><code>123456L</code></td></tr>
+<tr><td>María</td><td>Centenario (matriz)</td><td><code>maria@pieclinic.online</code></td><td><code>123456M</code></td></tr>
+</table>
+<p>Cada usuario cuenta solo los productos de <b>su</b> sucursal.</p>
+
+<h2>Paso a paso</h2>
+<ol>
+<li><b>Abre la app</b> en el celular (Chrome o Safari): <code>https://pieclinic.netlify.app/inv/</code></li>
+<li><b>Entra</b> con tu usuario y contraseña de la tabla. Se necesita señal o Wi-Fi.</li>
+<li><b>Instálala</b> (<b class="btn">Instalar en mi teléfono</b>) para tener el ícono en pantalla.</li>
+<li><b>Cuenta 10 productos</b>: escanea o busca el producto, escribe las <b>piezas que hay</b> y el <b>precio</b> que ves, toma la <b>foto</b> y toca Guardar.</li>
+<li><b>Prueba un producto que no existe</b>: escanea un código cualquiera; cuando pregunte «¿Deseas agregarlo como producto nuevo?» toca Sí, toma foto de frente y de atrás y guarda.</li>
+<li><b>Prueba un producto sin código</b>: toca «Producto sin código» y captura uno.</li>
+<li><b>Prueba sin señal</b>: activa modo avión, cuenta 2 productos, desactiva el modo avión y comprueba que se envían solos.</li>
+<li><b>Avisa</b> lo que no te quede claro: toma captura de pantalla y anota la hora.</li>
+</ol>
+
+<h2>Manuales</h2>
+<ul><li>Manual del colaborador (el que usas tú): <code>MANUAL_COLABORADOR_INVENTARIO</code></li><li>Manual del propietario (lo que revisa el dueño): <code>MANUAL_PROPIETARIO_INVENTARIO</code></li></ul>
+<div class="pie">Pie Clinic · RANNIX · Guía de pruebas</div>
+</body></html>

@@ -87,7 +87,7 @@ export default function CajaCorte({ turno, onCambio }) {
             <AvisoError error={datos.data?.error ?? datos.error} />
             {!R ? <div className="text-muted">Calculando…</div> : (
               <table><tbody>
-                {[['Fondo inicial', R.fondo_inicial], [`Ventas en efectivo`, R.ventas_efectivo], ['Tarjeta (terminal)', R.ventas_tarjeta], ['Transferencia SPEI', R.ventas_transferencia], ['Clip', R.ventas_clip], ['Gift card', R.ventas_gift_card],
+                {[['Fondo inicial', R.fondo_inicial], [`Ventas en efectivo`, R.ventas_efectivo], ['Tarjeta (terminal)', R.ventas_tarjeta], ['Transferencia SPEI', R.ventas_transferencia], ['Clip', R.ventas_clip], ['Gift card', R.ventas_gift_card], ['Monedero del cliente (no es efectivo)', R.ventas_monedero ?? 0],
                   ['Anticipos aplicados (no es dinero del turno)', R.anticipos_aplicados], ['Cortesías', R.cortesias], ['Retiros / gastos de caja', -R.retiros], [`Cancelaciones (${R.numero_cancelaciones} ticket${R.numero_cancelaciones === 1 ? '' : 's'}) en efectivo`, -R.cancelaciones_efectivo]].map(([k, v]) =>
                   <tr key={k}><td>{k}</td><td className="num">{moneda(v)}</td></tr>)}
                 <tr><td><b>Ventas totales del turno</b></td><td className="num"><b>{moneda(R.ventas_total)}</b></td></tr>

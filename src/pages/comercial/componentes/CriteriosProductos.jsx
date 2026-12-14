@@ -64,6 +64,10 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
         <button type="button" className={`btn ${mas ? '' : 'o'} sm`} onClick={() => setMas(v => !v)} aria-expanded={mas}>
           <SlidersHorizontal size={13} style={{ verticalAlign: -2 }} /> {mas ? 'Menos criterios' : 'Más criterios'}
         </button>
+        <button type="button" className="btn o sm" disabled={!chips.length} onClick={() => { setTexto(''); onCambio({ ...CRITERIOS_VACIOS }) }}
+          title="Quita todos los filtros y vuelve al catálogo completo">
+          <X size={13} style={{ verticalAlign: -2 }} /> Limpiar filtros{chips.length ? ` (${chips.length})` : ''}
+        </button>
       </div>
 
       {mas && (
@@ -98,7 +102,6 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
               onClick={() => { if (k === 'texto') setTexto(''); set(k, CRITERIOS_VACIOS[k]) }}><X size={12} /></button>
           </span>
         ))}
-        {chips.length > 0 && <button type="button" className="btn o sm" onClick={() => { setTexto(''); onCambio({ ...CRITERIOS_VACIOS }) }}>Limpiar criterios</button>}
       </div>
     </div>
   )
