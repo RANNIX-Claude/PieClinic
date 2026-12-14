@@ -30,6 +30,8 @@ export default [
   { path: '/inventario-movil/inicial', element: lazy(() => import('./InventarioInicialMovil.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial · móvil' },
   { path: '/inventario/inicial', element: lazy(() => import('./InventarioInicial.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial' },
   { path: '/inventario/diferencias-precios', element: lazy(() => import('./DiferenciasPrecios.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Diferencias de precios' },
+  { path: '/inventario/matriz', element: lazy(() => import('./MatrizProductos.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Matriz de productos por sucursal' },
+  { path: '/inventario/saneamiento', element: lazy(() => import('./SaneamientoCatalogo.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Saneamiento del catálogo' },
   { path: '/inventario/fotografias', element: lazy(() => import('./FotografiasInventario.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Vista de fotografías' },
   { path: '/productos/sin-codigo', element: lazy(() => import('./ProductoSinCodigo.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Alta sin código de barras', cap: 'catalogo.editar' },
   { path: '/productos-provisionales', element: lazy(() => import('./ProductosProvisionales.jsx')), roles: rolesCon('conteo.provisionales'), titulo: 'Productos provisionales', cap: 'conteo.provisionales' },

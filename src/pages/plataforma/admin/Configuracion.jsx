@@ -123,6 +123,40 @@ function TabClinica({ puede }) {
 }
 
 // ───────────────────────────── Sedes ─────────────────────────────
+// Fecha de arranque de operación (migración 430). Vacía = comportamiento de siempre. Un ticket con fecha de nota ANTERIOR a esta fecha
+// es histórico: registra la venta con su fecha original sin descontar existencias ni entrar al corte. Si la sucursal ya tiene tickets
+// normales, el servidor pide confirmación (lo ya registrado conserva su tipo) y todo cambio queda en la bitácora.
+function FechaArranque({ sede, puede, onCambio }) {
+  const [v, setV] = useState(sede.fecha_arranque ?? '')
+  const [aviso, setAviso] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  async function fijar(confirmar = false) {
+    setOcupado(true)
+    const { data, error } = await rpc('sede_fecha_arranque', { p_sede: sede.id, p_fecha: v || null, p_confirmar: confirmar })
+    setOcupado(false)
+    if (error) return toast.error(errMsg(error))
+    if (data?.requiere_confirmacion) return setAviso(data)
+    setAviso(null)
+    toast.success(data?.sin_cambio ? 'Sin cambio' : v ? `Fecha de arranque: ${fecha(v)}` : 'Fecha de arranque quitada')
+    onCambio?.()
+  }
+  return (
+    <div className="card" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+      <b>Fecha de arranque de operación</b>
+      <div className="text-muted" style={{ margin: '2px 0 6px' }}>Los tickets con fecha de nota anterior se registran como <b>históricos</b>: cuentan en ventas pero no descuentan existencias ni entran al corte. Vacía = todo normal.</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <input type="date" aria-label="Fecha de arranque de operación" value={v} onChange={x => { setV(x.target.value); setAviso(null) }} disabled={!puede} />
+        <button className="btn sm" disabled={!puede || ocupado || (v || null) === (sede.fecha_arranque ?? null)} onClick={() => fijar(false)}>Fijar fecha</button>
+        {v && <button className="btn o sm" disabled={!puede || ocupado} onClick={() => setV('')}>Quitar</button>}
+      </div>
+      {aviso && <div style={{ marginTop: 8, padding: 8, border: '1px solid var(--bd-a-fg, #b45309)', borderRadius: 8 }}>
+        <b>Esta sucursal ya tiene {aviso.tickets_normales} ticket(s) normal(es)</b>{aviso.normales_antes_de_la_fecha ? ` (${aviso.normales_antes_de_la_fecha} con fecha anterior a la nueva)` : ''}. {aviso.aviso}
+        <div style={{ marginTop: 6, display: 'flex', gap: 8 }}><button className="btn sm" disabled={ocupado} onClick={() => fijar(true)}>Sí, cambiar la fecha</button><button className="btn o sm" onClick={() => { setAviso(null); setV(sede.fecha_arranque ?? '') }}>Cancelar</button></div>
+      </div>}
+    </div>
+  )
+}
+
 function SedeModal({ sede, puede, onClose, onGuardado }) {
   const { organizacion } = useApp()
   const [tab, setTab] = useState('datos')
@@ -170,6 +204,7 @@ function SedeModal({ sede, puede, onClose, onGuardado }) {
             <FormField label="Dirección" value={f.direccion} onChange={x => setF({ ...f, direccion: x.target.value })} disabled={!puede} />
             <FormField label="Teléfono" value={f.telefono} onChange={x => setF({ ...f, telefono: x.target.value })} disabled={!puede} />
             <label style={{ display: 'flex', gap: 6, fontSize: 13 }}><input type="checkbox" checked={f.activa} onChange={x => setF({ ...f, activa: x.target.checked })} disabled={!puede} /> Sede activa</label>
+            {!nueva && <FechaArranque sede={sede} puede={puede} onCambio={() => qc.invalidateQueries({ queryKey: ['cfg-sedes'] })} />}
           </div>
         )}
         {tab === 'cabinas' && (<>
@@ -209,7 +244,7 @@ function TabSedes({ puede }) {
     <div style={{ marginBottom: 10 }}><button className="btn" disabled={!puede} onClick={() => setSel({})}><Plus size={14} style={{ verticalAlign: -2 }} /> Nueva sede</button></div>
     <EstadoConsulta q={sedes} />
     {!sedes.isLoading && !sedes.isError && <DataTable exportarNombre="sedes" filas={sedes.data?.data ?? []} onFila={setSel} vacio={{ title: 'Sin sedes', description: 'Crea la primera sede.' }}
-      columnas={[{ key: 'clave', label: 'Clave' }, { key: 'nombre', label: 'Nombre' }, { key: 'direccion', label: 'Dirección' }, { key: 'telefono', label: 'Teléfono' }, { key: 'activa', label: 'Estado', filtro: true, valor: s => (s.activa ? 'Activa' : 'Inactiva'), render: s => <StatusBadge estado={s.activa ? 'activo' : 'inactivo'} /> }]} />}
+      columnas={[{ key: 'clave', label: 'Clave' }, { key: 'nombre', label: 'Nombre' }, { key: 'direccion', label: 'Dirección' }, { key: 'telefono', label: 'Teléfono' }, { key: 'fecha_arranque', label: 'Arranque', valor: s => (s.fecha_arranque ? fecha(s.fecha_arranque) : '—') }, { key: 'activa', label: 'Estado', filtro: true, valor: s => (s.activa ? 'Activa' : 'Inactiva'), render: s => <StatusBadge estado={s.activa ? 'activo' : 'inactivo'} /> }]} />}
     {sel && <SedeModal sede={sel} puede={puede} onClose={() => setSel(null)} onGuardado={() => { setSel(null); qc.invalidateQueries({ queryKey: ['cfg-sedes'] }) }} />}
   </>)
 }

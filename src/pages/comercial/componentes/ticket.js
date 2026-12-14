@@ -37,6 +37,7 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
     `<div class="sm">Cliente: ${esc(venta.paciente_nombre ?? "Cliente general")}</div>`,
     venta.podologo_nombre ? `<div class="sm">Atendió: ${esc(venta.podologo_nombre)}</div>` : '',
     copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
+    venta?.historica ? `<div class="copia">HISTÓRICO · nota del ${esc(String(venta.fecha_nota ?? '').split('-').reverse().join('/'))}</div>` : '',   // migración 430
     '<hr>',
     ...lineas.map(l => {
       const cant = Number(l.cantidad)

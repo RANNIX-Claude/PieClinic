@@ -8,7 +8,8 @@ import { useApp } from '../../../context/AppContext'
 import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar, borrar, insertar, leer, leerUno, rpc } from '../../../lib/api'
-import { fecha, moneda } from '../../../lib/formato'
+import { fecha, moneda, hoyISO } from '../../../lib/formato'
+import { normalizarTexto } from '../../../lib/textoProducto'
 import FormField from '../../../components/ui/FormField'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
 import { totalesVenta, repartirDescuentoGlobal, pctEfectivo, requierePin, cambio, calcularLinea } from '../../../lib/comercial/ventas'
@@ -58,6 +59,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const cobrandoRef = useRef(false)
   const [requiereFactura, setRequiereFactura] = useState(false)
   const [busca, setBusca] = useState('')
+  // Fecha de la nota original (migración 430): vacío = hoy. Si es anterior a la fecha de arranque de la sucursal el ticket queda HISTÓRICO:
+  // se registra la venta con su fecha pero no descuenta existencias ni entra al corte de caja. Lo decide el servidor por la fecha.
+  const [fechaNota, setFechaNota] = useState('')
   const [pin, setPin] = useState(null)           // { tipo:'linea'|'global', clave?, pct }
   const [confirmarLimpiar, setConfirmarLimpiar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
@@ -111,24 +115,26 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     const l = await leer('prp_venta_lineas', { sedeCol: false, filtros: { venta_id: id }, orden: { columna: 'orden' } })
     const extra = await leer('venta_lineas', { sedeCol: false, filtros: { venta_id: id }, columnas: 'id,descuento_motivo_id', limite: 200 })
     const motivoDe = Object.fromEntries((extra.data ?? []).map(e => [e.id, e.descuento_motivo_id]))
-    setVentaId(id); setRequiereFactura(v.data.requiere_factura); setPodologoId(v.data.podologo_id ?? '')
+    setVentaId(id); setRequiereFactura(v.data.requiere_factura); setFechaNota(v.data.fecha_nota ?? ''); setPodologoId(v.data.podologo_id ?? '')
     if (v.data.paciente_id) { const p = await leerUno('prp_pacientes', { id: v.data.paciente_id }); setPaciente(p.data) }
     if (v.data.cita_id) { const c = await leerUno('prp_agenda', { id: v.data.cita_id }); setCita(c.data) }
     setLineas(l.data.map(x => ({ clave: nuevaClave(), tipo: x.tipo, servicio_id: x.servicio_id, producto_id: x.producto_id, oferta_id: x.oferta_id, plan_adquirido_id: x.plan_adquirido_id, promocion_id: x.promocion_id,
       descripcion: x.descripcion, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, editable: false })))
   }
 
+  // Pendientes de precio (sin precio de catálogo) NO se muestran ni se venden (regla del dueño; el servidor también lo impide, migración 430).
+  const prodVendibles = useMemo(() => prodQ.filas.filter(p => Number(p.precio_lista) > 0), [prodQ.filas])
   // ── catálogo ─────────────────────────────────────────────────────────────────────────────────────
   const resultados = useMemo(() => {
-    const q = busca.trim().toLowerCase()
+    const q = normalizarTexto(busca)
     if (q.length < 2) return []
-    const m = (...xs) => xs.some(x => String(x ?? '').toLowerCase().includes(q))
+    const m = (...xs) => xs.some(x => normalizarTexto(x).includes(q))   // sin acentos ni mayúsculas
     return [
       ...servQ.filas.filter(s => m(s.nombre, s.codigo, s.folio, s.codigo_barras, ...(s.alias ?? []))).slice(0, 6).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })),
-      ...prodQ.filas.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).slice(0, 6).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })),
+      ...prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).slice(0, 6).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })),
       ...ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).slice(0, 5).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })),
     ]
-  }, [busca, servQ.filas, prodQ.filas, ofQ.filas])
+  }, [busca, servQ.filas, prodVendibles, ofQ.filas])
 
   // Lector de código de barras o QR (teclado): al llegar el Enter, un folio/código EXACTO de servicio o producto se agrega solo, con su precio vigente.
   function leerCodigo(e) {
@@ -140,6 +146,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     const s = servQ.filas.find(x => eq(x.folio, x.codigo_barras, x.codigo))
     if (s) return agregar({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })
     const p = prodQ.filas.find(x => eq(x.codigo_barras, x.sku, x.folio, x.clave_alterna))
+    if (p && !(Number(p.precio_lista) > 0)) return toast.error(`«${p.nombre}» está PENDIENTE DE PRECIO: no se puede vender hasta que Administración le fije el precio.`)
     if (p) return agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })
     if (resultados.length === 1) return agregar(resultados[0])
     toast.error(resultados.length ? 'Hay varios resultados: elige uno de la lista.' : 'Ese código no existe en el catálogo.')
@@ -234,11 +241,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     let id = ventaId
     const origen = cita ? 'cobro_cita' : lineas.some(l => ['plan', 'paquete', 'gift_card', 'membresia'].includes(l.tipo)) ? 'paquete_plan_giftcard' : 'mostrador'
     if (!id) {
-      const { data, error } = await insertar('ventas', { sede_id: sedeActivaId, origen, cita_id: cita?.id ?? null, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, requiere_factura: requiereFactura, estado: 'por_cobrar' })
+      const { data, error } = await insertar('ventas', { sede_id: sedeActivaId, origen, cita_id: cita?.id ?? null, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, requiere_factura: requiereFactura, estado: 'por_cobrar', ...(fechaNota && fechaNota < hoyISO() ? { fecha_nota: fechaNota } : {}) })
       if (error || !data?.[0]) throw new Error(textoError(error) || 'No se pudo crear el ticket')
       id = data[0].id; setVentaId(id)
     } else {
-      await actualizar('ventas', id, { requiere_factura: requiereFactura, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null })
+      await actualizar('ventas', id, { requiere_factura: requiereFactura, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, fecha_nota: fechaNota && fechaNota < hoyISO() ? fechaNota : null })
       const prev = await leer('prp_venta_lineas', { sedeCol: false, filtros: { venta_id: id } })
       for (const l of prev.data) await borrar('venta_lineas', l.id)
     }
@@ -274,6 +281,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (lineas.some(l => ['plan', 'paquete', 'gift_card', 'membresia'].includes(l.tipo) || l.oferta_id || l.plan_adquirido_id || l.promocion_id)) return toast.error('Sin internet no se venden paquetes, planes, promociones ni se usa saldo de planes. Quítalos o espera a tener conexión.')
     if (params.descuento_motivo_cerrado && lineas.some(l => Number(l.descuento_pct) > 0)) return toast.error('Sin internet no se aplican descuentos mientras el catálogo de motivos y la clave de supervisor estén activos. Quita el descuento o espera a tener conexión.')
     if (lineas.some(l => precioNecesitaClave({ linea: l, params, esAdmin }))) return toast.error('Sin internet no se cobra un precio cotizado que exige la clave de un supervisor. Espera a tener conexión.')
+    if (fechaNota && fechaNota < hoyISO()) return toast.error('Sin internet no se capturan notas de fecha anterior. Espera a tener conexión.')
     if (cita || ventaId || anticiposElegidos.length || Number(global.valor) > 0) return toast.error('Sin internet no se cobran citas, cuentas abiertas, anticipos ni descuentos globales. Espera a tener conexión.')
     if (pagos.some(p => !['efectivo', 'tarjeta', 'transferencia'].includes(p.metodo))) return toast.error('Sin internet solo se cobra con efectivo, tarjeta o transferencia.')
     setOcupado(true)
@@ -334,7 +342,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   }
   function limpiar() {
     setTimeout(() => clienteRef.current?.focus(), 50)
-    setVentaId(null); setCita(null); setPaciente(null); setClienteGeneral(false); setLineas([]); setPagos([]); setAnticiposSel([]); setGlobal({ tipo: 'pct', valor: '', motivo: '', motivo_id: '', aut: null }); setRequiereFactura(false); setHecho(null); setPodologoId('')
+    setVentaId(null); setCita(null); setPaciente(null); setClienteGeneral(false); setLineas([]); setPagos([]); setAnticiposSel([]); setGlobal({ tipo: 'pct', valor: '', motivo: '', motivo_id: '', aut: null }); setRequiereFactura(false); setHecho(null); setPodologoId(''); setFechaNota('')
     const n = new URLSearchParams(sp); n.delete('cita'); n.delete('venta'); setSp(n, { replace: true })
   }
 
@@ -405,6 +413,12 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <PacienteBuscador valor={paciente} inputRef={clienteRef} autoFocus destacado listarAlEnfocar onGeneral={() => { setClienteGeneral(true); setPaciente(null); setTimeout(() => buscaRef.current?.focus(), 50) }} onElegir={p => { setPaciente(p); if (p) { setClienteGeneral(false); setTimeout(() => buscaRef.current?.focus(), 50) } }} />
           {!paciente && <label style={{ fontSize: 14, display: 'block', marginTop: 6 }}><input type="checkbox" checked={clienteGeneral} onChange={e => { setClienteGeneral(e.target.checked); if (e.target.checked) setTimeout(() => buscaRef.current?.focus(), 50) }} /> Cliente general (no quiere dar su nombre)</label>}
         </div>
+        <div style={{ fontSize: 13, margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label>Fecha de la nota <input type="date" aria-label="Fecha de la nota original" max={hoyISO()} value={fechaNota || hoyISO()} onChange={e => setFechaNota(e.target.value === hoyISO() ? '' : e.target.value)} /></label>
+          {fechaNota && fechaNota < hoyISO() && (sedeActiva?.fecha_arranque && fechaNota < sedeActiva.fecha_arranque
+            ? <span className="bd a" style={{ whiteSpace: 'normal' }} title="Anterior a la fecha de arranque de la sucursal">HISTÓRICO: se registra la venta con su fecha, no descuenta existencias ni entra al corte</span>
+            : <span className="bd m" style={{ whiteSpace: 'normal' }}>Nota de fecha anterior ({fecha(fechaNota)}): {sedeActiva?.fecha_arranque ? 'posterior al arranque, mueve existencias normalmente' : 'la sucursal no tiene fecha de arranque: es un ticket normal'}</span>)}
+        </div>
         <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 4px' }}>Paso 2 · Elige el servicio o producto</div>
         <div className="cj-buscar">
           <Search size={22} className="cj-buscar-ico" />
@@ -442,7 +456,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           const q = qCat.trim().toLowerCase()
           const m = (...xs) => !q || xs.some(x => String(x ?? '').toLowerCase().includes(q))
           const lista = (panel === 'servicio' ? servQ.filas.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
-            : panel === 'producto' ? prodQ.filas.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }))
+            : panel === 'producto' ? prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }))
             : ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })))
             .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
           return (

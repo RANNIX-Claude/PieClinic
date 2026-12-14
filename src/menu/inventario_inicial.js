@@ -7,6 +7,8 @@ export default {
     { label: 'Inventario inicial (móvil)', path: '/inventario-movil/inicial', icon: 'ScanLine', roles: ['administrador'] },   // avance por persona y autorización; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Conteo inicial', path: '/conteo-inicial', icon: 'ScanLine', roles: ['administrador', 'recepcion'] },
     { label: 'Diferencias de precios', path: '/inventario/diferencias-precios', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
+    { label: 'Matriz por sucursal', path: '/inventario/matriz', icon: 'ClipboardCheck', roles: ['administrador'] },   // precio único, pendientes de precio y duplicados; el supervisor entra por RUTAS_SUPERVISOR
+    { label: 'Saneamiento del catálogo', path: '/inventario/saneamiento', icon: 'ClipboardCheck', roles: ['administrador'] },
     { label: 'Inventario móvil (revisión)', path: '/inventario-movil/admin', icon: 'ScanLine', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
   ],
 }

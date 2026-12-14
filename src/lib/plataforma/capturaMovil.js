@@ -1,10 +1,11 @@
 // Reglas de la hoja de captura del inventario inicial móvil (migración 395), compartidas por la app instalable (/inv/) y /app/inventario-movil.
 //   · Producto NUEVO: paso 1 foto de frente, paso 2 foto de atrás, paso 3 validar datos. Obligatorios: fotos, nombre, talla («Sin talla» vale),
-//     piezas y precio de venta. Opcionales: color, modelo, proveedor, medida (dato complementario) y descripción.
+//     y piezas. El precio de venta YA NO es obligatorio (2026-12-13): si la etiqueta no se lee, se guarda «pendiente de precio». Opcionales: color, modelo, proveedor, medida (dato complementario) y descripción.
 //   · Producto EXISTENTE: piezas y foto obligatorias; precio del anaquel opcional. Se muestran todos sus atributos para compararlos.
 //   · Inconsistencias: lo que no cuadra (precio distinto, talla distinta a la que se leyó de la etiqueta, lo que la persona marca como
 //     «no coincide») se avisa en la hoja; si sigue adelante, el registro queda marcado para que supervisión lo revise.
 import { precioDifiere, validarCaptura } from './inventarioMovil.js'
+import { estadoCodigo } from '../textoProducto.js'
 
 export const SIN_TALLA = 'Sin talla'
 export const TALLAS_RAPIDAS = [SIN_TALLA, 'CH', 'M', 'G', 'XG', 'Única']
@@ -31,7 +32,6 @@ export function faltantes(h) {
     if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Paso 2: foto de atrás')
     if (!String(h.nombre ?? '').trim()) f.push('Nombre del producto')
     if (!String(h.talla ?? '').trim()) f.push(`Talla (o «${SIN_TALLA}»)`)
-    if (!(Number(h.precio) > 0)) f.push('Precio de venta')
   } else {
     if (!(h.archivo || h.fotoPath)) f.push('Foto del frente')
     if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Foto de atrás (etiqueta)')
@@ -74,6 +74,22 @@ export function inconsistencias(h, lectura = null) {
     const etiqueta = (MARCABLES.find(([k]) => k === m.campo) ?? [m.campo, m.campo])[1]
     r.push({ campo: m.campo, mensaje: `${etiqueta}: no coincide con el producto en la mano${m.nota ? ` — ${m.nota}` : ''}.`, esperado: m.esperado ?? undefined, capturado: m.nota || undefined })
   }
+  return r
+}
+
+/**
+ * Marcas de REVISIÓN de un producto nuevo (no piden confirmación; viajan con la captura y se ven en la matriz y en el saneamiento):
+ *  · precio_pendiente: sin precio (no se leyó o la lectura fue dudosa) → el producto queda «pendiente de precio» y Caja no lo vende
+ *  · codigo: código numérico que no cumple EAN-13 ni UPC-A («código por confirmar»), o códigos distintos entre fotos
+ *  · nombre_original: el nombre venía en inglés (se guarda como referencia)
+ */
+export function marcasRevision(h) {
+  if (!h?.nuevo) return []
+  const r = [...(h.revision ?? [])].filter(m => !(m.campo === 'precio_pendiente' && Number(h.precio) > 0))
+  if (!(Number(h.precio) > 0) && !r.some(m => m.campo === 'precio_pendiente')) r.push({ campo: 'precio_pendiente', mensaje: 'Precio pendiente de revisión: no se capturó precio de la etiqueta.' })
+  const ec = estadoCodigo(h.codigo)
+  if (ec.estado === 'por_confirmar' && !r.some(m => m.campo === 'codigo')) r.push({ campo: 'codigo', mensaje: `Código por confirmar: ${h.codigo} no cumple EAN-13 ni UPC-A (dígito de control).`, capturado: String(h.codigo) })
+  if (h.nombreOriginal && !r.some(m => m.campo === 'nombre_original')) r.push({ campo: 'nombre_original', mensaje: 'Nombre traducido del inglés.', capturado: h.nombreOriginal })
   return r
 }
 

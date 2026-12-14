@@ -63,6 +63,7 @@ test('nombresSugeridos prefiere el renglón en español cuando el empaque trae i
 })
 
 import { atributosDeTexto, descripcionDeLineas, combinarLecturas } from './ocrProducto.js'
+import { candidatosPrecio } from './textoProducto.js'
 test('atributosDeTexto: talla, color y modelo de una etiqueta', () => {
   assert.deepEqual(atributosDeTexto('RODILLERA AJUSTABLE\nTalla: Mediana\nColor: Negro\nModelo: RK-200'), { talla: 'M', color: 'Negro', modelo: 'RK-200' })
   assert.equal(atributosDeTexto('Talla: G').talla, 'G')
@@ -77,7 +78,18 @@ test('descripcionDeLineas: junta renglones en español, sin precios ni repetidos
   const d = descripcionDeLineas(['RODILLERA AJUSTABLE DE NEOPRENO', 'Adjustable knee support for pain relief', '$450.00', 'Rodillera ajustable de neopreno', 'Soporte lateral con soporte'])
   assert.ok(d.includes('Rodillera ajustable de neopreno') && !d.includes('$') && !/knee support/i.test(d))
 })
-test('combinarLecturas: frente manda en nombre; talla/color/precio salen de donde estén', () => {
-  const r = combinarLecturas({ nombres: ['Rodillera'], precios: [{ monto: 450, conSigno: false }], atributos: { talla: null, color: 'Negro', modelo: null }, lineas: [] }, { nombres: ['Otro'], precios: [{ monto: 399, conSigno: true }], atributos: { talla: 'M', color: null, modelo: 'RK-200' }, lineas: [] })
-  assert.equal(r.nombres[0], 'Rodillera'); assert.equal(r.talla, 'M'); assert.equal(r.color, 'Negro'); assert.equal(r.modelo, 'RK-200'); assert.equal(r.precios[0].monto, 399)
+test('combinarLecturas: TODO sale de la primera foto; de las demás solo el código (regla del dueño)', () => {
+  const frente = { nombres: ['MUÑEQUERA / WRIST SUPPORT'], candidatos: candidatosPrecio('MUÑEQUERA\nModelo WT-025\n$650'), atributos: { talla: null, color: 'Negro', modelo: 'WT-025' }, codigos: [], lineas: [], todas: [] }
+  const atras = { nombres: ['Otro'], candidatos: candidatosPrecio('$399'), atributos: { talla: 'M', color: null, modelo: 'X-1' }, codigos: ['7501031311309'], texto: 'precio $399' }
+  const r = combinarLecturas(frente, [atras])
+  assert.equal(r.nombre, 'Muñequera'); assert.equal(r.precio.monto, 650, 'el precio es el de la primera foto, nunca el de la vuelta')
+  assert.equal(r.talla, null, 'la talla de la vuelta no se toma'); assert.equal(r.modelo, 'WT-025'); assert.equal(r.color, 'Negro')
+  assert.deepEqual(r.codigo, { valor: '7501031311309', fuente: 'otra foto' }, 'de la vuelta solo el código')
+  const sinPrecio = combinarLecturas({ ...frente, candidatos: candidatosPrecio('MUÑEQUERA WT-025') }, [atras])
+  assert.equal(sinPrecio.precio.monto, null, 'si la primera no trae precio, no se busca en las otras')
+  assert.ok(sinPrecio.revision.some(x => x.campo === 'precio_pendiente'))
+  const choca = combinarLecturas({ ...frente, codigos: ['036000291452'] }, [atras])
+  assert.equal(choca.codigo.valor, '036000291452', 'manda el código de la primera'); assert.ok(choca.revision.some(x => x.campo === 'codigo'))
+  const ingles = combinarLecturas({ ...frente, nombres: ['WRIST SUPPORT'] }, [])
+  assert.equal(ingles.nombre, 'Muñequera'); assert.equal(ingles.nombreOriginal, 'WRIST SUPPORT'); assert.ok(ingles.revision.some(x => x.campo === 'nombre_original'))
 })

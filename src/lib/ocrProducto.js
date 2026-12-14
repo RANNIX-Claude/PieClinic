@@ -1,4 +1,5 @@
 // Sugerencias de nombre y código a partir de la foto de un producto nuevo (conteo inicial).
+import { candidatosPrecio, elegirPrecio, limpiarNombre, gtinValido } from './textoProducto.js'
 // La lectura del texto (OCR) corre en el navegador con tesseract.js: no hay llave ni servicio externo de IA. Lo que sale es SOLO una
 // sugerencia: la persona la acepta, la corrige o la ignora. Las funciones puras de abajo se prueban con `node --test src/lib`.
 
@@ -131,16 +132,38 @@ export function descripcionDeLineas(lineas, { max = 320 } = {}) {
   return d
 }
 
-/** Junta la lectura del frente y la de atrás: el frente manda en nombre; talla, color y modelo salen de donde aparezcan; el precio con «$» gana. */
-export function combinarLecturas(frente, atras) {
-  const f = frente ?? {}, a = atras ?? {}
-  const precios = [...(f.precios ?? []), ...(a.precios ?? [])].sort((x, y) => Number(y.conSigno) - Number(x.conSigno))
+/**
+ * Junta las lecturas de las fotos de un producto NUEVO (regla del dueño, 2026-12-13):
+ *  · Nombre, marca, modelo, talla, color, descripción y PRECIO salen SOLO de la PRIMERA foto (el frente con la etiqueta).
+ *  · De la segunda foto en adelante (parte trasera, instructivo) SOLO se toma el código de barras, y solo si la primera no traía uno.
+ *    Si la primera ya traía código y otra foto trae uno distinto, manda el de la primera y se marca para revisión.
+ *  · El precio no se adivina: con baja confianza o con dos o más candidatos queda «pendiente de revisión» (elegirPrecio).
+ *  · El nombre se guarda en ESPAÑOL, corregido y en tipo título; si venía solo en inglés se traduce y el original se conserva.
+ * `resto` puede ser una lectura o una lista de lecturas. `opciones.codigoEscaneado` = el código con que se abrió la hoja.
+ */
+export function combinarLecturas(frente, resto, { codigoEscaneado = null } = {}) {
+  const f = frente ?? {}
+  const otras = (Array.isArray(resto) ? resto : [resto]).filter(Boolean)
+  const precio = elegirPrecio(f.candidatos ?? candidatosPrecio(f.texto ?? ''))
+  const limpio = f.nombres?.[0] ? limpiarNombre(f.nombres[0]) : null
+  const nombres = [...new Set((f.nombres ?? []).map(n => limpiarNombre(n).nombre).filter(Boolean))].slice(0, 3)
+  const gtin = lista => (lista ?? []).filter(c => /^\d{12,13}$/.test(c) && gtinValido(c))
+  const codigoFrente = gtin(f.codigos)[0] ?? null
+  const codigoOtras = [...new Set(otras.flatMap(o => gtin(o.codigos)))]
+  const revision = []
+  let codigo = codigoFrente ? { valor: codigoFrente, fuente: 'primera foto' } : codigoOtras[0] ? { valor: codigoOtras[0], fuente: 'otra foto' } : null
+  const base = codigoEscaneado || codigoFrente
+  const distinto = codigoOtras.find(c => base && c !== base)
+  if (distinto) revision.push({ campo: 'codigo', mensaje: `El código de otra foto (${distinto}) no coincide con el ${codigoEscaneado ? 'escaneado' : 'de la primera foto'} (${base}): se deja el ${codigoEscaneado ? 'escaneado' : 'de la primera'}; revisar.`, esperado: base, capturado: distinto })
+  if (codigo && codigoEscaneado && codigo.valor === codigoEscaneado) codigo = null   // ya es el de la hoja: nada que sugerir
+  if (precio.pendiente) revision.push({ campo: 'precio_pendiente', mensaje: `Precio pendiente de revisión: ${precio.motivo}` })
+  if (limpio?.original) revision.push({ campo: 'nombre_original', mensaje: limpio.traducir ? 'Nombre solo en inglés, sin traducción conocida: traducir.' : 'Nombre traducido del inglés.', capturado: limpio.original })
   return {
-    nombres: [...new Set([...(f.nombres ?? []), ...(a.nombres ?? [])])].slice(0, 3),
-    lineas: [...new Set([...(f.lineas ?? []), ...(a.lineas ?? [])])],
-    precios, codigos: [...new Set([...(f.codigos ?? []), ...(a.codigos ?? [])])],
-    talla: f.atributos?.talla ?? a.atributos?.talla ?? null, color: f.atributos?.color ?? a.atributos?.color ?? null, modelo: f.atributos?.modelo ?? a.atributos?.modelo ?? null,
-    descripcion: descripcionDeLineas([...(f.todas ?? []), ...(a.todas ?? [])]),
+    nombre: limpio?.nombre ?? '', nombreOriginal: limpio?.original ?? null, correcciones: limpio?.correcciones ?? [], nombres, lineas: f.lineas ?? [],
+    precio, precios: precio.monto != null ? [{ monto: precio.monto, conSigno: precio.confianza === 'alta' }] : [],
+    codigo, codigos: [...new Set([...(f.codigos ?? []), ...codigoOtras])],
+    talla: f.atributos?.talla ?? null, color: f.atributos?.color ?? null, modelo: f.atributos?.modelo ?? null,
+    descripcion: descripcionDeLineas(f.todas ?? []), revision,
   }
 }
 
@@ -152,6 +175,6 @@ export async function leerFotoProducto(imagen, { alAvanzar } = {}) {
     const { data } = await worker.recognize(imagen)
     const lineas = (data.lines ?? []).map(l => ({ text: l.text, confidence: l.confidence, altura: (l.bbox?.y1 ?? 0) - (l.bbox?.y0 ?? 0) }))
     const legibles = lineas.map(l => String(l.text ?? '').replace(/[|_~=<>{}[\]\\*#@]/g, ' ').replace(/\s+/g, ' ').trim()).filter(t => t.length >= 3 && t.length <= 80 && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(t)).slice(0, 12)
-    return { nombres: nombresSugeridos(lineas), lineas: legibles, todas: lineas.map(l => l.text), atributos: atributosDeTexto(data.text), codigos: codigosDeTexto(data.text), precios: preciosDeTexto(data.text), texto: data.text ?? '' }
+    return { nombres: nombresSugeridos(lineas), lineas: legibles, todas: lineas.map(l => l.text), atributos: atributosDeTexto(data.text), codigos: codigosDeTexto(data.text), precios: preciosDeTexto(data.text), candidatos: candidatosPrecio(data.text), texto: data.text ?? '' }
   } finally { await worker.terminate().catch(() => {}) }
 }

@@ -1,5 +1,5 @@
 // Hoja de captura del inventario inicial móvil (migración 395). UNA sola hoja para la app instalable (/inv/) y para /app/inventario-movil.
-// Producto NUEVO: Paso 1 foto de frente → Paso 2 foto de atrás (de ahí se leen los datos) → Paso 3 valida los datos → Paso 4 piezas y precio.
+// Producto NUEVO: Paso 1 foto de frente (de ahí, y SOLO de ahí, se leen nombre, marca, modelo, talla y precio) → Paso 2 foto de atrás (solo el código) → Paso 3 valida los datos → Paso 4 piezas y precio.
 // Producto EXISTENTE: sus fotos registradas (frente y vuelta), todos sus atributos para compararlos con lo que tienes en la mano, piezas,
 // precio del anaquel, DOS fotos (frente y atrás) y «algo no coincide».
 // Antes de guardar se avisan las inconsistencias; si se guarda así, el registro queda marcado para que supervisión lo revise.
@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada.js'
 import { leerFotoProducto, combinarLecturas } from '../../lib/ocrProducto.js'
-import { faltantes, errorFormato, inconsistencias, ATRIBUTOS, MARCABLES, TALLAS_RAPIDAS, SIN_TALLA } from '../../lib/plataforma/capturaMovil.js'
+import { limpiarNombre, estadoCodigo } from '../../lib/textoProducto.js'
+import { faltantes, errorFormato, inconsistencias, marcasRevision, ATRIBUTOS, MARCABLES, TALLAS_RAPIDAS, SIN_TALLA } from '../../lib/plataforma/capturaMovil.js'
 
 const moneda = n => (n == null ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }))
 
@@ -133,9 +134,12 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
     setHoja(h => {
       const n = { ...h }
       const pon = (k, v, auto) => { if (v && (!String(h[k] ?? '').trim() || h[auto])) { n[k] = v; n[auto] = true } }
-      pon('nombre', r.nombres?.[0], 'nombreAuto'); pon('talla', r.talla, 'tallaAuto'); pon('color', r.color, 'colorAuto')
+      pon('nombre', r.nombre || r.nombres?.[0], 'nombreAuto'); pon('talla', r.talla, 'tallaAuto'); pon('color', r.color, 'colorAuto')
       pon('modelo', r.modelo, 'modeloAuto'); pon('descripcion', r.descripcion, 'descripcionAuto')
-      if (r.precios?.[0] && (h.precio === '' || h.precioAuto)) { n.precio = String(r.precios[0].monto); n.precioAuto = true }
+      // el precio solo se precarga con una lectura confiable de la PRIMERA foto; dudoso o ilegible = vacío («pendiente de precio»)
+      if (h.precio === '' || h.precioAuto) { n.precio = r.precio?.monto != null ? String(r.precio.monto) : ''; n.precioAuto = true }
+      if (h.nombreAuto || !String(h.nombre ?? '').trim()) n.nombreOriginal = r.nombreOriginal ?? null
+      n.revision = r.revision ?? []
       return n
     })
   }
@@ -150,7 +154,7 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
       const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
       lecturas.current[lado] = await leerFotoProducto(c, { alAvanzar: setLeyendo })
-      aplicar(combinarLecturas(lecturas.current.frente, lecturas.current.atras))
+      aplicar(combinarLecturas(lecturas.current.frente, [lecturas.current.atras], { codigoEscaneado: hoja.codigo }))
     } catch { setSug(s => s ?? { nombres: [], precios: [] }) }
     finally { setLeyendo(null) }
   }
@@ -167,14 +171,23 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
     if (!listo) { fin.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return }
     const inc = inconsistencias(hoja, hoja.nuevo ? sug : null)
     if (inc.length && !confirmar) { setConfirmar(inc); setTimeout(() => fin.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); return }
-    onGuardar(inc)
+    onGuardar([...inc, ...marcasRevision(hoja)])
   }
   const mal = cond => (intento && cond ? 'falta' : '')
   const importe = Number(hoja.cantidad) > 0 && Number(hoja.precio) > 0 ? Number(hoja.cantidad) * Number(hoja.precio) : null
   const at = hoja.atributos ?? {}
   const fotosCatalogo = hoja.fotos?.catalogo?.length ? hoja.fotos.catalogo : hoja.fotos?.catalogo_principal ? [hoja.fotos.catalogo_principal] : []
   const tallaLeida = sug?.talla
-  const precioLeido = sug?.precios?.[0]?.monto
+  const precioLeido = sug?.precio?.monto ?? null
+  const lecturaPrecio = sug?.precio ?? null
+  const sinPrecio = hoja.nuevo && !(Number(hoja.precio) > 0)
+  const ec = hoja.nuevo ? estadoCodigo(hoja.codigo) : null
+  // Nombre: al salir del campo se deja en español, sin errores evidentes y en tipo título (el original en inglés se guarda aparte)
+  const pulirNombre = () => setHoja(h => {
+    if (!String(h.nombre ?? '').trim()) return h
+    const l = limpiarNombre(h.nombre)
+    return l.nombre === h.nombre && !l.original ? h : { ...h, nombre: l.nombre, nombreOriginal: l.original ?? h.nombreOriginal ?? null, correccionesNombre: l.correcciones }
+  })
 
   return (
     <div className="hcm" role="dialog" aria-modal="true" aria-label="Captura de producto">
@@ -191,8 +204,8 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
         {aviso && <div className={`hcm-av ${aviso.tipo === 'ok' ? 'ok' : aviso.tipo === 'info' ? 'info' : 'rojo'}`} role="alert">{aviso.texto}</div>}
 
         {hoja.nuevo ? (<>
-          <FotoPaso n={1} titulo="Foto del FRENTE" ayuda="El producto completo, de frente. De aquí se lee el nombre." archivo={hoja.archivo} path={hoja.fotoPath} onArchivo={deFoto('frente')} hecho={!!(hoja.archivo || hoja.fotoPath)} />
-          <FotoPaso n={2} titulo="Foto de ATRÁS" ayuda="La etiqueta: talla, color, modelo y precio." archivo={hoja.archivoAtras} path={hoja.fotoAtrasPath} onArchivo={deFoto('atras')} hecho={!!(hoja.archivoAtras || hoja.fotoAtrasPath)} />
+          <FotoPaso n={1} titulo="Foto del FRENTE (con la etiqueta de precio)" ayuda="El frente de la caja con su etiqueta. De esta foto se leen nombre, marca, modelo, talla y precio." archivo={hoja.archivo} path={hoja.fotoPath} onArchivo={deFoto('frente')} hecho={!!(hoja.archivo || hoja.fotoPath)} />
+          <FotoPaso n={2} titulo="Foto de ATRÁS o del instructivo" ayuda="De esta foto SOLO se toma el código de barras; se guarda como foto del producto." archivo={hoja.archivoAtras} path={hoja.fotoAtrasPath} onArchivo={deFoto('atras')} hecho={!!(hoja.archivoAtras || hoja.fotoAtrasPath)} />
           {leyendo != null && <div className="hcm-av info">Leyendo los datos de la foto… {leyendo}%</div>}
 
           <div className={`hcm-paso ${String(hoja.nombre ?? '').trim() && String(hoja.talla ?? '').trim() ? 'hecho' : ''}`}>
@@ -200,7 +213,11 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
             <div className="hcm-sub" style={{ marginTop: -4 }}>{sug ? 'Se llenaron con lo que se leyó de las fotos: revísalos y corrígelos.' : 'Toma las fotos y se llenan solos; también puedes escribirlos.'}</div>
 
             <label className="hcm-l">Nombre del producto <span className="hcm-req">*</span></label>
-            <textarea className={`hcm-i ${mal(!String(hoja.nombre ?? '').trim())}`} rows={3} value={hoja.nombre ?? ''} onChange={cambio('nombre')} placeholder="Nombre completo del producto" aria-label="Nombre del producto" />
+            <textarea className={`hcm-i ${mal(!String(hoja.nombre ?? '').trim())}`} rows={3} value={hoja.nombre ?? ''} onChange={cambio('nombre')} onBlur={pulirNombre} placeholder="Nombre en español" aria-label="Nombre del producto" />
+            {hoja.correccionesNombre?.length > 0 && <div className="hcm-sub">Se corrigió: {hoja.correccionesNombre.map(c => `«${c.palabra}» → «${c.sugerencia}»`).join(', ')}</div>}
+            {hoja.nombreOriginal && <div className="hcm-sub">Nombre original (inglés, queda como referencia): <b>{hoja.nombreOriginal}</b></div>}
+            {ec?.estado === 'por_confirmar' && <div className="hcm-av am">Código por confirmar: <b>{hoja.codigo}</b> no cumple EAN-13 ni UPC-A. Se guarda marcado para revisión.</div>}
+            {sug?.codigo && sug.codigo.valor !== hoja.codigo && (ec?.estado === 'interno' || ec?.estado === 'sin_codigo') && <div className="hcm-sub">En la {sug.codigo.fuente} se leyó el código <b>{sug.codigo.valor}</b> · <button type="button" className="hcm-b o sm" onClick={() => poner('codigo', sug.codigo.valor)}>Usar este código</button></div>}
             {sug?.nombres?.length > 1 && <div className="hcm-chips">{sug.nombres.map(n => <button key={n} type="button" className="hcm-b o sm" onClick={() => poner('nombre', n)}>{n}</button>)}</div>}
             {sug?.lineas?.length > 0 && <div className="hcm-sub">Toca para agregar al nombre: <span className="hcm-chips">{sug.lineas.map(l => <button key={l} type="button" className="hcm-b o sm" onClick={() => poner('nombre', `${(hoja.nombre || '').trim()} ${l}`.trim())}>+ {l}</button>)}</span></div>}
 
@@ -264,11 +281,13 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
             <input className={`hcm-i hcm-gig ${mal(hoja.cantidad === '')}`} value={hoja.cantidad} onChange={cambio('cantidad')} inputMode="decimal" aria-label="Piezas" />
             <button type="button" className="hcm-b" style={{ flex: '0 0 64px' }} onClick={() => paso(1)} aria-label="Más">+</button>
           </div>
-          <label className="hcm-l">{hoja.nuevo ? <>Precio de venta (el de la etiqueta) <span className="hcm-req">*</span></> : <>Precio que ves en el anaquel <span className="hcm-op">(opcional)</span></>}</label>
+          <label className="hcm-l">{hoja.nuevo ? <>Precio de venta (el de la etiqueta) <span className="hcm-op">— si no se lee, déjalo vacío</span></> : <>Precio que ves en el anaquel <span className="hcm-op">(opcional)</span></>}</label>
           <input className={`hcm-i ${mal(hoja.nuevo && !(Number(hoja.precio) > 0))}`} value={hoja.precio} onChange={cambio('precio')} inputMode="decimal" placeholder="$" aria-label="Precio" />
           {!hoja.nuevo && !(Number(hoja.precioLista) > 0) && <div className="hcm-sub">Este producto todavía no tiene precio de venta: el que escribas queda como <b>propuesta</b> y Administración lo aprueba en «Inventario móvil · Precios».</div>}
           {!hoja.nuevo && Number(hoja.precioLista) > 0 && hoja.precio !== '' && Math.abs(Number(hoja.precio) - Number(hoja.precioLista)) / Number(hoja.precioLista) > 0.005 && <div className="hcm-sub">Es distinto al precio actual: queda como propuesta y Administración la aprueba.</div>}
-          {hoja.nuevo && precioLeido && <div className="hcm-sub">Precio leído en la etiqueta: <b>{moneda(precioLeido)}</b>{String(precioLeido) !== String(hoja.precio) && <> · <button type="button" className="hcm-b o sm" onClick={() => poner('precio', String(precioLeido))}>Usar este</button></>}</div>}
+          {hoja.nuevo && precioLeido != null && <div className="hcm-sub">Precio leído en la etiqueta: <b>{moneda(precioLeido)}</b> · confianza {lecturaPrecio.confianza}{lecturaPrecio.confianza === 'media' ? ' (confírmalo)' : ''}{String(precioLeido) !== String(hoja.precio) && <> · <button type="button" className="hcm-b o sm" onClick={() => poner('precio', String(precioLeido))}>Usar este</button></>}</div>}
+          {hoja.nuevo && lecturaPrecio?.pendiente && lecturaPrecio.candidatos?.length > 0 && <div className="hcm-sub">{lecturaPrecio.motivo} {lecturaPrecio.candidatos.slice(0, 4).map(c => <button key={c.monto} type="button" className="hcm-b o sm" onClick={() => poner('precio', String(c.monto))}>{moneda(c.monto)}</button>)}</div>}
+          {sinPrecio && <div className="hcm-av rojo">Sin precio: se guardará como <b>PENDIENTE DE PRECIO</b>. Caja no lo podrá vender hasta que Administración fije el precio.</div>}
           {importe != null && <div className="hcm-av ok">Importe: <b>{moneda(importe)}</b> ({hoja.cantidad} × {moneda(hoja.precio)})</div>}
         </div>
 
@@ -285,7 +304,7 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
           <div style={{ marginTop: 6 }}>Corrígelo, o guárdalo así: el registro queda <b>marcado con inconsistencia</b> para que supervisión lo revise.</div>
           <div className="hcm-fila" style={{ marginTop: 8 }}>
             <button type="button" className="hcm-b o sm" onClick={() => setConfirmar(null)}>Corregir</button>
-            <button type="button" className="hcm-b sm rojo" disabled={guardando} onClick={() => onGuardar(confirmar)}>Guardar así</button>
+            <button type="button" className="hcm-b sm rojo" disabled={guardando} onClick={() => onGuardar([...confirmar, ...marcasRevision(hoja)])}>Guardar así</button>
           </div>
         </div>}
         {!confirmar && <button type="button" className="hcm-b bloque" data-testid="invm-guardar" disabled={guardando} onClick={intentarGuardar} style={{ marginTop: 18, minHeight: 56, fontSize: 18 }}>{guardando ? 'Guardando…' : listo ? 'Guardar' : `Guardar (faltan ${falta.length + (formato ? 1 : 0)})`}</button>}

@@ -71,12 +71,13 @@ export default function CajaTickets({ turno, onCambio, onRetomar }) {
   }
 
   const columnas = [
-    { key: 'folio', label: 'Ticket' }, { key: 'created_at', label: 'Hora', render: v => fechaHora(v.cobrada_en ?? v.created_at), valor: v => v.cobrada_en ?? v.created_at },
+    { key: 'folio', label: 'Ticket', render: v => <>{v.folio}{v.historica && <span className="bd a" style={{ marginLeft: 6 }} title={`Nota del ${fechaHora(v.fecha_nota)}, anterior al arranque: no movió existencias ni entra al corte`}>Histórico</span>}</> }, { key: 'created_at', label: 'Hora', render: v => fechaHora(v.cobrada_en ?? v.created_at), valor: v => v.cobrada_en ?? v.created_at },
     { key: 'paciente_nombre', label: 'Paciente', render: v => v.paciente_nombre ?? 'Mostrador' }, { key: 'podologo_nombre', label: 'Atendió' },
     { key: 'cajero_nombre', label: 'Cajero', filtro: true }, { key: 'num_lineas', label: 'Conceptos', align: 'right' },
     { key: 'descuento_total', label: 'Descuento', align: 'right', render: v => (Number(v.descuento_total) ? moneda(v.descuento_total) : '—') },
     { key: 'total', label: 'Total', align: 'right', render: v => moneda(v.total), valor: v => Number(v.total) },
     { key: 'estado', label: 'Estado', render: v => <StatusBadge estado={v.estado} />, filtro: true },
+    { key: 'tipo_venta', label: 'Tipo', valor: v => (v.historica ? 'Histórico' : 'Normal'), render: v => (v.historica ? 'Histórico' : 'Normal'), filtro: true },   // migración 430: ventas incluye ambos, filtrable
     { key: 'acc', label: 'Acciones', sortable: false, exportar: false, render: v => (
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         <button className="btn o" onClick={() => setDetalle(v)}>Detalle</button>

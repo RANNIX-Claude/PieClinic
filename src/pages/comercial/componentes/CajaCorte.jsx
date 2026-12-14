@@ -42,7 +42,8 @@ export default function CajaCorte({ turno, onCambio }) {
       const ids = [...new Set([...ventas.data, ...canceladas.data].map(v => v.id))]
       const pagos = ids.length ? await leer('pagos', { sedeCol: false, filtros: { venta_id: ids }, limite: 5000 }) : { data: [] }
       const movs = await leer('movimientos_caja', { sedeCol: false, filtros: { turno_id: turno.id }, orden: { columna: 'created_at' } })
-      return { ventas: ventas.data, canceladas: canceladas.data, pagos: pagos.data, movs: movs.data, error: ventas.error ?? pagos.error ?? movs.error }
+      // Los tickets HISTÓRICOS (nota anterior al arranque de la sucursal, migración 430) no entran al corte de caja.
+      return { ventas: ventas.data.filter(v => !v.historica), canceladas: canceladas.data, pagos: pagos.data, movs: movs.data, error: ventas.error ?? pagos.error ?? movs.error }
     },
   })
   const d = datos.data

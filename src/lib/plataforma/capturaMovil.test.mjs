@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { faltantes, inconsistencias, tallaNormal, SIN_TALLA, horasDeProductividad, ritmo } from './capturaMovil.js'
 
-test('producto nuevo: pide fotos, nombre, talla y precio; medida y color son opcionales', () => {
+test('producto nuevo: pide fotos, nombre y talla; el precio ya no (queda pendiente); medida y color son opcionales', () => {
   const f = faltantes({ nuevo: true, nombre: '', talla: '', precio: '', cantidad: '1' })
-  assert.deepEqual(f, ['Paso 1: foto del frente', 'Paso 2: foto de atrás', 'Nombre del producto', `Talla (o «${SIN_TALLA}»)`, 'Precio de venta'])
+  assert.deepEqual(f, ['Paso 1: foto del frente', 'Paso 2: foto de atrás', 'Nombre del producto', `Talla (o «${SIN_TALLA}»)`])
   assert.deepEqual(faltantes({ nuevo: true, archivo: {}, archivoAtras: {}, nombre: 'Crema', talla: SIN_TALLA, precio: '120', cantidad: '3' }), [])
 })
 
@@ -49,4 +49,13 @@ test('productividad: escala por la hora más alta y ritmo por hora', () => {
   assert.deepEqual(h.map(x => [x.hora, x.pct, x.pctSucursal]), [['8–9', 50, 100], ['9–10', 25, 25]])
   assert.equal(ritmo({ total: 60, primera: '2026-12-12T14:00:00Z', ultima: '2026-12-12T16:00:00Z' }), 30)
   assert.equal(ritmo({ total: 12, primera: '2026-12-12T14:00:00Z', ultima: '2026-12-12T14:10:00Z' }), 12)
+})
+
+import { marcasRevision } from './capturaMovil.js'
+test('marcas de revisión: sin precio = pendiente; código que no valida = por confirmar; nombre en inglés', () => {
+  const m = marcasRevision({ nuevo: true, precio: '', codigo: '502276687471', nombreOriginal: 'Wrist Support' })
+  assert.deepEqual(m.map(x => x.campo), ['precio_pendiente', 'codigo', 'nombre_original'])
+  assert.deepEqual(marcasRevision({ nuevo: true, precio: '650', codigo: '036000291452' }), [], 'UPC-A válido y con precio: nada que revisar')
+  assert.deepEqual(marcasRevision({ nuevo: true, precio: '650', codigo: 'x', revision: [{ campo: 'precio_pendiente', mensaje: 'dudoso' }] }), [], 'si la persona escribió el precio, ya no está pendiente')
+  assert.deepEqual(marcasRevision({ nuevo: false, precio: '' }), [])
 })
