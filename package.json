@@ -33,6 +33,7 @@
     "vite": "^5.1.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@hookform/resolvers": "^3.3.0",
     "@supabase/supabase-js": "^2.39.0",
     "@tanstack/react-query": "^5.20.0",
