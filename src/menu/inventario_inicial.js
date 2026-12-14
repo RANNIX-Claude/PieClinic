@@ -3,6 +3,7 @@
 export default {
   grupo: 'INVENTARIO INICIAL', orden: 10,
   items: [
+    { label: 'Avance (tablero con gráficas)', path: '/inventario/avance-inicial', icon: 'LayoutDashboard', roles: ['administrador'] },   // dueños y supervisora (RUTAS_SUPERVISOR): avance por sucursal y persona, migración 433
     { label: 'Inventario inicial (consolidado)', path: '/inventario/inicial', icon: 'ClipboardCheck', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Inventario inicial (móvil)', path: '/inventario-movil/inicial', icon: 'ScanLine', roles: ['administrador'] },   // avance por persona y autorización; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Conteo inicial', path: '/conteo-inicial', icon: 'ScanLine', roles: ['administrador', 'recepcion'] },

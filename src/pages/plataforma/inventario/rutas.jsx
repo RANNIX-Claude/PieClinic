@@ -30,6 +30,7 @@ export default [
   { path: '/inventario-movil/inicial', element: lazy(() => import('./InventarioInicialMovil.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial · móvil' },
   { path: '/inventario/inicial', element: lazy(() => import('./InventarioInicial.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial' },
   { path: '/inventario/diferencias-precios', element: lazy(() => import('./DiferenciasPrecios.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Diferencias de precios' },
+  { path: '/inventario/avance-inicial', element: lazy(() => import('./AvanceInventarioInicial.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Avance del inventario inicial' },
   { path: '/inventario/matriz', element: lazy(() => import('./MatrizProductos.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Matriz de productos por sucursal' },
   { path: '/inventario/saneamiento', element: lazy(() => import('./SaneamientoCatalogo.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Saneamiento del catálogo' },
   { path: '/inventario/fotografias', element: lazy(() => import('./FotografiasInventario.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Vista de fotografías' },
