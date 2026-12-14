@@ -39,6 +39,25 @@ El catálogo vivo (`dw_catalogo`) y las métricas (`dw_metricas`) llevan una col
 **Línea y marca.** La *línea de producto* es el departamento del producto o, si no tiene, su categoría (`productos.categoria`); se lleva como texto `linea`.
 El sistema no distingue *fabricante* de *marca*: `productos.marca` hace de fabricante (`dw_dim_marca`). Para crear fabricantes como entidad propia habría que añadirla al catálogo.
 
+## Ampliación (migración 441): devoluciones, promociones, caja, facturación, saldos y RH completo
+Nuevos temas y hechos (todos con `fecha_key`, sede y solo para administradores):
+
+| Tema | Hechos | Dimensiones nuevas | Tableros |
+|---|---|---|---|
+| **Devoluciones** | `dw_fact_devoluciones` (renglón: producto, línea, marca, destino, reingreso, costo), `dw_fact_devoluciones_ticket` (monedero/reembolso y días), `dw_fact_devoluciones_proveedor` | — | `dw_kpi_devoluciones_mes` |
+| **Promociones** | `dw_fact_promociones_impresas` (cupón en ticket), `dw_fact_descuentos_oferta` | `dw_dim_promocion`, `dw_dim_oferta` | `dw_kpi_promociones_mes` |
+| **Planes y saldos** | `dw_fact_monedero`, `dw_fact_gift_cards`, `dw_fact_gift_card_mov`, `dw_fact_anticipos`, `dw_fact_planes`, `dw_fact_membresias`, `dw_fact_cuentas_cobrar` | `dw_dim_oferta` | `dw_kpi_ofertas_mes`, `dw_kpi_monedero_mes`, `dw_kpi_cuentas_cobrar` |
+| **Caja** | `dw_fact_caja_turnos` (turno + corte), `dw_fact_movimientos_caja`, `dw_fact_inv_reportes_venta` | — | `dw_kpi_caja_mes` |
+| **Facturación** | `dw_fact_facturas`, `dw_fact_notas_credito` | — | `dw_kpi_facturacion_mes` |
+| **Pedidos especiales** | `dw_fact_pedidos_especiales` | proveedor | `dw_kpi_pedidos_mes` |
+| **Compras** (ampliado) | `dw_fact_pagos_proveedor` (puntualidad contra vencimiento) | proveedor | `dw_kpi_pagos_proveedor_mes` |
+| **Recursos humanos** (ampliado) | `dw_fact_checadas`, `dw_fact_incidencias`, `dw_fact_bonos`, `dw_fact_capacitaciones`, `dw_fact_evaluaciones`, `dw_fact_sueldo_historial`, `dw_fact_movimientos_empleado` | `dw_dim_tipo_incidencia` | `dw_kpi_rh_desarrollo_mes` |
+
+- `dw_kpi_resumen_temas` pasa a 36 métricas en 11 temas (mes actual, anterior, variación y acumulado del año).
+- `dw_refrescar(p_lote)` recalcula los 24 tableros en tres lotes (`base`, `temas`, `ampliacion`) porque juntos exceden el tiempo máximo de una llamada de la API; `src/lib/warehouse.js` los llama en secuencia. Sin lote recalcula todos.
+- `dw_catalogo` (93 objetos) y `dw_metricas` (75) = lista de la 398 (`dw_catalogo_base`, `dw_metricas_base`) más las filas de la 441.
+- El sueldo (`dw_fact_sueldo_historial`) es dato sensible: solo administración, como el resto del warehouse.
+
 ## Dimensiones
 | Vista | Grano | Atributos principales | Llave |
 |---|---|---|---|

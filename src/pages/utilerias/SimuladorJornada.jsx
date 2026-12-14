@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { Play, Pause, RotateCcw, Lock, FlaskConical, BarChart3, FastForward } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { leer, rpc } from '../../lib/api'
+import { refrescarWarehouse } from '../../lib/warehouse'
 import { moneda, numero } from '../../lib/formato'
 import PageHeader from '../../components/ui/PageHeader'
 import { errMsg, EstadoConsulta } from './comun'
@@ -79,7 +80,7 @@ export default function SimuladorJornada() {
       const r = await rpc(nombre, args)
       if (r.error) { toast.error(errMsg(r.error)); return false }
       if (ok) toast.success(ok(r.data))
-      if (dw && nombre === 'simular_ola') await rpc('dw_refrescar')
+      if (dw && nombre === 'simular_ola') await refrescarWarehouse()
       await refrescar()
       return true
     } finally { setOcupado(false) }

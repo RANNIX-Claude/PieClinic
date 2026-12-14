@@ -15,9 +15,15 @@ const login = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
 }).then((r) => r.json());
 if (!login.access_token) { console.error("No se pudo entrar como m@g.com (¿corriste qa-usuarios-prueba.mjs?)"); process.exit(1); }
 const t0 = Date.now();
-const r = await fetch(`${cfg.url}/rest/v1/rpc/dw_refrescar`, {
-  method: "POST", headers: { apikey: cfg.anon, Authorization: `Bearer ${login.access_token}`, "Content-Type": "application/json", "Content-Profile": ESQ }, body: "{}",
-});
-const j = await r.json().catch(() => null);
-console.log(r.ok ? `✓ Warehouse actualizado en ${Math.round((Date.now() - t0) / 1000)} s: ${JSON.stringify(j)}` : `✗ ${r.status} ${JSON.stringify(j)}`);
-process.exit(r.ok ? 0 : 1);
+// Los tableros se recalculan por lotes (todos juntos pasan del tiempo máximo de una llamada de la API); mismos lotes que src/lib/warehouse.js.
+let j = {}, ok = true, estado = 200;
+for (const p_lote of ["base", "temas", "ampliacion"]) {
+  const r = await fetch(`${cfg.url}/rest/v1/rpc/dw_refrescar`, {
+    method: "POST", headers: { apikey: cfg.anon, Authorization: `Bearer ${login.access_token}`, "Content-Type": "application/json", "Content-Profile": ESQ }, body: JSON.stringify({ p_lote }),
+  });
+  const parte = await r.json().catch(() => null);
+  if (!r.ok) { ok = false; estado = r.status; j = parte; break; }
+  j = { ...j, ...parte };
+}
+console.log(ok ? `✓ Warehouse actualizado en ${Math.round((Date.now() - t0) / 1000)} s: ${JSON.stringify(j)}` : `✗ ${estado} ${JSON.stringify(j)}`);
+process.exit(ok ? 0 : 1);

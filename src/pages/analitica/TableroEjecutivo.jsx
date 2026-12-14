@@ -6,7 +6,8 @@ import toast from 'react-hot-toast'
 import { ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, Tooltip, Legend, CartesianGrid, PieChart, Pie, Cell } from 'recharts'
 import { TrendingUp, TrendingDown, Wallet, CalendarCheck, UserX, Users, Stethoscope, Banknote, RefreshCw, ShoppingCart, Truck, Boxes, ArrowLeftRight, UserCog } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
-import { leer, rpc } from '../../lib/api'
+import { leer } from '../../lib/api'
+import { refrescarWarehouse } from '../../lib/warehouse'
 import { moneda, numero, fechaHora } from '../../lib/formato'
 import PageHeader from '../../components/ui/PageHeader'
 import KPICard from '../../components/ui/KPICard'
@@ -20,8 +21,14 @@ const etiquetaMes = m => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`
 const corto = v => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)} M` : Math.abs(v) >= 1e3 ? `${Math.round(v / 1e3)} k` : String(Math.round(v)))
 const ETQ = { ventas_producto: 'Ventas de producto', margen_producto: 'Margen de producto', unidades_vendidas: 'Unidades vendidas', compras_ordenadas: 'Compras ordenadas',
   ordenes_de_compra: 'Órdenes de compra', mercancia_recibida: 'Mercancía recibida', entregas_a_tiempo_pct: 'Entregas a tiempo', valor_traspasado: 'Valor traspasado',
-  valor_diferencias_traspaso: 'Diferencias en traspasos', plantilla: 'Plantilla', altas: 'Altas', bajas: 'Bajas', costo_nomina: 'Costo de nómina', faltas: 'Faltas' }
-const ICONO_TEMA = { Ventas: Wallet, Compras: ShoppingCart, Traspasos: ArrowLeftRight, 'Recursos humanos': UserCog }
+  valor_diferencias_traspaso: 'Diferencias en traspasos', plantilla: 'Plantilla', altas: 'Altas', bajas: 'Bajas', costo_nomina: 'Costo de nómina', faltas: 'Faltas',
+  monto_devuelto: 'Monto devuelto', unidades_devueltas: 'Unidades devueltas', devoluciones_pct_ventas: 'Devoluciones sobre ventas', cupones_impresos: 'Cupones impresos',
+  descuento_ofertas: 'Descuento por ofertas', planes_vendidos: 'Planes vendidos', gift_cards_emitidas: 'Gift cards emitidas', anticipos_recibidos: 'Anticipos recibidos',
+  turnos_con_diferencia: 'Turnos con diferencia', diferencia_efectivo_abs: 'Diferencia de efectivo', cancelaciones_monto: 'Cancelaciones', retiros_de_caja: 'Retiros de caja',
+  facturado: 'Facturado', notas_de_credito: 'Notas de crédito', pagado_a_proveedores: 'Pagado a proveedores', credito_devoluciones_proveedor: 'Crédito por devolución a proveedor',
+  pedidos_especiales: 'Pedidos especiales', pedidos_entregados: 'Pedidos entregados', valor_pedidos_especiales: 'Valor de pedidos especiales',
+  incidencias_rh: 'Incidencias de RH', bonos_calculados: 'Bonos calculados', horas_capacitacion: 'Horas de capacitación' }
+const ICONO_TEMA = { Ventas: Wallet, Compras: ShoppingCart, Traspasos: ArrowLeftRight, 'Recursos humanos': UserCog, Devoluciones: ArrowLeftRight, Caja: Banknote, Facturación: Banknote, 'Planes y saldos': Wallet, Promociones: TrendingUp, 'Pedidos especiales': Truck }
 const fmtUnidad = (v, u) => (v == null ? '—' : u === 'MXN' ? moneda(v) : u === '%' ? `${Number(v).toFixed(1)} %` : numero(v))
 const suma = (filas, k) => filas.reduce((s, f) => s + Number(f[k] ?? 0), 0)
 
@@ -42,12 +49,13 @@ export default function TableroEjecutivo() {
   const act = useDW('dw_actualizacion')
   // Estrellas por tema (migración 398). Si el ambiente aún no la tiene, las consultas fallan en silencio y esas secciones no se muestran.
   const temas = useDW('dw_kpi_resumen_temas'), compras = useDW('dw_kpi_compras_mes'), provs = useDW('dw_kpi_proveedor_mes'), vlinea = useDW('dw_kpi_ventas_linea_mes')
+  const caja = useDW('dw_kpi_caja_mes'), devs = useDW('dw_kpi_devoluciones_mes'), cobranza = useDW('dw_kpi_cuentas_cobrar')
   const rotacion = useDW('dw_kpi_inventario_rotacion'), traspasos = useDW('dw_kpi_traspasos_mes'), rh = useDW('dw_kpi_rh_mes')
   const qc = useQueryClient()
   const [refrescando, setRefrescando] = useState(false)
   async function refrescar() {
     setRefrescando(true)
-    const r = await rpc('dw_refrescar')
+    const r = await refrescarWarehouse()
     setRefrescando(false)
     if (r.error) return toast.error(`No se pudo actualizar: ${r.error.message}`)
     toast.success('Tablero actualizado')
@@ -118,6 +126,32 @@ export default function TableroEjecutivo() {
     for (const f of pacientes.data ?? []) m.set(f.grupo_edad, (m.get(f.grupo_edad) ?? 0) + Number(f.pacientes))
     return ['0-17', '18-35', '36-50', '51-65', '66+', 'sin dato'].filter(g => m.has(g)).map(g => ({ grupo: g, pacientes: m.get(g) }))
   }, [pacientes.data])
+
+  // ── Operación: devoluciones, caja y cobranza (12 meses / foto actual, respetan la sede activa) ──
+  const tablaDevs = useMemo(() => {
+    const m = new Map()
+    for (const f of (devs.data ?? []).filter(porSede)) {
+      const k = `${f.linea}|${f.destino}`, a = m.get(k) ?? { k, linea: f.linea, destino: f.destino, unidades: 0, monto: 0 }
+      a.unidades += Number(f.unidades ?? 0); a.monto += Number(f.monto ?? 0); m.set(k, a)
+    }
+    return [...m.values()].sort((a, b) => b.monto - a.monto).slice(0, 15)
+  }, [devs.data, sedeActivaId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tablaCaja = useMemo(() => {
+    const m = new Map()
+    for (const f of (caja.data ?? []).filter(porSede)) {
+      const a = m.get(f.sede_id) ?? { sede: nombreSede(f.sede_id), turnos: 0, ventas: 0, dif: 0, con_dif: 0 }
+      a.turnos += Number(f.turnos ?? 0); a.ventas += Number(f.ventas_total ?? 0); a.dif += Number(f.diferencia_abs ?? 0); a.con_dif += Number(f.turnos_con_diferencia ?? 0); m.set(f.sede_id, a)
+    }
+    return [...m.values()].sort((a, b) => b.ventas - a.ventas)
+  }, [caja.data, sedeActivaId, sedes]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tablaCobranza = useMemo(() => {
+    const m = new Map()
+    for (const f of (cobranza.data ?? []).filter(porSede)) {
+      const a = m.get(f.clasificacion) ?? { clasificacion: f.clasificacion ?? 'Sin clasificar', cuentas: 0, saldo: 0, vencido: 0 }
+      a.cuentas += Number(f.cuentas_abiertas ?? 0); a.saldo += Number(f.saldo ?? 0); a.vencido += Number(f.saldo_vencido ?? 0); m.set(f.clasificacion, a)
+    }
+    return [...m.values()].sort((a, b) => b.saldo - a.saldo)
+  }, [cobranza.data, sedeActivaId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Por tema: ventas por línea, compras, proveedores, rotación, traspasos y RH ──
   const ponderado = (filas, campo, peso) => { const w = filas.filter(f => f[campo] != null); const t = w.reduce((a, f) => a + Number(f[peso] ?? 0), 0); return t ? w.reduce((a, f) => a + Number(f[campo]) * Number(f[peso] ?? 0), 0) / t : null }
@@ -260,7 +294,7 @@ export default function TableroEjecutivo() {
           { key: 'ingreso', label: 'Ingreso atendido', align: 'right', render: f => moneda(f.ingreso), valor: f => f.ingreso },
         ]} />
       {hayTemas && (<>
-        <h2 style={{ fontSize: 16, margin: '26px 0 4px' }}>Por tema · ventas, compras, inventario, traspasos y recursos humanos</h2>
+        <h2 style={{ fontSize: 16, margin: '26px 0 4px' }}>Por tema · ventas, devoluciones, caja, compras, inventario, traspasos y recursos humanos</h2>
         <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 10px' }}>Las tarjetas son de toda la clínica; las gráficas y tablas respetan la sede activa. Costos y márgenes usan el costo promedio vigente de cada producto.</p>
         {tarjetasTema.map(([tema, filas]) => (
           <div key={tema} style={{ marginBottom: 12 }}>
@@ -341,6 +375,30 @@ export default function TableroEjecutivo() {
               { key: 'pct_dif', label: '% con diferencias', align: 'right', render: f => (f.pct_dif == null ? '—' : `${f.pct_dif.toFixed(0)} %`), valor: f => f.pct_dif },
             ]} />
         </>)}
+        <h3 style={{ fontSize: 14, margin: '18px 0 8px' }}>Devoluciones por línea y destino (12 meses)</h3>
+        <DataTable filas={tablaDevs} filaKey="k" sinPaginacion buscador={false} compacto exportarNombre="devoluciones_por_linea"
+          columnas={[
+            { key: 'linea', label: 'Línea' }, { key: 'destino', label: 'Destino' },
+            { key: 'unidades', label: 'Unidades', align: 'right', render: f => numero(f.unidades), valor: f => f.unidades },
+            { key: 'monto', label: 'Monto', align: 'right', render: f => moneda(f.monto), valor: f => f.monto },
+          ]} />
+        <h3 style={{ fontSize: 14, margin: '18px 0 8px' }}>Caja por sucursal (12 meses): ventas y diferencias de efectivo</h3>
+        <DataTable filas={tablaCaja} filaKey="sede" sinPaginacion buscador={false} compacto exportarNombre="caja_por_sucursal"
+          columnas={[
+            { key: 'sede', label: 'Sucursal' },
+            { key: 'turnos', label: 'Turnos', align: 'right', render: f => numero(f.turnos), valor: f => f.turnos },
+            { key: 'ventas', label: 'Ventas', align: 'right', render: f => moneda(f.ventas), valor: f => f.ventas },
+            { key: 'dif', label: 'Diferencia (abs.)', align: 'right', render: f => moneda(f.dif), valor: f => f.dif },
+            { key: 'con_dif', label: 'Turnos con diferencia', align: 'right', render: f => numero(f.con_dif), valor: f => f.con_dif },
+          ]} />
+        <h3 style={{ fontSize: 14, margin: '18px 0 8px' }}>Cobranza abierta por clasificación</h3>
+        <DataTable filas={tablaCobranza} filaKey="clasificacion" sinPaginacion buscador={false} compacto exportarNombre="cobranza"
+          columnas={[
+            { key: 'clasificacion', label: 'Clasificación' },
+            { key: 'cuentas', label: 'Cuentas abiertas', align: 'right', render: f => numero(f.cuentas), valor: f => f.cuentas },
+            { key: 'saldo', label: 'Saldo', align: 'right', render: f => moneda(f.saldo), valor: f => f.saldo },
+            { key: 'vencido', label: 'Saldo vencido', align: 'right', render: f => moneda(f.vencido), valor: f => f.vencido },
+          ]} />
       </>)}
     </div>
   )
