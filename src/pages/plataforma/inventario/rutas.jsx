@@ -14,6 +14,7 @@ export default [
   { path: '/productos/tipos', element: lazy(() => import('./TiposProducto.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Tipos de producto', cap: 'catalogo.ver' },
   { path: '/productos/fotos', element: lazy(() => import('./FotosProductos.jsx')), roles: ['administrador', 'recepcion'], titulo: 'Fotografías de productos' },
   { path: '/inventario/precios', element: lazy(() => import('./CapturaPrecios.jsx')), roles: rolesCon('catalogo.editar'), titulo: 'Captura de precios', cap: 'catalogo.editar' },
+  { path: '/inventario/tabla-dinamica', element: lazy(() => import('./TablaDinamica.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Tabla dinámica de productos', cap: 'inventario.ver_costos' },
   { path: '/inventario/analisis', element: lazy(() => import('./AnalisisInventario.jsx')), roles: rolesCon('inventario.ver_costos'), titulo: 'Análisis de inventario', cap: 'inventario.ver_costos' },
   { path: '/inventario/producto/:id', element: lazy(() => import('./ExpedienteProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Expediente de producto', cap: 'inventario.ver' },
   { path: '/traspasos', element: lazy(() => import('./Traspasos.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Traspasos', cap: 'inventario.ver' },   // 380: el podólogo ve sus solicitudes y la supervisora autoriza; la pantalla decide qué opera cada rol

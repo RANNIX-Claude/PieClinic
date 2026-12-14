@@ -14,6 +14,7 @@ export default {
     // Conteo inicial, Inventario inicial (móvil y consolidado), Diferencias de precios e Inventario móvil (revisión) viven en la sección INVENTARIO INICIAL (inventario_inicial.js).
     { label: 'Vista de fotografías', path: '/inventario/fotografias', icon: 'PackageSearch', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Códigos de servicios', path: '/catalogo/codigos', icon: 'QrCode', roles: ['administrador', 'recepcion'] },
+    { label: 'Tabla dinámica de productos', path: '/inventario/tabla-dinamica', icon: 'Layers', roles: ['administrador'] },   // proveedor, fabricante, línea, zona… × productos, piezas y valor; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Análisis de inventario', path: '/inventario/analisis', icon: 'BarChart3', roles: ['administrador'] }   // BI de dueños y supervisor (el supervisor entra por RUTAS_SUPERVISOR); recepción y podología no,
   ],
 }
