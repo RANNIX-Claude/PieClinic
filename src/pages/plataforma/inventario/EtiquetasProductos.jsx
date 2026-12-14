@@ -17,9 +17,16 @@ import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import { useLectura, msgError } from './comun'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const sinAcentos = t => (t ?? '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const POR_PAGINA = 100
+const COLS_ETQ = [
+  columna('producto', 'Producto', p => p.nombre),
+  columna('variante', 'Modelo · color · talla', p => varianteTexto(p) || null),
+  columna('codigo', 'Código que se imprime', p => codigoEtiqueta(p).valor || null),
+  columna('precio', 'Precio', p => p.precio_lista == null ? null : Number(p.precio_lista), { align: 'right' }),
+]
 
 function Barras({ codigo, alto, grosor = 2, texto = true, fuente = 14 }) {
   const ref = useRef(null)
@@ -155,15 +162,16 @@ export default function EtiquetasProductos() {
     return q.filas.filter(p => (!linea || p.categoria === linea) && (!soloSinCodigo || !p.codigo_barras)
       && (!t || sinAcentos(`${p.nombre} ${p.sku} ${p.codigo_barras} ${p.modelo} ${p.color} ${p.talla} ${p.marca}`).includes(t)))
   }, [q.filas, texto, linea, soloSinCodigo])
-  useEffect(() => { setPagina(0) }, [texto, linea, soloSinCodigo])
-  const visibles = filas.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA)
+  const t = useTablaOrdenable(filas, COLS_ETQ)
+  useEffect(() => { setPagina(0) }, [texto, linea, soloSinCodigo, t.tabla.orden, t.tabla.filtros, t.tabla.rangos])
+  const visibles = t.visibles.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA)
   const { etiquetas, omitidos } = useMemo(() => armarEtiquetas(q.filas, sel, { saltar: FORMATOS[formato].tipo === 'hoja' ? saltar : 0 }), [q.filas, sel, saltar, formato])
   const paginas = useMemo(() => paginar(etiquetas, formato), [etiquetas, formato])
   const elegidos = Object.values(sel).filter(n => n > 0).length
   const sinCodigo = q.filas.filter(p => !p.codigo_barras).length
 
   const alternar = p => setSel(s => { const n = { ...s }; if (n[p.id]) delete n[p.id]; else n[p.id] = cantidad; return n })
-  const marcarFiltrados = () => setSel(s => { const n = { ...s }; for (const p of filas) n[p.id] = n[p.id] || cantidad; return n })
+  const marcarFiltrados = () => setSel(s => { const n = { ...s }; for (const p of t.visibles) n[p.id] = n[p.id] || cantidad; return n })
   const imprimir = () => {
     if (!etiquetas.some(Boolean)) return toast.error('Elige al menos un producto')
     setImprimiendo(true)
@@ -208,13 +216,14 @@ export default function EtiquetasProductos() {
         </div>
         <select value={linea} onChange={e => setLinea(e.target.value)} aria-label="Línea"><option value="">Todas las líneas</option>{lineas.map(l => <option key={l}>{l}</option>)}</select>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={soloSinCodigo} onChange={e => setSoloSinCodigo(e.target.checked)} /> Solo sin código de barras</label>
-        <button className="btn o sm" onClick={marcarFiltrados} disabled={!filas.length}><CheckSquare size={13} /> Marcar los {filas.length} filtrados</button>
+        <button className="btn o sm" onClick={marcarFiltrados} disabled={!t.visibles.length}><CheckSquare size={13} /> Marcar los {t.visibles.length} filtrados</button>
       </div>
 
       {q.cargando ? <div className="card">Cargando…</div> : (
         <div className="card" style={{ overflowX: 'auto' }}>
+          {t.tabla.hayCambios && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}><LimpiarTabla tabla={t.tabla} /></div>}
           <table className="tabla" style={{ width: '100%', minWidth: 820 }}>
-            <thead><tr><th /><th>Producto</th><th>Modelo · color · talla</th><th>Código que se imprime</th><th>Precio</th><th style={{ width: 110 }}>Etiquetas</th></tr></thead>
+            <thead><tr><th />{COLS_ETQ.map(c => <ThCol key={c.key} t={t} k={c.key} />)}<th style={{ width: 110 }}>Etiquetas</th></tr></thead>
             <tbody>
               {visibles.map(p => { const c = codigoEtiqueta(p), n = sel[p.id] ?? 0; return (
                 <tr key={p.id} style={n ? { background: 'var(--accent-light)' } : undefined}>
@@ -228,11 +237,11 @@ export default function EtiquetasProductos() {
               {!visibles.length && <tr><td colSpan={6}>Sin productos con ese criterio.</td></tr>}
             </tbody>
           </table>
-          {filas.length > POR_PAGINA && (
+          {t.visibles.length > POR_PAGINA && (
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', marginTop: 8, fontSize: 13 }}>
               <button className="btn o sm" disabled={!pagina} onClick={() => setPagina(p => p - 1)}>Anterior</button>
-              <span>{pagina * POR_PAGINA + 1}–{Math.min(filas.length, (pagina + 1) * POR_PAGINA)} de {filas.length}</span>
-              <button className="btn o sm" disabled={(pagina + 1) * POR_PAGINA >= filas.length} onClick={() => setPagina(p => p + 1)}>Siguiente</button>
+              <span>{pagina * POR_PAGINA + 1}–{Math.min(t.visibles.length, (pagina + 1) * POR_PAGINA)} de {t.visibles.length}</span>
+              <button className="btn o sm" disabled={(pagina + 1) * POR_PAGINA >= t.visibles.length} onClick={() => setPagina(p => p + 1)}>Siguiente</button>
             </div>
           )}
         </div>

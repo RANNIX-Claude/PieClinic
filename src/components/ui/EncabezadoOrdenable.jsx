@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
-import { ArrowUp, ArrowDown, Filter, Search, X, HelpCircle } from 'lucide-react'
+import { ArrowUp, ArrowDown, ArrowUpDown, Filter, Search, X, HelpCircle } from 'lucide-react'
 
 /**
  * Orden y filtro por columna, al estilo Excel.
@@ -23,13 +23,20 @@ const cmp = (a, b) => {
 export function useOrdenFiltro(columnas) {
   const [orden, setOrden] = useState(null)      // { key, dir: 'asc' | 'desc' } | null
   const [filtros, setFiltros] = useState({})    // key -> Set de valores permitidos
+  const [rangos, setRangos] = useState({})      // key -> { min, max } para columnas numéricas (monto, piezas…)
   const porKey = useMemo(() => Object.fromEntries(columnas.map(c => [c.key, c])), [columnas])
 
   const filtrar = useCallback((filas, ctx, excepto) => {
-    const activos = Object.entries(filtros).filter(([k]) => k !== excepto)
-    if (!activos.length) return filas
-    return filas.filter(r => activos.every(([k, set]) => set.has(porKey[k].valor(r, ctx))))
-  }, [filtros, porKey])
+    const activos = Object.entries(filtros).filter(([k]) => k !== excepto && porKey[k])
+    const rgs = Object.entries(rangos).filter(([k]) => k !== excepto && porKey[k])
+    if (!activos.length && !rgs.length) return filas
+    return filas.filter(r => activos.every(([k, set]) => set.has(porKey[k].valor(r, ctx)))
+      && rgs.every(([k, { min, max }]) => {
+        const n = Number(porKey[k].orden(r, ctx))
+        if (porKey[k].orden(r, ctx) == null || !Number.isFinite(n)) return false
+        return (min == null || n >= min) && (max == null || n <= max)
+      }))
+  }, [filtros, rangos, porKey])
 
   const aplicar = useCallback((filas, ctx) => {
     const f = filtrar(filas, ctx)
@@ -57,12 +64,20 @@ export function useOrdenFiltro(columnas) {
       return n
     })
   }, [])
-  const limpiar = useCallback(() => { setOrden(null); setFiltros({}) }, [])
+  const fijarRango = useCallback((key, rango) => {
+    setRangos(r => {
+      const n = { ...r }
+      if (rango && (rango.min != null || rango.max != null)) n[key] = rango; else delete n[key]
+      return n
+    })
+  }, [])
+  const limpiar = useCallback(() => { setOrden(null); setFiltros({}); setRangos({}) }, [])
+  const nFiltros = new Set([...Object.keys(filtros), ...Object.keys(rangos)]).size
 
   return {
-    columnas, orden, filtros, filtrar, aplicar, alternarOrden, fijarOrden, fijarFiltro, limpiar,
-    nFiltros: Object.keys(filtros).length,
-    hayCambios: !!orden || Object.keys(filtros).length > 0,
+    columnas, orden, filtros, rangos, filtrar, aplicar, alternarOrden, fijarOrden, fijarFiltro, fijarRango, limpiar,
+    nFiltros, hayCambios: !!orden || nFiltros > 0,
+    filtrada: key => !!filtros[key] || !!rangos[key],
   }
 }
 
@@ -139,8 +154,13 @@ function MenuColumna({ col, tabla, filasBase, ctx, ancla, onCerrar }) {
   // Valores posibles de esta columna con los demás filtros ya puestos.
   const opciones = useMemo(() => {
     const filas = tabla.filtrar(filasBase, ctx, col.key)
+    const rg = tabla.rangos?.[col.key]
     const m = new Map()
     for (const r of filas) {
+      if (rg) {
+        const n = Number(col.orden(r, ctx))
+        if (!Number.isFinite(n) || (rg.min != null && n < rg.min) || (rg.max != null && n > rg.max)) continue
+      }
       const v = col.valor(r, ctx)
       const e = m.get(v)
       if (e) e.n++
@@ -154,6 +174,13 @@ function MenuColumna({ col, tabla, filasBase, ctx, ancla, onCerrar }) {
     })
   }, [tabla, filasBase, ctx, col])
 
+  const numerica = col.numero ?? (opciones.length > 0 && opciones.every(o => o.o == null || typeof o.o === 'number') && opciones.some(o => typeof o.o === 'number'))
+  const rango = tabla.rangos?.[col.key]
+  const fijarLimite = (lado, txt) => {
+    const v = txt === '' ? null : Number(String(txt).replace(/[$,\s]/g, ''))
+    if (txt !== '' && !Number.isFinite(v)) return
+    tabla.fijarRango(col.key, { ...(rango ?? {}), [lado]: v })
+  }
   const permitidos = tabla.filtros[col.key]
   const marcado = v => !permitidos || permitidos.has(v)
   const visibles = opciones.filter(o => !texto || o.v.toLowerCase().includes(texto.toLowerCase()))
@@ -192,6 +219,17 @@ function MenuColumna({ col, tabla, filasBase, ctx, ancla, onCerrar }) {
         {btnOrden('asc', 'Ordenar ascendente', ArrowUp)}
         {btnOrden('desc', 'Ordenar descendente', ArrowDown)}
       </div>
+      {numerica && tabla.fijarRango && (
+        <div style={{ padding:'8px 10px 2px', borderBottom:'1px solid #F3F4F6' }}>
+          <div style={{ fontSize:'11px', fontWeight:700, color:'#6B7280', marginBottom:'4px' }}>Rango (mayor o igual / menor o igual)</div>
+          <div style={{ display:'flex', gap:'6px', marginBottom:'6px' }}>
+            <input type="number" inputMode="decimal" placeholder="Desde" defaultValue={rango?.min ?? ''} onChange={e => fijarLimite('min', e.target.value)} aria-label={`${col.label} desde`}
+              style={{ width:'50%', boxSizing:'border-box', padding:'6px 8px', border:'1.5px solid #E5E7EB', borderRadius:'6px', fontSize:'12.5px' }} />
+            <input type="number" inputMode="decimal" placeholder="Hasta" defaultValue={rango?.max ?? ''} onChange={e => fijarLimite('max', e.target.value)} aria-label={`${col.label} hasta`}
+              style={{ width:'50%', boxSizing:'border-box', padding:'6px 8px', border:'1.5px solid #E5E7EB', borderRadius:'6px', fontSize:'12.5px' }} />
+          </div>
+        </div>
+      )}
       <div style={{ padding:'8px 10px 4px' }}>
         <div style={{ position:'relative' }}>
           <Search size={12} style={{ position:'absolute', left:'8px', top:'50%', transform:'translateY(-50%)', color:'#9CA3AF' }} />
@@ -221,8 +259,8 @@ function MenuColumna({ col, tabla, filasBase, ctx, ancla, onCerrar }) {
           )}
       </div>
       <div style={{ display:'flex', justifyContent:'space-between', padding:'8px 12px', borderTop:'1px solid #F3F4F6' }}>
-        <button onClick={() => tabla.fijarFiltro(col.key, null)} disabled={!permitidos}
-          style={{ border:'none', background:'transparent', fontSize:'12px', fontWeight:600, cursor: permitidos ? 'pointer' : 'default', color: permitidos ? '#0A66C2' : '#D1D5DB' }}>
+        <button onClick={() => { tabla.fijarFiltro(col.key, null); tabla.fijarRango?.(col.key, null); onCerrar() }} disabled={!permitidos && !rango}
+          style={{ border:'none', background:'transparent', fontSize:'12px', fontWeight:600, cursor: permitidos || rango ? 'pointer' : 'default', color: permitidos || rango ? '#0A66C2' : '#D1D5DB' }}>
           Limpiar filtro
         </button>
         <button onClick={onCerrar}
@@ -238,33 +276,79 @@ function MenuColumna({ col, tabla, filasBase, ctx, ancla, onCerrar }) {
  * <th> con orden por clic y menú de filtro. `filasBase` son las filas antes de
  * aplicar los filtros de columna (para listar los valores posibles).
  */
-export function ThOrdenable({ col, tabla, filasBase, ctx, style }) {
+export function ThOrdenable({ col, tabla, filasBase, ctx, style, heredar, className, colSpan, rowSpan }) {
   const [ancla, setAncla] = useState(null)
   const cerrar = useCallback(() => setAncla(null), [])
   const dir = tabla.orden?.key === col.key ? tabla.orden.dir : null
-  const filtrada = !!tabla.filtros[col.key]
+  const filtrada = tabla.filtrada ? tabla.filtrada(col.key) : !!tabla.filtros[col.key]
   const derecha = col.align === 'right'
   const centro = col.align === 'center'
 
   return (
-    <th aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}
-      style={{ padding:'10px 14px', fontSize:'11px', fontWeight:700, color: dir || filtrada ? '#0A66C2' : 'var(--color-text-light)', textAlign: derecha ? 'right' : centro ? 'center' : 'left', textTransform:'uppercase', letterSpacing:'0.04em', whiteSpace:'nowrap', userSelect:'none', ...style }}>
+    <th aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'} className={className} colSpan={colSpan} rowSpan={rowSpan}
+      style={heredar
+        ? { textAlign: derecha ? 'right' : centro ? 'center' : 'left', whiteSpace:'nowrap', userSelect:'none', ...(dir || filtrada ? { color:'#0A66C2' } : {}), ...style }
+        : { padding:'10px 14px', fontSize:'11px', fontWeight:700, color: dir || filtrada ? '#0A66C2' : 'var(--color-text-light)', textAlign: derecha ? 'right' : centro ? 'center' : 'left', textTransform:'uppercase', letterSpacing:'0.04em', whiteSpace:'nowrap', userSelect:'none', ...style }}>
       <span style={{ display:'inline-flex', alignItems:'center', gap:'4px', flexDirection: derecha ? 'row-reverse' : 'row' }}>
         <button onClick={() => tabla.alternarOrden(col.key)} title={`Ordenar por ${col.label}`}
           style={{ display:'inline-flex', alignItems:'center', gap:'3px', border:'none', background:'transparent', cursor:'pointer', padding:0, font:'inherit', color:'inherit', textTransform:'inherit', letterSpacing:'inherit' }}>
           {col.label}
           {dir === 'asc' && <ArrowUp size={12} />}
           {dir === 'desc' && <ArrowDown size={12} />}
+          {!dir && <ArrowUpDown size={11} style={{ opacity: 0.35 }} />}
         </button>
-        <button onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAncla(a => (a ? null : { left: r.left, bottom: r.bottom })) }}
+        {col.filtrable !== false && <button onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAncla(a => (a ? null : { left: r.left, bottom: r.bottom })) }}
           title={filtrada ? `Filtrando ${col.label}` : `Filtrar ${col.label}`} aria-label={`Filtrar ${col.label}`}
           style={{ display:'inline-flex', alignItems:'center', border:'none', cursor:'pointer', padding:'3px', borderRadius:'4px',
             background: filtrada ? '#DBEAFE' : 'transparent', color: filtrada ? '#0A66C2' : '#9CA3AF' }}>
           <Filter size={12} fill={filtrada ? 'currentColor' : 'none'} />
-        </button>
+        </button>}
         {col.ayuda && <BtnAyuda texto={col.ayuda} />}
       </span>
       {ancla && <MenuColumna col={col} tabla={tabla} filasBase={filasBase} ctx={ctx} ancla={ancla} onCerrar={cerrar} />}
     </th>
   )
+}
+
+
+/**
+ * Columna lista para `useTablaOrdenable`: `fn(fila)` da el dato (número, texto o fecha ISO).
+ * Los números se ordenan como números y su menú ofrece filtro por rango (desde / hasta).
+ *   columna('monto', 'Importe', r => r.piezas * r.precio, { align: 'right' })
+ */
+export function columna(key, label, fn, extra = {}) {
+  const fmt = extra.texto
+  return {
+    key, label, ...extra,
+    valor: r => {
+      const x = fn(r)
+      if (x == null || x === '') return '(vacío)'
+      if (fmt) return String(fmt(x, r))
+      return typeof x === 'number' ? x.toLocaleString('es-MX', { maximumFractionDigits: 2 }) : String(x)
+    },
+    orden: r => {
+      const x = fn(r)
+      return x == null || x === '' ? null : typeof x === 'boolean' ? (x ? 1 : 0) : x
+    },
+  }
+}
+
+/**
+ * Orden y filtros de columna para una tabla hecha a mano:
+ *   const t = useTablaOrdenable(filas, COLUMNAS)        // COLUMNAS fuera del componente o en useMemo
+ *   <thead><tr><ThCol t={t} k="producto" /> … </tr></thead>
+ *   <tbody>{t.visibles.map(…)}</tbody>
+ * `heredar` (por omisión) deja el estilo del <th> de la hoja; solo agrega flechas y embudo.
+ */
+export function useTablaOrdenable(filas, columnas, ctx) {
+  const tabla = useOrdenFiltro(columnas)
+  const base = filas ?? []
+  const visibles = useMemo(() => tabla.aplicar(base, ctx), [tabla, base, ctx])
+  return { tabla, filas: base, visibles, ctx }
+}
+
+export function ThCol({ t, k, children, heredar = true, ...props }) {
+  const col = t.tabla.columnas.find(c => c.key === k)
+  if (!col) return <th {...props}>{children}</th>
+  return <ThOrdenable col={children ? { ...col, label: children } : col} tabla={t.tabla} filasBase={t.filas} ctx={t.ctx} heredar={heredar} {...props} />
 }

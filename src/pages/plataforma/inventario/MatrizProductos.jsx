@@ -256,6 +256,20 @@ export default function MatrizProductos() {
               onClick={() => setFc(o => ({ ...o, nsuc: o.nsuc === String(x.n) ? '' : String(x.n) }))}>
               <b>{x.productos}</b> en {x.n === 1 ? '1 sola sucursal' : `${x.n} sucursales`}
             </button>))}
+          {distrib.parejas.length > 0 && <span style={{ borderLeft: '1px solid var(--border, #e5e7eb)' }} />}
+          {distrib.parejas.length > 0 && (
+            <div style={{ alignSelf: 'center' }}>
+              <div style={{ fontWeight: 700 }}>Coincidencias<div style={{ fontWeight: 400, fontSize: 11, color: 'var(--muted)' }}>mismo producto (ID) en ambas</div></div>
+            </div>)}
+          {distrib.parejas.map(x => {
+            const ka = `sede:${x.a}`, kb = `sede:${x.b}`, activa = fc[ka] === 'capturado' && fc[kb] === 'capturado'
+            return (
+              <button key={`${x.a}|${x.b}`} className="btn o" style={{ textAlign: 'left', fontWeight: 400, display: 'block', padding: '6px 10px', outline: activa ? '2px solid var(--primary, #6d28d9)' : undefined }}
+                title="Ver solo los productos que capturaron las dos sucursales"
+                onClick={() => setFc(o => activa ? { ...o, [ka]: '', [kb]: '' } : { ...o, [ka]: 'capturado', [kb]: 'capturado', nsuc: '' })}>
+                <b>{x.productos}</b> en {corto(sedesNombre[x.a] ?? 'Sucursal')} <b>y</b> {corto(sedesNombre[x.b] ?? 'Sucursal')}
+              </button>)
+          })}
         </div>
         <div className="card" style={{ overflow: 'auto', maxHeight: '70vh', padding: 0 }}>
           <table style={{ fontSize: 12.5, borderCollapse: 'separate', borderSpacing: 0, minWidth: 900 }}>

@@ -17,9 +17,17 @@ import PageHeader from '../../../components/ui/PageHeader'
 import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
 import { msgError } from './comun'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const num = v => Number(v ?? 0)
 const medida = r => (r.medida_ancho || r.medida_alto) ? `${r.medida_ancho ?? '?'} × ${r.medida_alto ?? '?'}` : '—'
+const COLS_GRID = [
+  columna('talla', 'Talla', r => r.talla), columna('color', 'Color', r => r.color), columna('modelo', 'Modelo', r => r.modelo),
+  columna('codigo', 'ID / código de barras', r => r.codigo || r.sku), columna('producto', 'Nombre', r => r.producto),
+  columna('proveedor', 'Proveedor', r => r.proveedor), columna('cantidad', 'Cantidad', r => num(r.cantidad), { align: 'right' }),
+  columna('precio', 'Precio', r => (r.precio_observado != null ? num(r.precio_observado) : null), { align: 'right', texto: v => moneda(v) }),
+  columna('medida', 'Medida (ancho × alto)', r => (medida(r) === '—' ? null : medida(r))), columna('sede', 'Sucursal', r => r.sede),
+]
 
 function Foto({ path, size = 72, grande = false }) {
   const [url, setUrl] = useState(null)
@@ -131,11 +139,17 @@ function Mosaico({ filas, abrir }) {
 }
 
 function Grid({ filas, abrir }) {
-  return <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+  const t = useTablaOrdenable(filas, COLS_GRID)
+  const th = { padding: '6px 8px', whiteSpace: 'nowrap' }
+  return <div style={{ overflowX: 'auto' }}>
+    {t.tabla.hayCambios && <div style={{ marginBottom: 8 }}><LimpiarTabla tabla={t.tabla} /></div>}
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
     <thead><tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
-      {['Frente', 'Atrás', 'Talla', 'Color', 'Modelo', 'ID / código de barras', 'Nombre', 'Proveedor', 'Cantidad', 'Precio', 'Medida (ancho × alto)', 'Sucursal', ''].map(h => <th key={h} style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{h}</th>)}
+      <th style={th}>Frente</th><th style={th}>Atrás</th>
+      {COLS_GRID.map(c => <ThCol key={c.key} t={t} k={c.key} style={th} />)}
+      <th style={th} />
     </tr></thead>
-    <tbody>{filas.map(r => (
+    <tbody>{t.visibles.map(r => (
       <tr key={r.id} onClick={() => abrir(r)} style={{ borderTop: '1px solid var(--border, #e5e7eb)', cursor: 'pointer', verticalAlign: 'middle' }}>
         <td style={{ padding: 6 }}><Foto path={r.foto_path} size={56} /></td>
         <td style={{ padding: 6 }}><Foto path={r.foto_atras_path} size={56} /></td>
@@ -148,7 +162,8 @@ function Grid({ filas, abrir }) {
         <td style={{ whiteSpace: 'nowrap' }}>{medida(r)}</td>
         <td>{r.sede}</td>
         <td>{r.autorizado && <Lock size={13} aria-label="Autorizada" />}</td>
-      </tr>))}</tbody>
+      </tr>))}
+      {!t.visibles.length && <tr><td colSpan={13} className="hint" style={{ padding: 8 }}>{filas.length ? 'Ningún registro con esos filtros de columna.' : 'Sin registros.'}</td></tr>}</tbody>
   </table></div>
 }
 

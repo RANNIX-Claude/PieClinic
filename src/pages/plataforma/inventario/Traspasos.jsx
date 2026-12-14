@@ -32,6 +32,7 @@ import { imprimirHtml } from '../../comercial/componentes/ticket'
 import { personasTraspaso, ticketTraspasoHtml } from '../../../lib/plataforma/ticketTraspaso'
 import { CODIGO_QR_TRASPASO } from './ValeTraspaso'
 import { VISTAS, filtrarVista } from '../../../lib/plataforma/traspasosRegistro'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 /** Nombres de quién pidió, quién envía y quién recibe (de la tabla traspasos + perfiles, que todos los de la clínica pueden leer). */
 function usePersonasTraspaso(id, version) {
@@ -416,24 +417,38 @@ function EnviarTraspaso({ tr, correr, ocupado, onClose }) {
   )
 }
 
+const COLS_POR_AUTORIZAR = [
+  columna('folio', 'Folio', f => f.folio), columna('pide', 'Pide', f => f.sede_destino), columna('surte', 'Que surta', f => f.sede_origen),
+  columna('piezas', 'Piezas', f => num(f.unidades), { align: 'right' }),
+  columna('para', 'Para', f => f.fecha_requerida || null, { texto: v => fecha(v) }), columna('nota', 'Nota', f => f.nota_solicitud || null),
+]
+
 /** Solicitudes por autorizar (supervisora y propietarios). */
 function PorAutorizar({ filas, onAbrir }) {
-  const pend = filas.filter(f => f.estado === 'solicitado')
+  const pend = useMemo(() => filas.filter(f => f.estado === 'solicitado'), [filas])
+  const t = useTablaOrdenable(pend, COLS_POR_AUTORIZAR)
   if (!pend.length) return null
   return (
     <div className="card" style={{ marginBottom: 12, border: '1px solid var(--accent)' }} data-testid="por-autorizar">
-      <h4 style={{ marginBottom: 6 }}><ShieldCheck size={15} style={{ verticalAlign: -3 }} /> Solicitudes de traspaso por autorizar · {pend.length}</h4>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}><h4 style={{ margin: 0 }}><ShieldCheck size={15} style={{ verticalAlign: -3 }} /> Solicitudes de traspaso por autorizar · {pend.length}</h4><LimpiarTabla tabla={t.tabla} /></div>
       <div className="tabla-wrap"><table>
-        <thead><tr><th>Folio</th><th>Pide</th><th>Que surta</th><th style={{ textAlign: 'right' }}>Piezas</th><th>Para</th><th>Nota</th><th /></tr></thead>
-        <tbody>{pend.map(f => <tr key={f.id}><td><b>{f.folio}</b></td><td>{f.sede_destino}</td><td>{f.sede_origen}</td><td style={{ textAlign: 'right' }}>{qty(f.unidades)}</td><td>{f.fecha_requerida ? fecha(f.fecha_requerida) : '—'}</td><td>{f.nota_solicitud ?? ''}</td>
+        <thead><tr><ThCol t={t} k="folio" /><ThCol t={t} k="pide" /><ThCol t={t} k="surte" /><ThCol t={t} k="piezas" style={{ textAlign: 'right' }} /><ThCol t={t} k="para" /><ThCol t={t} k="nota" /><th /></tr></thead>
+        <tbody>{t.visibles.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--muted)', textAlign: 'center', padding: 14 }}>Sin resultados con los filtros de columna</td></tr>}
+          {t.visibles.map(f => <tr key={f.id}><td><b>{f.folio}</b></td><td>{f.sede_destino}</td><td>{f.sede_origen}</td><td style={{ textAlign: 'right' }}>{qty(f.unidades)}</td><td>{f.fecha_requerida ? fecha(f.fecha_requerida) : '—'}</td><td>{f.nota_solicitud ?? ''}</td>
           <td><button className="btn sm" onClick={() => onAbrir(f.id)}>Revisar</button></td></tr>)}</tbody>
       </table></div>
     </div>
   )
 }
 
+const COLS_MONITOREO = [
+  columna('folio', 'Folio', a => a.f.folio), columna('ruta', 'Origen → Destino', a => `${a.f.sede_origen} → ${a.f.sede_destino}`),
+  columna('tipo', 'Situación', a => a.tipo), columna('dias', 'Días', a => a.d, { align: 'right' }),
+]
+
 /** Monitoreo para propietarios y supervisión: lo que está atorado, con antigüedad. */
 function MonitoreoTraspasos({ filas, onAbrir }) {
+  const alertas = useMemo(() => {
   const dias = d => (d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 0)
   const alertas = []
   for (const f of filas) {
@@ -444,13 +459,17 @@ function MonitoreoTraspasos({ filas, onAbrir }) {
     if (f.estado === 'enviado' && num(f.vales_envio) === 0) alertas.push({ f, tipo: 'Enviado sin vale firmado', d: dias(f.enviado_en) })
     if (f.estado === 'recibido_con_diferencias' && num(f.diferencias_abiertas) > 0) alertas.push({ f, tipo: 'Diferencia sin resolver', d: dias(f.recibido_en) })
   }
+  return alertas
+  }, [filas])
+  const t = useTablaOrdenable(alertas, COLS_MONITOREO)
   if (!alertas.length) return <div className="card" style={{ marginBottom: 12, fontSize: 13 }}>Monitoreo: ningún traspaso atorado.</div>
   return (
     <div className="card" style={{ marginBottom: 12 }}>
-      <h4 style={{ marginBottom: 6 }}>Monitoreo · {alertas.length} por atender</h4>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}><h4 style={{ margin: 0 }}>Monitoreo · {alertas.length} por atender</h4><LimpiarTabla tabla={t.tabla} /></div>
       <div className="tabla-wrap"><table>
-        <thead><tr><th>Folio</th><th>Origen → Destino</th><th>Situación</th><th style={{ textAlign: 'right' }}>Días</th></tr></thead>
-        <tbody>{alertas.map((a, i) => <tr key={i} style={{ cursor: 'pointer' }} onClick={() => onAbrir(a.f.id)}><td><b>{a.f.folio}</b></td><td>{a.f.sede_origen} → {a.f.sede_destino}</td><td>{a.tipo}</td><td style={{ textAlign: 'right' }}>{a.d}</td></tr>)}</tbody>
+        <thead><tr><ThCol t={t} k="folio" /><ThCol t={t} k="ruta" /><ThCol t={t} k="tipo" /><ThCol t={t} k="dias" style={{ textAlign: 'right' }} /></tr></thead>
+        <tbody>{t.visibles.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--muted)', textAlign: 'center', padding: 14 }}>Sin resultados con los filtros de columna</td></tr>}
+          {t.visibles.map(a => <tr key={`${a.f.id}-${a.tipo}`} style={{ cursor: 'pointer' }} onClick={() => onAbrir(a.f.id)}><td><b>{a.f.folio}</b></td><td>{a.f.sede_origen} → {a.f.sede_destino}</td><td>{a.tipo}</td><td style={{ textAlign: 'right' }}>{a.d}</td></tr>)}</tbody>
       </table></div>
     </div>
   )

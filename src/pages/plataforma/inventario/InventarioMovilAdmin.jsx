@@ -17,9 +17,17 @@ import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import Productividad from '../../../components/inventarioMovil/Productividad'
 import { msgError } from './comun'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const PESTAÑAS = [['avance', 'Avance'], ['productividad', 'Productividad'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['precios', 'Precios'], ['ventas', 'Ventas']]
 const fechaCorta = v => (v ? new Date(v).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
+const nOnull = v => (v == null || v === '' ? null : Number(v))
+const COLS_LEV = [
+  columna('hora', 'Hora', x => x.hora, { texto: v => fechaCorta(v) }), columna('sede', 'Sucursal', x => x.sede), columna('producto', 'Producto', x => x.producto),
+  columna('cantidad', 'Piezas', x => nOnull(x.cantidad)), columna('precio', 'Precio visto', x => nOnull(x.precio_observado), { texto: v => moneda(v) }),
+  columna('importe', 'Importe', x => nOnull(x.importe), { texto: v => moneda(v) }), columna('sistema', 'Sistema', x => nOnull(x.existencia_sistema)),
+  columna('persona', 'Persona', x => x.persona),
+]
 
 function Barra({ pct, color = 'var(--primary, #1B3F7A)' }) {
   return <div style={{ background: '#e5e7eb', borderRadius: 6, height: 10, overflow: 'hidden' }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${pct}%`, height: '100%', background: color }} /></div>
@@ -67,6 +75,7 @@ export default function InventarioMovilAdmin() {
   const whatsapp = (sede, t) => window.open(`https://wa.me/?text=${encodeURIComponent(`Hola, para contar el inventario de ${sede} regístrate aquí: ${urlLiga(t)}`)}`, '_blank', 'noopener')
   const verFoto = async path => { const u = await urlFirmada(BUCKETS.invMovil, path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto') }
   const levFiltrado = useMemo(() => { const q = levQ.trim().toLowerCase(); return lev.filter(x => (!levSede || x.sede_id === levSede) && (!levInc || (levInc === 'si') === !!x.con_inconsistencia) && (!q || [x.producto, x.sku, x.codigo, x.persona].some(t => (t ?? '').toLowerCase().includes(q)))) }, [lev, levSede, levQ, levInc])
+  const tLev = useTablaOrdenable(levFiltrado, COLS_LEV)
   const totInc = useMemo(() => lev.filter(x => x.con_inconsistencia).length, [lev])
   const exportarLev = () => {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
@@ -217,19 +226,21 @@ export default function InventarioMovilAdmin() {
           <input aria-label="Buscar" placeholder="Buscar producto, código o persona" value={levQ} onChange={e => setLevQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>{levFiltrado.length} capturas · {levFiltrado.reduce((t, x) => t + (Number(x.importe) || 0), 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span>
           <button className="btn ghost" disabled={!levFiltrado.length} onClick={exportarLev}>Exportar CSV</button>
+          <LimpiarTabla tabla={tLev.tabla} />
         </div>
         {!levFiltrado.length ? <div className="card"><EmptyState title="Sin capturas" description="Aquí aparece lo que las sucursales van levantando, con la hora en que se guardó." /></div> : (
           <div className="card" style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
-              <thead><tr style={{ textAlign: 'left' }}><th>Hora</th><th>Sucursal</th><th>Producto</th><th>Piezas</th><th>Precio visto</th><th>Importe</th><th>Sistema</th><th>Persona</th><th></th></tr></thead>
-              <tbody>{levFiltrado.map(x => (
+              <thead><tr style={{ textAlign: 'left' }}>{COLS_LEV.map(c => <ThCol key={c.key} t={tLev} k={c.key} />)}<th></th></tr></thead>
+              <tbody>{tLev.visibles.map(x => (
                 <tr key={x.id} style={{ borderTop: '1px solid var(--border, #e5e7eb)', background: x.con_inconsistencia ? 'color-mix(in srgb, #f59e0b 10%, transparent)' : undefined }}>
                   <td>{fechaCorta(x.hora)}</td><td>{x.sede}</td>
                   <td style={{ minWidth: 240 }}>{x.producto}{x.nuevo && <b style={{ color: 'var(--bd-a-fg)', marginLeft: 6, fontSize: 11 }}>NUEVO</b>}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{[x.sku || x.codigo, x.proveedor && `Prov. ${x.proveedor}`].filter(Boolean).join(' · ')}</div>
                     {x.con_inconsistencia && <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 11.5, color: '#b45309' }}>{(x.inconsistencias ?? []).map((i, k) => <li key={k}>⚠ {i.mensaje}</li>)}</ul>}</td>
                   <td>{x.cantidad}</td><td>{x.precio_observado != null ? moneda(x.precio_observado) : '—'}</td><td>{x.importe != null ? moneda(x.importe) : '—'}</td><td>{x.existencia_sistema}</td><td>{x.persona}</td>
                   <td>{x.foto_path && <button className="btn ghost" onClick={() => verFoto(x.foto_path)}>Foto</button>}{x.foto_atras_path && <button className="btn ghost" onClick={() => verFoto(x.foto_atras_path)}>Atrás</button>}{(x.modelo || x.talla || x.color) && <div className="hint" style={{ fontSize: 11 }}>{[x.modelo && `Mod. ${x.modelo}`, x.talla && `Talla ${x.talla}`, x.color].filter(Boolean).join(' · ')}</div>}</td>
-                </tr>))}</tbody>
+                </tr>))}
+                {!tLev.visibles.length && <tr><td colSpan={9} style={{ color: 'var(--muted)', padding: 8 }}>Ninguna captura con esos filtros de columna.</td></tr>}</tbody>
             </table>
           </div>)}
       </>)}

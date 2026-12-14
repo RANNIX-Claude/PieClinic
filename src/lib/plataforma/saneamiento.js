@@ -240,11 +240,17 @@ export function filtrarColumnas(filas, fc = {}) {
 
 /** Distribución: por sucursal (productos, piezas, solo ahí) y cuántos productos están en 1, 2, 3… sucursales. */
 export function distribucion(filas) {
-  const porSede = new Map(), porN = new Map()
+  const porSede = new Map(), porN = new Map(), parejas = new Map()
   for (const f of filas ?? []) {
     const n = nSucursales(f)
     if (!n) continue
     porN.set(n, (porN.get(n) ?? 0) + 1)
+    // Coincidencias: cada pareja de sucursales que capturó el MISMO producto (mismo ID del catálogo).
+    const ids = [...new Set((f.sedes ?? []).map(s => s.sede_id))].sort()
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const k = `${ids[i]}|${ids[j]}`
+      parejas.set(k, (parejas.get(k) ?? 0) + 1)
+    }
     for (const s of f.sedes ?? []) {
       const x = porSede.get(s.sede_id) ?? { sede_id: s.sede_id, productos: new Set(), piezas: 0, soloAqui: 0 }
       if (!x.productos.has(f.id) && n === 1) x.soloAqui++
@@ -255,5 +261,6 @@ export function distribucion(filas) {
   return {
     sedes: [...porSede.values()].map(x => ({ ...x, productos: x.productos.size })),
     porN: [...porN.entries()].sort((a, b) => a[0] - b[0]).map(([n, productos]) => ({ n, productos })),
+    parejas: [...parejas.entries()].map(([k, productos]) => { const [a, b] = k.split('|'); return { a, b, productos } }).sort((x, y) => y.productos - x.productos),
   }
 }

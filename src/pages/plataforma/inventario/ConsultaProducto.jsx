@@ -14,6 +14,7 @@ import PageHeader from '../../../components/ui/PageHeader'
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import { agruparRed } from '../../../lib/plataforma/redInventario'
 import { msgError, num, qty, CLAVE } from './comun'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 export default function ConsultaProducto() {
   const nav = useNavigate()
@@ -81,6 +82,12 @@ function Modelo({ g, sedesRed, sedeActivaId, pedir, setPedir, puedeSolicitar }) 
   const total = v => Object.values(v.porSede).reduce((a, b) => a + b, 0)
   const totalModelo = g.variantes.reduce((a, v) => a + total(v), 0)
   const precios = g.variantes.map(v => v.precio).filter(p => p != null && p > 0)
+  const cols = useMemo(() => [
+    columna('color', 'Color', v => v.color), columna('talla', 'Talla', v => v.talla), columna('sku', 'ID (SKU)', v => v.sku),
+    ...sedesRed.map(s => columna(`s_${s.id}`, s.nombre, v => num(v.porSede[s.id] ?? 0), { align: 'right' })),
+    columna('total', 'Total', v => Object.values(v.porSede).reduce((a, b) => a + b, 0), { align: 'right' }),
+  ], [sedesRed])
+  const t = useTablaOrdenable(g.variantes, cols)
   const rango = precios.length ? (Math.min(...precios) === Math.max(...precios) ? moneda(precios[0]) : `${moneda(Math.min(...precios))} – ${moneda(Math.max(...precios))}`) : 'sin precio'
   return (
     <div className="card" style={{ marginBottom: 12 }}>
@@ -89,14 +96,15 @@ function Modelo({ g, sedesRed, sedeActivaId, pedir, setPedir, puedeSolicitar }) 
           <div style={{ fontSize: 17, fontWeight: 800 }}>{g.modelo} <span style={{ fontWeight: 400 }}>· {g.nombre}</span></div>
           <div style={{ color: 'var(--muted)', fontSize: 13 }}>{g.marca ?? 'Sin marca'} · {g.categoria} · {g.variantes.length} variante{g.variantes.length === 1 ? '' : 's'} · precio {rango}</div>
         </div>
-        <div style={{ textAlign: 'right' }}><div style={{ fontSize: 24, fontWeight: 800 }}>{qty(totalModelo)}</div><div style={{ color: 'var(--muted)', fontSize: 12 }}>pzas en toda la red</div></div>
+        <LimpiarTabla tabla={t.tabla} />
+        <div style={{ textAlign: 'right', marginLeft: 'auto' }}><div style={{ fontSize: 24, fontWeight: 800 }}>{qty(totalModelo)}</div><div style={{ color: 'var(--muted)', fontSize: 12 }}>pzas en toda la red</div></div>
       </div>
       <div className="tabla-wrap"><table>
-        <thead><tr><th>Color</th><th>Talla</th><th>ID (SKU)</th>
-          {sedesRed.map(s => <th key={s.id} style={{ textAlign: 'right', background: s.id === sedeActivaId ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : undefined }}>{s.nombre}</th>)}
-          <th style={{ textAlign: 'right' }}>Total</th>{puedeSolicitar && <th style={{ textAlign: 'right' }}>Solicitar</th>}</tr></thead>
+        <thead><tr><ThCol t={t} k="color" /><ThCol t={t} k="talla" /><ThCol t={t} k="sku" />
+          {sedesRed.map(s => <ThCol key={s.id} t={t} k={`s_${s.id}`} style={{ background: s.id === sedeActivaId ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : undefined }} />)}
+          <ThCol t={t} k="total" />{puedeSolicitar && <th style={{ textAlign: 'right' }}>Solicitar</th>}</tr></thead>
         <tbody>
-          {g.variantes.map(v => (
+          {t.visibles.map(v => (
             <tr key={v.producto_id}>
               <td>{v.color ?? '—'}</td><td><b>{v.talla ?? '—'}</b></td><td>{v.sku}</td>
               {sedesRed.map(s => { const e = v.porSede[s.id] ?? 0; return <td key={s.id} style={{ textAlign: 'right', color: e <= 0 ? 'var(--muted)' : undefined, fontWeight: e > 0 ? 700 : 400 }}>{qty(e)}</td> })}
@@ -104,6 +112,7 @@ function Modelo({ g, sedesRed, sedeActivaId, pedir, setPedir, puedeSolicitar }) 
               {puedeSolicitar && <td style={{ textAlign: 'right' }}><input type="number" min="0" style={{ width: 70, textAlign: 'right' }} placeholder="0" value={pedir[v.producto_id] ?? ''} onChange={e => setPedir(p => ({ ...p, [v.producto_id]: e.target.value }))} aria-label={`Piezas a solicitar de ${v.sku}`} /></td>}
             </tr>
           ))}
+          {!t.visibles.length && <tr><td colSpan={sedesRed.length + 4 + (puedeSolicitar ? 1 : 0)} style={{ color: 'var(--muted)' }}>Ninguna variante con esos filtros de columna.</td></tr>}
         </tbody></table></div>
     </div>
   )

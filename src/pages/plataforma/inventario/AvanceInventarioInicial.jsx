@@ -16,6 +16,7 @@ import KPICard from '../../../components/ui/KPICard'
 import MenuExportar from '../../../components/ui/MenuExportar'
 import { filtrarSerie, totalesSerie, porPersona, curvaAvance, mapaCalor, avanceSucursal } from '../../../lib/plataforma/avanceInicial'
 import { msgError } from './comun'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const COLORES = ['#6d28d9', '#0891b2', '#F07A1A', '#16a34a', '#db2777', '#ca8a04', '#2563eb', '#64748b']
 const SEMAFORO = { verde: '#16a34a', ambar: '#d97706', rojo: '#dc2626', gris: '#9ca3af' }
@@ -54,6 +55,15 @@ export default function AvanceInventarioInicial() {
   const verSedes = sedes.filter(s => !f.sede || s.sede_id === f.sede)
   const prodDistintos = verSedes.reduce((a, s) => a + Number(s.productos ?? 0), 0)
   const ultima = verSedes.map(s => s.ultima).filter(Boolean).sort().pop()
+  const colsPersona = useMemo(() => [
+    columna('persona', 'Persona', p => p.persona), columna('sede', 'Sucursal', p => nombre[p.sede_id]),
+    columna('capturas', 'Capturas', p => Number(p.capturas), { align: 'right' }), columna('piezas', 'Piezas', p => Number(p.piezas), { align: 'right' }),
+    columna('monto', 'Monto', p => Number(p.monto), { align: 'right', texto: v => moneda(v) }), columna('foto', 'Con foto', p => Number(p.pctFoto), { texto: v => `${v} %` }),
+    columna('nuevos', 'Nuevos', p => Number(p.nuevos), { align: 'right' }), columna('inconsistencia', 'Inconsist.', p => Number(p.con_inconsistencia), { align: 'right' }),
+    columna('dias', 'Días', p => Number(p.dias), { align: 'right' }), columna('porDia', 'Por día', p => Number(p.porDia), { align: 'right' }),
+    columna('ultima', 'Última captura', p => p.ultima, { texto: v => `${diaCorto(String(v).slice(0, 10))} ${String(v).slice(11)}:00` }),
+  ], [nombre])
+  const tPer = useTablaOrdenable(personas, colsPersona)
   const fil = (k, v) => setF(o => ({ ...o, [k]: o[k] === v ? '' : v }))
 
   if (error) return <div className="card" style={{ color: 'var(--red)' }}>{error}</div>
@@ -170,10 +180,10 @@ export default function AvanceInventarioInicial() {
       </div>
 
       <div className="card">
-        <h3 style={{ margin: '0 0 8px' }}>Detalle por persona</h3>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}><h3 style={{ margin: 0 }}>Detalle por persona</h3><LimpiarTabla tabla={tPer.tabla} /></div>
         <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
-          <thead><tr style={{ textAlign: 'left' }}><th>Persona</th><th>Sucursal</th><th style={{ textAlign: 'right' }}>Capturas</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Monto</th><th style={{ minWidth: 110 }}>Con foto</th><th style={{ textAlign: 'right' }}>Nuevos</th><th style={{ textAlign: 'right' }}>Inconsist.</th><th style={{ textAlign: 'right' }}>Días</th><th style={{ textAlign: 'right' }}>Por día</th><th>Última captura</th></tr></thead>
-          <tbody>{personas.map(p => (
+          <thead><tr style={{ textAlign: 'left' }}>{colsPersona.map(c => <ThCol key={c.key} t={tPer} k={c.key} style={c.key === 'foto' ? { minWidth: 110 } : undefined} />)}</tr></thead>
+          <tbody>{tPer.visibles.map(p => (
             <tr key={p.persona_id ?? p.persona} onClick={() => fil('persona', p.persona_id)} style={{ borderTop: '1px solid var(--border, #e5e7eb)', cursor: 'pointer', background: f.persona === p.persona_id ? 'rgba(109,40,217,.06)' : undefined }}>
               <td><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: color[p.sede_id] ?? '#64748b', marginRight: 6 }} /><b>{p.persona}</b></td>
               <td>{nombre[p.sede_id] ?? '—'}</td>
@@ -188,7 +198,7 @@ export default function AvanceInventarioInicial() {
               <td style={{ whiteSpace: 'nowrap' }}>{p.ultima ? `${diaCorto(p.ultima.slice(0, 10))} ${p.ultima.slice(11)}:00` : '—'}</td>
             </tr>))}</tbody>
         </table></div>
-        {!personas.length && <div style={{ textAlign: 'center', color: 'var(--muted)' }}>Nadie ha capturado en el periodo.</div>}
+        {!tPer.visibles.length && <div style={{ textAlign: 'center', color: 'var(--muted)' }}>{personas.length ? 'Nadie con esos filtros de columna.' : 'Nadie ha capturado en el periodo.'}</div>}
       </div>
     </div>
   )

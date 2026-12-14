@@ -29,4 +29,5 @@ test('distribución por sucursal y por número de sucursales', () => {
   const s1 = d.sedes.find(x => x.sede_id === 's1'), s2 = d.sedes.find(x => x.sede_id === 's2')
   assert.deepEqual([s1.productos, s1.piezas, s1.soloAqui], [2, 7, 1])
   assert.deepEqual([s2.productos, s2.piezas, s2.soloAqui], [2, 4, 1])
+  assert.deepEqual(d.parejas, [{ a: 's1', b: 's2', productos: 1 }])   // solo «a» está en ambas
 })

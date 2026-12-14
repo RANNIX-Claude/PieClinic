@@ -19,11 +19,28 @@ import { useLectura, msgError } from './comun'
 import { EditorProducto } from '../../comercial/Catalogo'
 import ValidarCaptura from './ValidarCaptura'
 import { useApp } from '../../../context/AppContext'
+import { cruceSucursales, pasaCruce } from '../../../lib/plataforma/coincidencias'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const sinAcentos = t => (t ?? '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const num = v => Number(v ?? 0)
 const CTL = { border: '1px solid #d1d5db', borderRadius: 8, padding: '8px 10px', background: '#fff' }
 const ESTADO = { borrador: 'Por aplicar', capturado: 'Por aplicar', autorizado: 'Aplicado' }
+const aplicadoTxt = f => (f.conteo_estado === 'autorizado' || f.aplicado ? 'Aplicado' : f.producto_estado === 'provisional' ? 'Por completar' : 'Por validar')
+const COLS_SEDE = [
+  columna('nombre', 'Sucursal', s => s.nombre), columna('estado', 'Estado', s => ESTADO[s.estado] ?? s.estado),
+  columna('productos', 'Productos', s => s.productos, { align: 'right' }), columna('piezas', 'Piezas', s => s.piezas, { align: 'right' }),
+  columna('importe', 'Valor venta', s => s.importe, { align: 'right' }), columna('costo', 'Valor costo', s => s.costo, { align: 'right' }),
+  columna('provisionales', 'Provisionales', s => s.provisionales, { align: 'right' }),
+]
+const COLS_DETALLE = [
+  columna('sede', 'Sucursal', f => f.sede_nombre), columna('capturo', 'Capturó', f => f.capturado_por),
+  columna('fecha', 'Fecha y hora de captura', f => f.capturado_en, { texto: v => fechaHora(v) }),
+  columna('producto', 'Producto', f => f.nombre), columna('tipo', 'Estado del producto', f => (f.producto_estado === 'provisional' ? 'Provisional' : 'Activo')),
+  columna('piezas', 'Piezas', f => num(f.piezas), { align: 'right' }), columna('precio', 'Precio', f => (f.precio_aplicar != null ? num(f.precio_aplicar) : null), { align: 'right' }),
+  columna('importe', 'Importe', f => num(f.importe), { align: 'right' }), columna('existencia', 'Existencia hoy', f => num(f.existencia_sistema), { align: 'right' }),
+  columna('aplicado', 'Validación', aplicadoTxt, { align: 'center' }),
+]
 
 export default function InventarioInicial() {
   const esAdmin = usePermiso('inventario.autorizar')
@@ -52,10 +69,15 @@ export default function InventarioInicial() {
     return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   }, [q.filas])
 
-  const filas = useMemo(() => {
+  const [cruce, setCruce] = useState(null)       // botones de selección: { tipo: 'capturo'|'solo'|'coinciden', a, b? }
+  const base = useMemo(() => {
     const t = sinAcentos(texto.trim())
-    return q.filas.filter(f => (!sede || f.sede_id === sede) && (!soloPendientes || (f.conteo_estado !== 'autorizado' && !f.aplicado)) && (!t || sinAcentos(`${f.nombre} ${f.sku} ${f.codigo_barras} ${f.categoria} ${f.marca} ${f.capturado_por ?? ''}`).includes(t)))
-  }, [q.filas, sede, texto, soloPendientes])
+    return q.filas.filter(f => (!soloPendientes || (f.conteo_estado !== 'autorizado' && !f.aplicado)) && (!t || sinAcentos(`${f.nombre} ${f.sku} ${f.codigo_barras} ${f.categoria} ${f.marca} ${f.capturado_por ?? ''}`).includes(t)))
+  }, [q.filas, texto, soloPendientes])
+  const cruzado = useMemo(() => cruceSucursales(base), [base])
+  const filas = useMemo(() => base.filter(f => (!sede || f.sede_id === sede) && pasaCruce(f, cruce, cruzado.porProducto)), [base, sede, cruce, cruzado])
+  const elegir = sel => { setSede(''); setCruce(c => (c && sel && c.tipo === sel.tipo && c.a === sel.a && c.b === sel.b ? null : sel)) }
+  const esSel = sel => !!cruce && cruce.tipo === sel.tipo && cruce.a === sel.a && cruce.b === sel.b
 
   const tot = useMemo(() => ({
     productos: new Set(filas.map(f => f.producto_id)).size, piezas: filas.reduce((s, f) => s + num(f.piezas), 0),
@@ -72,6 +94,18 @@ export default function InventarioInicial() {
     }
     return [...m.values()].sort((a, b) => b.importe - a.importe)
   }, [filas])
+
+  const sedesVis = useMemo(() => sedes.filter(s => !sede || s.id === sede), [sedes, sede])
+  const colsProducto = useMemo(() => [
+    columna('producto', 'Producto', p => p.nombre), columna('tipo', 'Estado del producto', p => (p.estado === 'provisional' ? 'Provisional' : 'Activo')),
+    ...sedesVis.map(x => columna(`s_${x.id}`, x.nombre, p => p.porSede[x.id] ?? null, { align: 'right' })),
+    columna('piezas', 'Total pzas', p => p.piezas, { align: 'right' }), columna('precio', 'Precio', p => (p.precio != null ? num(p.precio) : null), { align: 'right' }),
+    columna('importe', 'Importe', p => p.importe, { align: 'right' }),
+  ], [sedesVis])
+  const tSede = useTablaOrdenable(sedes, COLS_SEDE)
+  const tDet = useTablaOrdenable(filas, COLS_DETALLE)
+  const tProd = useTablaOrdenable(porProducto, colsProducto)
+  const visDet = tDet.visibles, visProd = tProd.visibles
 
   const pendientes = sedes.filter(s => s.estado !== 'autorizado')
   const bloqueadas = pendientes.filter(s => s.provisionales > 0)
@@ -145,23 +179,46 @@ export default function InventarioInicial() {
           <Search size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
           <input aria-label="Buscar producto" placeholder="Buscar producto, SKU, código o línea…" value={texto} onChange={e => setTexto(e.target.value)} style={{ ...CTL, padding: '8px 10px 8px 32px', width: '100%' }} />
         </div>
-        <select style={CTL} value={sede} onChange={e => setSede(e.target.value)} aria-label="Sucursal"><option value="">Todas las sucursales</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+        <select style={CTL} value={sede} onChange={e => { setSede(e.target.value); setCruce(null) }} aria-label="Sucursal"><option value="">Todas las sucursales</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
         <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={soloPendientes} onChange={e => setSoloPendientes(e.target.checked)} /> Solo por aplicar</label>
         <select style={CTL} value={vista} onChange={e => setVista(e.target.value)} aria-label="Vista"><option value="sucursal">Detalle por sucursal</option><option value="producto">Consolidado por producto</option></select>
       </div>
 
+      {cruzado.sedes.length > 0 && (() => {
+        const nom = id => sedes.find(x => x.id === id)?.nombre ?? 'Sucursal'
+        const Btn = ({ sel, n, texto, sub, title }) => (
+          <button type="button" className="btn o" title={title} onClick={() => elegir(sel)} aria-pressed={esSel(sel)}
+            style={{ display: 'block', textAlign: 'left', fontWeight: 400, padding: '7px 12px', ...(esSel(sel) ? { background: 'var(--primary, #6d28d9)', color: '#fff', borderColor: 'var(--primary, #6d28d9)' } : {}) }}>
+            <div style={{ fontSize: 12 }}>{texto}</div><div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>{n.toLocaleString('es-MX')}</div>
+            {sub && <div style={{ fontSize: 11.5, opacity: 0.8 }}>{sub}</div>}
+          </button>)
+        return (
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0 }}>Cruce entre sucursales</h3>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>productos distintos (mismo ID del catálogo) · elige un botón para ver solo esos renglones abajo</span>
+              {cruce && <button type="button" className="btn sm ghost" onClick={() => setCruce(null)}>Ver todo</button>}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {cruzado.sedes.map(x => <Btn key={`c-${x.sede_id}`} sel={{ tipo: 'capturo', a: x.sede_id }} n={x.capturo} texto={`${nom(x.sede_id)} capturó`} title="Productos distintos que capturó esta sucursal" />)}
+              {cruzado.parejas.map(x => <Btn key={`p-${x.a}-${x.b}`} sel={{ tipo: 'coinciden', a: x.a, b: x.b }} n={x.productos} texto={`Coinciden ${nom(x.a)} y ${nom(x.b)}`} sub="están en las dos" title="Mismo producto capturado en las dos sucursales" />)}
+              {cruzado.sedes.map(x => <Btn key={`s-${x.sede_id}`} sel={{ tipo: 'solo', a: x.sede_id }} n={x.solo} texto={`Solo ${nom(x.sede_id)}`} sub={`${x.soloNuevos} son productos nuevos que creó la captura`} title="Productos que solo capturó esta sucursal" />)}
+            </div>
+          </div>)
+      })()}
+
       <div className="card" style={{ overflowX: 'auto', marginBottom: 12 }}>
-        <h3 style={{ marginTop: 0 }}>Por sucursal</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><h3 style={{ margin: 0 }}>Por sucursal</h3><LimpiarTabla tabla={tSede.tabla} /></div>
         <table className="tabla" style={{ width: '100%', minWidth: 720 }}>
-          <thead><tr><th>Sucursal</th><th>Estado</th><th style={{ textAlign: 'right' }}>Productos</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Valor venta</th><th style={{ textAlign: 'right' }}>Valor costo</th><th>Provisionales</th><th /></tr></thead>
+          <thead><tr>{COLS_SEDE.map(c => <ThCol key={c.key} t={tSede} k={c.key} />)}<th /></tr></thead>
           <tbody>
-            {sedes.map(s => (
+            {tSede.visibles.map(s => (
               <tr key={s.id} style={sede === s.id ? { background: 'var(--accent-light)' } : undefined}>
                 <td><button type="button" className="btn o sm" onClick={() => setSede(sede === s.id ? '' : s.id)}>{s.nombre}</button></td>
                 <td>{ESTADO[s.estado] ?? s.estado}</td>
                 <td style={{ textAlign: 'right' }}>{s.productos}</td><td style={{ textAlign: 'right' }}>{s.piezas.toLocaleString('es-MX')}</td>
                 <td style={{ textAlign: 'right' }}>{moneda(s.importe)}</td><td style={{ textAlign: 'right' }}>{moneda(s.costo)}</td>
-                <td>{s.provisionales || '—'}{s.aplicados > 0 && s.estado !== 'autorizado' ? <div style={{ fontSize: 11.5, color: '#15803d' }}>{s.aplicados} de {s.productos} ya aplicados</div> : null}</td>
+                <td style={{ textAlign: 'right' }}>{s.provisionales || '—'}{s.aplicados > 0 && s.estado !== 'autorizado' ? <div style={{ fontSize: 11.5, color: '#15803d' }}>{s.aplicados} de {s.productos} ya aplicados</div> : null}</td>
                 <td>{esAdmin && s.estado !== 'autorizado' && <button className="btn sm" disabled={ocupado || s.provisionales > 0} onClick={() => aplicar(s.id)}>Aplicar</button>}</td>
               </tr>))}
             {!sedes.length && <tr><td colSpan={8}>Aún no hay capturas del inventario inicial.</td></tr>}
@@ -170,11 +227,15 @@ export default function InventarioInicial() {
       </div>
 
       <div className="card" style={{ overflowX: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, fontSize: 12.5, color: 'var(--muted)' }}>
+          <span>{(vista === 'sucursal' ? visDet.length : visProd.length).toLocaleString('es-MX')} renglones · flechas para ordenar, embudo para filtrar (montos y piezas por rango)</span>
+          <LimpiarTabla tabla={vista === 'sucursal' ? tDet.tabla : tProd.tabla} />
+        </div>
         {q.cargando ? 'Cargando…' : vista === 'sucursal' ? (
           <table className="tabla" style={{ width: '100%', minWidth: 1100 }}>
-            <thead><tr><th>Sucursal</th><th>Capturó</th><th>Fecha y hora de captura</th><th>Producto</th><th style={{ textAlign: 'right' }}>Piezas</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Importe</th><th style={{ textAlign: 'right' }}>Existencia hoy</th><th /></tr></thead>
+            <thead><tr>{['sede', 'capturo', 'fecha', 'producto'].map(k => <ThCol key={k} t={tDet} k={k} />)}{['piezas', 'precio', 'importe', 'existencia', 'aplicado'].map(k => <ThCol key={k} t={tDet} k={k} />)}</tr></thead>
             <tbody>
-              {filas.slice(0, 500).map(f => (
+              {visDet.slice(0, 500).map(f => (
                 <tr key={`${f.conteo_id}-${f.producto_id}`} onClick={puedeValidar ? () => setValidar(f) : undefined} style={puedeValidar ? { cursor: 'pointer' } : undefined} title={puedeValidar ? 'Clic para ver fotos, datos y precio y validarlo' : undefined}>
                   <td>{f.sede_nombre}</td>
                   <td>{f.capturado_por ?? '—'}{num(f.capturas) > 1 ? <div style={{ fontSize: 11, color: 'var(--muted)' }}>{f.capturas} capturas</div> : null}</td>
@@ -186,14 +247,14 @@ export default function InventarioInicial() {
                   <td style={{ textAlign: 'right' }}>{num(f.existencia_sistema)}</td>
                   <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>{celdaAplicar(f)}</td>
                 </tr>))}
-              {!filas.length && <tr><td colSpan={9}>Sin resultados.</td></tr>}
+              {!visDet.length && <tr><td colSpan={9}>Sin resultados.</td></tr>}
             </tbody>
           </table>
         ) : (
           <table className="tabla" style={{ width: '100%', minWidth: 820 }}>
-            <thead><tr><th>Producto</th>{sedes.filter(s => !sede || s.id === sede).map(s => <th key={s.id} style={{ textAlign: 'right' }}>{s.nombre}</th>)}<th style={{ textAlign: 'right' }}>Total pzas</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Importe</th></tr></thead>
+            <thead><tr>{colsProducto.filter(c => c.key !== 'tipo').map(c => <ThCol key={c.key} t={tProd} k={c.key} />)}</tr></thead>
             <tbody>
-              {porProducto.slice(0, 500).map(p => (
+              {visProd.slice(0, 500).map(p => (
                 <tr key={p.id} onClick={esAdministrador ? () => setEditar(p.id) : undefined} style={esAdministrador ? { cursor: 'pointer' } : undefined} title={esAdministrador ? 'Clic para abrir el producto' : undefined}>
                   <td><div style={{ fontWeight: 600 }}>{p.nombre}{p.estado === 'provisional' ? ' · PROVISIONAL' : ''}</div><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{[p.sku, p.categoria].filter(Boolean).join(' · ')}</div></td>
                   {sedes.filter(s => !sede || s.id === sede).map(s => <td key={s.id} style={{ textAlign: 'right' }}>{p.porSede[s.id] ?? '—'}</td>)}
@@ -201,15 +262,15 @@ export default function InventarioInicial() {
                   <td style={{ textAlign: 'right' }}>{p.precio != null ? moneda(p.precio) : '—'}</td>
                   <td style={{ textAlign: 'right' }}>{moneda(p.importe)}</td>
                 </tr>))}
-              {!porProducto.length && <tr><td colSpan={5}>Sin resultados.</td></tr>}
+              {!visProd.length && <tr><td colSpan={5}>Sin resultados.</td></tr>}
             </tbody>
           </table>
         )}
-        {(vista === 'sucursal' ? filas.length : porProducto.length) > 500 && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Se muestran las primeras 500 filas; usa el buscador o el filtro de sucursal para acotar. Los totales de arriba consideran todo.</div>}
+        {(vista === 'sucursal' ? visDet.length : visProd.length) > 500 && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Se muestran las primeras 500 filas; usa el buscador o el filtro de sucursal para acotar. Los totales de arriba consideran todo.</div>}
       </div>
       {dialogo}
       {validar && <ValidarCaptura key={`${validar.conteo_id}-${validar.producto_id}`} fila={validar} esAdmin={esAdministrador} onClose={() => setValidar(null)}
-        onValidado={() => { setValidar(null); q.refrescar() }} onMasDatos={esAdministrador ? () => { const id = validar.producto_id; setValidar(null); setEditar(id) } : undefined} />}
+        onValidado={() => { setValidar(null); q.refrescar() }} onCorregido={() => q.refrescar()} onMasDatos={esAdministrador ? () => { const id = validar.producto_id; setValidar(null); setEditar(id) } : undefined} />}
       {editar && <EditorProducto productoId={editar} onClose={() => { setEditar(null); q.refrescar() }} onListo={() => q.refrescar()} />}
     </div>
   )

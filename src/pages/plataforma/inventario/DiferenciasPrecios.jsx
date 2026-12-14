@@ -14,6 +14,7 @@ import KPICard from '../../../components/ui/KPICard'
 import { useProveedores, useProductos, msgError } from './comun'
 import DetalleDiferencia from './DetalleDiferencia'
 import { fechaHora } from '../../../lib/formato'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const num = v => Number(v ?? 0)
 
@@ -103,6 +104,12 @@ export default function DiferenciasPrecios() {
     return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   }, [filas])
   const visibles = useMemo(() => (filas ?? []).filter(f => !filtro || filtro === 'todos' || (filtro === 'conflictos' ? f.conflicto : f.nuevo)), [filas, filtro])
+  const cols = useMemo(() => [
+    columna('producto', 'Producto', f => f.producto),
+    columna('catalogo', 'Catálogo', f => (f.precio_catalogo != null ? num(f.precio_catalogo) : null), { align: 'right', texto: v => moneda(v) }),
+    ...sedes.map(s => columna(`s_${s.id}`, s.nombre.replace(/^Pie Clinic\s*/i, ''), f => { const x = (f.sedes ?? []).find(z => z.sede_id === s.id); return x?.precio != null ? num(x.precio) : null }, { align: 'right', texto: v => moneda(v) })),
+  ], [sedes])
+  const t = useTablaOrdenable(visibles, cols)
   const nConf = (filas ?? []).filter(f => f.conflicto).length, nNuevos = (filas ?? []).filter(f => f.nuevo).length
 
   if (error) return <div className="card" style={{ color: 'var(--red)' }}>{error}</div>
@@ -123,13 +130,15 @@ export default function DiferenciasPrecios() {
         <select aria-label="Mostrar" value={filtro ?? 'todos'} onChange={e => setFiltro(e.target.value)}>
           <option value="todos">Todos ({(filas ?? []).length})</option><option value="conflictos">Solo precios distintos ({nConf})</option><option value="nuevos">Solo productos nuevos ({nNuevos})</option>
         </select>
+        <LimpiarTabla tabla={t.tabla} />
         {nConf > 0 && <span style={{ color: '#b45309', display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><AlertTriangle size={14} /> «Aplicar» del inventario inicial no avanza en las sucursales con precios distintos.</span>}
       </div>
       {filas && !visibles.length ? <div className="card" style={{ textAlign: 'center', color: 'var(--muted)' }}><CheckCircle2 size={18} style={{ color: '#15803d' }} /> Sin diferencias por resolver.</div> : (
         <div className="card" style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
-            <thead><tr style={{ textAlign: 'left' }}><th /><th>Producto</th><th style={{ textAlign: 'right' }}>Catálogo</th>{sedes.map(s => <th key={s.id} style={{ textAlign: 'right' }}>{s.nombre.replace(/^Pie Clinic\s*/i, '')}</th>)}{esAdmin && <th>Decisión</th>}</tr></thead>
-            <tbody>{visibles.map(f => <Fila key={f.producto_id + (f.sedes ?? []).map(s => s.precio).join()} f={f} sedes={sedes} proveedores={proveedores} categorias={categorias} esAdmin={esAdmin} onDecidido={cargar} onVer={setVer} />)}</tbody>
+            <thead><tr style={{ textAlign: 'left' }}><th />{cols.map(c => <ThCol key={c.key} t={t} k={c.key} />)}{esAdmin && <th>Decisión</th>}</tr></thead>
+            <tbody>{t.visibles.map(f => <Fila key={f.producto_id + (f.sedes ?? []).map(s => s.precio).join()} f={f} sedes={sedes} proveedores={proveedores} categorias={categorias} esAdmin={esAdmin} onDecidido={cargar} onVer={setVer} />)}
+              {!t.visibles.length && <tr><td colSpan={cols.length + 1 + (esAdmin ? 1 : 0)} style={{ color: 'var(--muted)', padding: 8 }}>Ningún producto con esos filtros de columna.</td></tr>}</tbody>
           </table>
         </div>
       )}

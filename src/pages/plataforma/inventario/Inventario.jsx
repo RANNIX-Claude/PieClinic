@@ -14,6 +14,7 @@ import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
 import StatusBadge from '../../../components/ui/StatusBadge'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 import { colCosto, columnasVisibles, kpiValorInventario } from '../../../lib/plataforma/visibilidadCostos'
 import { useLectura, useProductos, useAccion, msgError, BadgeExist, etiquetaEstadoExist, PRIORIDAD_EXIST, TIPO_MOV, ACCION_LOTE, ESTADO_LOTE, SelectorProducto, num, qty } from './comun'
 
@@ -135,24 +136,37 @@ function Matriz({ productos, inv, sedesVista, nav }) {
       <div className="toolbar"><input style={{ minWidth: 300 }} placeholder="Buscar producto (ej. laca antimicótica)…" value={q} onChange={e => setQ(e.target.value)} /></div>
       {q.trim().length < 2 && <div style={{ color: 'var(--muted)', fontSize: 13 }}>Escribe al menos 2 letras del nombre, SKU o marca.</div>}
       {q.trim().length >= 2 && !hallados.length && <div style={{ color: 'var(--muted)', fontSize: 13 }}>Sin coincidencias.</div>}
-      {hallados.map(p => {
-        const filas = sedesVista.map(s => ({ s, i: inv.filas.find(i => i.producto_id === p.id && i.sede_id === s.id) }))
-        const totalE = filas.reduce((a, f) => a + num(f.i?.existencia), 0), totalM = filas.reduce((a, f) => a + num(f.i?.minimo), 0)
-        return (
-          <div key={p.id} style={{ marginTop: 12 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4, cursor: 'pointer' }} onClick={() => nav(`/inventario/producto/${p.id}`)}>{p.nombre} <small style={{ color: 'var(--muted)', fontWeight: 400 }}>{p.sku}</small></div>
-            <div className="tabla-wrap"><table>
-              <thead><tr><th>Sucursal</th><th style={{ textAlign: 'right' }}>Existencia</th><th style={{ textAlign: 'right' }}>Mínimo</th><th>Estado</th></tr></thead>
-              <tbody>
-                {filas.map(({ s, i }) => (
-                  <tr key={s.id}><td>{s.nombre}</td><td style={{ textAlign: 'right' }}>{i ? qty(i.existencia) : '—'}</td><td style={{ textAlign: 'right' }}>{i ? qty(i.minimo) : '—'}</td>
-                    <td>{i ? <BadgeExist estado={i.estado} /> : <span style={{ color: 'var(--muted)' }}>No se maneja en esta sede</span>}</td></tr>
-                ))}
-                <tr className="tot"><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>{qty(totalE)}</b></td><td style={{ textAlign: 'right' }}><b>{qty(totalM)}</b></td><td /></tr>
-              </tbody></table></div>
-          </div>
-        )
-      })}
+      {hallados.map(p => <MatrizProducto key={p.id} p={p} inv={inv} sedesVista={sedesVista} nav={nav} />)}
+    </div>
+  )
+}
+
+const COLS_MATRIZ = [
+  columna('sede', 'Sucursal', f => f.s.nombre),
+  columna('existencia', 'Existencia', f => (f.i ? num(f.i.existencia) : null), { align: 'right' }),
+  columna('minimo', 'Mínimo', f => (f.i ? num(f.i.minimo) : null), { align: 'right' }),
+  columna('estado', 'Estado', f => (f.i ? etiquetaEstadoExist(f.i.estado) : 'No se maneja en esta sede')),
+]
+
+function MatrizProducto({ p, inv, sedesVista, nav }) {
+  const filas = useMemo(() => sedesVista.map(s => ({ s, i: inv.filas.find(i => i.producto_id === p.id && i.sede_id === s.id) })), [sedesVista, inv.filas, p.id])
+  const t = useTablaOrdenable(filas, COLS_MATRIZ)
+  const totalE = filas.reduce((a, f) => a + num(f.i?.existencia), 0), totalM = filas.reduce((a, f) => a + num(f.i?.minimo), 0)
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+        <div style={{ fontWeight: 700, cursor: 'pointer' }} onClick={() => nav(`/inventario/producto/${p.id}`)}>{p.nombre} <small style={{ color: 'var(--muted)', fontWeight: 400 }}>{p.sku}</small></div>
+        <LimpiarTabla tabla={t.tabla} />
+      </div>
+      <div className="tabla-wrap"><table>
+        <thead><tr><ThCol t={t} k="sede" /><ThCol t={t} k="existencia" style={{ textAlign: 'right' }} /><ThCol t={t} k="minimo" style={{ textAlign: 'right' }} /><ThCol t={t} k="estado" /></tr></thead>
+        <tbody>
+          {t.visibles.map(({ s, i }) => (
+            <tr key={s.id}><td>{s.nombre}</td><td style={{ textAlign: 'right' }}>{i ? qty(i.existencia) : '—'}</td><td style={{ textAlign: 'right' }}>{i ? qty(i.minimo) : '—'}</td>
+              <td>{i ? <BadgeExist estado={i.estado} /> : <span style={{ color: 'var(--muted)' }}>No se maneja en esta sede</span>}</td></tr>
+          ))}
+          <tr className="tot"><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>{qty(totalE)}</b></td><td style={{ textAlign: 'right' }}><b>{qty(totalM)}</b></td><td /></tr>
+        </tbody></table></div>
     </div>
   )
 }

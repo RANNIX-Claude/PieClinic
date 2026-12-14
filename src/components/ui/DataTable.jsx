@@ -3,6 +3,7 @@ import { useMemo, useState, useEffect } from 'react'
 import { ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import LoadingSpinner from './LoadingSpinner'
 import EmptyState from './EmptyState'
+import { useOrdenFiltro, ThOrdenable, LimpiarTabla } from './EncabezadoOrdenable'
 import MenuExportar from './MenuExportar'
 import { useApp } from '../../context/AppContext'
 import { puedeExportar } from '../../lib/exportarPermiso'
@@ -39,18 +40,32 @@ export default function DataTable({
   const { rol } = useApp()
   exportar = exportar && puedeExportar(rol)   // Operario y Podólogo no exportan
 
-  useEffect(() => { setPagina(0) }, [busqueda, filtros, orden, filas.length])
+  // Orden y filtro por columna estilo Excel (flechas + embudo con lista de valores y rango numérico) en TODAS las columnas.
+  const colsOF = useMemo(() => columnas.map(c => ({
+    key: c.key, label: c.label, align: c.align, filtrable: c.filtrable !== false && c.sortable !== false, ayuda: c.ayuda,
+    valor: f => { const v = valorDe(c, f); return v == null || v === '' ? '(vacío)' : typeof v === 'number' ? v.toLocaleString('es-MX', { maximumFractionDigits: 2 }) : String(v) },
+    orden: f => { const v = valorDe(c, f); return v == null || v === '' ? null : v },
+  })), [columnas])
+  const tabla = useOrdenFiltro(colsOF)
+
+  useEffect(() => { setPagina(0) }, [busqueda, filtros, orden, filas.length, tabla.filtros, tabla.rangos, tabla.orden])
 
   const opciones = useMemo(() => Object.fromEntries(columnas.filter(c => c.filtro).map(c =>
     [c.key, [...new Set(filas.map(f => txt(valorDe(c, f))).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))])), [columnas, filas])
 
-  const visibles = useMemo(() => {
+  const baseCol = useMemo(() => {
     if (servidor) return filas
     let r = filas
     const q = busqueda.trim().toLowerCase()
     if (q) r = r.filter(f => columnas.some(c => txt(valorDe(c, f)).toLowerCase().includes(q)))
     for (const [k, v] of Object.entries(filtros)) if (v) { const c = columnas.find(x => x.key === k); r = r.filter(f => txt(valorDe(c, f)) === v) }
-    if (orden) {
+    return r
+  }, [filas, columnas, busqueda, filtros, servidor])
+
+  const visibles = useMemo(() => {
+    if (servidor) return filas
+    let r = tabla.aplicar(baseCol)
+    if (orden && !tabla.orden) {
       const c = columnas.find(x => x.key === orden.key), s = orden.dir === 'asc' ? 1 : -1
       r = [...r].sort((a, b) => {
         const x = valorDe(c, a), y = valorDe(c, b)
@@ -61,7 +76,7 @@ export default function DataTable({
       })
     }
     return r
-  }, [filas, columnas, busqueda, filtros, orden, servidor])
+  }, [filas, columnas, orden, servidor, tabla, baseCol])
 
   const total = servidor ? servidor.total ?? filas.length : visibles.length
   const pagActual = servidor ? servidor.pagina ?? 0 : pagina
@@ -83,12 +98,14 @@ export default function DataTable({
     criterios,
     (servidor ? servidor.buscar : busqueda)?.trim() && `búsqueda «${(servidor ? servidor.buscar : busqueda).trim()}»`,
     ...Object.entries(filtros).filter(([, v]) => v).map(([k, v]) => `${columnas.find(c => c.key === k)?.label ?? k}: ${v}`),
+    ...Object.entries(tabla.filtros).map(([k, set]) => `${columnas.find(c => c.key === k)?.label ?? k}: ${[...set].slice(0, 6).join(', ')}${set.size > 6 ? '…' : ''}`),
+    ...Object.entries(tabla.rangos).map(([k, r]) => `${columnas.find(c => c.key === k)?.label ?? k}: ${r.min ?? '…'} a ${r.max ?? '…'}`),
   ].filter(Boolean).join(' · ')
 
   const padY = compacto ? 6 : undefined
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-exportable>
-      {(buscador || exportar || acciones || Object.keys(opciones).length > 0) && (
+      {(buscador || exportar || acciones || tabla.hayCambios || Object.keys(opciones).length > 0) && (
         <div className="toolbar" style={{ padding: '12px 14px 0', marginBottom: 12 }}>
           {buscador && (
             <div style={{ position: 'relative' }}>
@@ -108,6 +125,7 @@ export default function DataTable({
           {Object.values(filtros).some(Boolean) && (
             <button type="button" className="btn sm ghost" onClick={() => setFiltros({})}><X size={12} style={{ verticalAlign: -2 }} /> Quitar filtros</button>
           )}
+          {!servidor && <LimpiarTabla tabla={tabla} />}
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
             {acciones}
             {exportar && (
@@ -128,7 +146,10 @@ export default function DataTable({
           <table>
             <thead>
               <tr>
-                {columnas.map(c => (
+                {columnas.map((c, i) => !servidor && c.label && c.sortable !== false ? (
+                  <ThOrdenable key={c.key} col={colsOF[i]} tabla={tabla} filasBase={baseCol} heredar
+                    style={{ width: c.ancho, padding: padY ? `${padY}px 14px` : undefined }} />
+                ) : (
                   <th key={c.key} onClick={() => alternarOrden(c)} style={{ textAlign: c.align ?? 'left', width: c.ancho, cursor: c.sortable === false ? 'default' : 'pointer', userSelect: 'none', padding: padY ? `${padY}px 14px` : undefined }}
                     aria-sort={orden?.key === c.key ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                     {c.label}

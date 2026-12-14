@@ -1,7 +1,7 @@
 // PRODUCTOS · Importar productos (solo propietario y Superadministrador, capacidad 'productos.importar').
 // Un archivo de Excel/CSV mantiene el catálogo sin pasar por Claude Code: (1) alta y actualización de productos y (2) actualización de precios de venta.
 // La llave es el ID del producto (SKU). Siempre se muestra primero la revisión fila por fila; nada se escribe hasta confirmar.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Upload, Download, FileSpreadsheet, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
@@ -14,6 +14,7 @@ import Tabs from '../../../components/ui/Tabs'
 import KPICard from '../../../components/ui/KPICard'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { msgError } from './comun'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const hoyISO = () => new Date().toISOString().slice(0, 10)
 
@@ -48,6 +49,24 @@ async function descargarPlantilla(nombre, plantilla) {
 }
 
 const ETIQ = { crear: ['Alta', 'bd v'], actualizar: ['Actualiza', 'bd a'], sin_cambios: ['Sin cambios', 'bd m'], error: ['Error', 'bd r'] }
+const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+const COLS_BASE = [
+  columna('fila', 'Fila', f => f.n, { align: 'left' }),
+  columna('id', 'ID producto', f => f.id),
+  columna('resultado', 'Resultado', f => ETIQ[f.accion]?.[0] ?? f.accion),
+]
+const COLS_CAT = [...COLS_BASE,
+  columna('nombre', 'Nombre', f => f.datos?.nombre),
+  columna('codigo', 'Código de barras', f => f.datos?.codigo_barras ?? f.datos?.cambio?.codigo_barras),
+  columna('precio', 'Precio', f => num(f.precio?.nuevo), { align: 'right' }),
+  columna('detalle', 'Detalle', f => f.error ?? (f.avisos?.length ? 'Con aviso' : f.cambios?.length ? 'Con cambios' : null)),
+]
+const COLS_PRE = [...COLS_BASE,
+  columna('nombre', 'Producto', f => f.nombre),
+  columna('actual', 'Actual', f => num(f.actual), { align: 'right' }),
+  columna('nuevo', 'Nuevo', f => num(f.nuevo), { align: 'right' }),
+  columna('detalle', 'Detalle', f => f.error ?? (f.avisos?.length ? 'Con aviso' : f.cambios?.length ? 'Con cambios' : null)),
+]
 const Chip = ({ a }) => <span className={ETIQ[a][1]}>{ETIQ[a][0]}</span>
 
 export default function ImportarProductos() {
@@ -118,7 +137,9 @@ function Asistente({ modo }) {
     res.fallas.length ? toast.error(`${res.ok} aplicadas, ${res.fallas.length} con falla`) : toast.success(`${res.ok} filas aplicadas`)
   }
 
-  const filas = plan ? plan.filas.filter(f => !soloProblemas || f.accion === 'error' || f.avisos?.length) : []
+  const filas = useMemo(() => (plan ? plan.filas.filter(f => !soloProblemas || f.accion === 'error' || f.avisos?.length) : []), [plan, soloProblemas])
+  const cols = esCat ? COLS_CAT : COLS_PRE
+  const t = useTablaOrdenable(filas, cols)
   const plantilla = esCat ? PLANTILLA_CATALOGO : PLANTILLA_PRECIOS
   return (
     <div>
@@ -158,10 +179,11 @@ function Asistente({ modo }) {
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
             <button className="btn" disabled={ocupado || !(plan.resumen.crear + plan.resumen.actualizar)} onClick={aplicar}>{ocupado ? 'Aplicando…' : `Aplicar ${plan.resumen.crear + plan.resumen.actualizar} cambios`}</button>
             <label style={{ fontSize: 13 }}><input type="checkbox" checked={soloProblemas} onChange={e => setSoloProblemas(e.target.checked)} /> Ver solo errores y avisos</label>
+            <LimpiarTabla tabla={t.tabla} />
           </div>
           <div className="tabla-wrap"><table>
-            <thead><tr><th>Fila</th><th>ID producto</th><th>Resultado</th>{esCat ? <><th>Nombre</th><th>Código de barras</th><th className="num">Precio</th></> : <><th>Producto</th><th className="num">Actual</th><th className="num">Nuevo</th></>}<th>Detalle</th></tr></thead>
-            <tbody>{filas.map(f => (
+            <thead><tr>{cols.map(c => <ThCol key={c.key} t={t} k={c.key} className={c.align === 'right' ? 'num' : undefined} />)}</tr></thead>
+            <tbody>{t.visibles.map(f => (
               <tr key={f.n}>
                 <td>{f.n}</td><td><code>{f.id}</code></td><td><Chip a={f.accion} /></td>
                 {esCat
@@ -173,7 +195,7 @@ function Asistente({ modo }) {
                   {f.avisos?.map((a, i) => <div key={i} style={{ color: 'var(--amber, #b45309)' }}><AlertTriangle size={12} style={{ verticalAlign: -1 }} /> {a}</div>)}
                 </td>
               </tr>))}
-              {!filas.length && <tr><td colSpan={7} className="text-muted">Nada que mostrar con este filtro.</td></tr>}
+              {!t.visibles.length && <tr><td colSpan={7} className="text-muted">Nada que mostrar con este filtro.</td></tr>}
             </tbody>
           </table></div>
         </>

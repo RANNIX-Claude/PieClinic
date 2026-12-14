@@ -14,6 +14,7 @@ import KPICard from '../../../components/ui/KPICard'
 import MenuExportar from '../../../components/ui/MenuExportar'
 import { msgError } from './comun'
 import DetalleDiferencia from './DetalleDiferencia'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 const corto = n => String(n ?? '').replace(/^Pie Clinic\s*/i, '')
 
@@ -66,9 +67,16 @@ export default function SaneamientoCatalogo() {
     return { columnas, filas: out }
   }
 
+  // Las columnas cambian por sección: la llave lleva la sección para que un filtro no se aplique a la columna equivocada.
+  const datos = useMemo(() => renglones(abierta), [rep, abierta, nombreSede])   // eslint-disable-line react-hooks/exhaustive-deps
+  const filasTabla = useMemo(() => datos.filas.map((r, i) => ({ r, prod: datos.prods?.[i] })), [datos])
+  const colsTabla = useMemo(() => datos.columnas.map((c, j) => columna(`${abierta}_${j}`, c, x => x.r[j], c === 'Precio' ? { align: 'right', texto: v => (typeof v === 'number' ? moneda(v) : String(v)) } : {})), [datos, abierta])
+  const t = useTablaOrdenable(filasTabla, colsTabla)
+  const limpiarTabla = t.tabla.limpiar
+  useEffect(() => { limpiarTabla() }, [abierta, limpiarTabla])
+
   if (error) return <div className="card" style={{ color: 'var(--red)' }}>{error}</div>
   const sec = SECCIONES.find(s => s.k === abierta)
-  const datos = renglones(abierta)
   return (
     <div className="pagina">
       <PageHeader titulo="Reporte de saneamiento del catálogo" subtitulo="Todo lo que hay que corregir en lo capturado, en un solo reporte. Dé clic en un renglón: abre la cédula con las fotografías y ahí mismo se corrige o elimina el registro." />
@@ -88,18 +96,20 @@ export default function SaneamientoCatalogo() {
         </div>
         <div className="card">
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-            <h3 style={{ margin: 0 }}>{sec.t} ({datos.filas.length})</h3>
+            <h3 style={{ margin: 0 }}>{sec.t} ({t.tabla.hayCambios ? `${t.visibles.length} de ${datos.filas.length}` : datos.filas.length})</h3>
+            <LimpiarTabla tabla={t.tabla} />
             <span style={{ fontSize: 13, color: 'var(--muted)', flex: 1 }}>{sec.d}</span>
             <MenuExportar obtener={() => datos} nombre={`saneamiento_${abierta}`} entidad="productos" titulo={`Saneamiento · ${sec.t}`} deshabilitado={!datos.filas.length} />
           </div>
           {!datos.filas.length ? <div style={{ textAlign: 'center', color: 'var(--muted)' }}>Nada que corregir en esta sección.</div> : (
             <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
-              <thead><tr style={{ textAlign: 'left' }}>{datos.columnas.map(c => <th key={c}>{c}</th>)}</tr></thead>
-              <tbody>{datos.filas.slice(0, 500).map((r, i) => (
-                <tr key={i} onClick={() => datos.prods?.[i] && setVer(datos.prods[i])} title="Abrir la cédula con fotos para validar y corregir" style={{ borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top', cursor: 'pointer' }}>
+              <thead><tr style={{ textAlign: 'left' }}>{colsTabla.map(c => <ThCol key={c.key} t={t} k={c.key} />)}</tr></thead>
+              <tbody>{t.visibles.slice(0, 500).map(({ r, prod }, i) => (
+                <tr key={i} onClick={() => prod && setVer(prod)} title="Abrir la cédula con fotos para validar y corregir" style={{ borderTop: '1px solid var(--border, #e5e7eb)', verticalAlign: 'top', cursor: 'pointer' }}>
                   {r.map((v, j) => <td key={j} style={{ fontWeight: /Corrección/.test(datos.columnas[j]) ? 700 : undefined, color: /Corrección/.test(datos.columnas[j]) ? '#15803d' : undefined }}>{typeof v === 'number' && datos.columnas[j] === 'Precio' ? moneda(v) : String(v ?? '')}</td>)}
-                </tr>))}</tbody>
-            </table>{datos.filas.length > 500 && <div style={{ fontSize: 12, color: 'var(--muted)', padding: 8 }}>Se muestran 500; la exportación lleva las {datos.filas.length}.</div>}</div>)}
+                </tr>))}
+                {!t.visibles.length && <tr><td colSpan={colsTabla.length} style={{ color: 'var(--muted)', padding: 8 }}>Ningún renglón con esos filtros de columna.</td></tr>}</tbody>
+            </table>{t.visibles.length > 500 && <div style={{ fontSize: 12, color: 'var(--muted)', padding: 8 }}>Se muestran 500 de {t.visibles.length}; la exportación lleva las {datos.filas.length}.</div>}</div>)}
         </div>
       </>}
       {ver && <DetalleDiferencia f={ver} sedesNombre={Object.fromEntries((sedes ?? []).map(s => [s.id, s.nombre]))} onCerrar={() => setVer(null)} onCorregido={() => { setVer(null); cargar() }} />}

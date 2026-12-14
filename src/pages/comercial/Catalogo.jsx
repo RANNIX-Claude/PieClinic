@@ -35,10 +35,28 @@ import CriteriosProductos from './componentes/CriteriosProductos'
 import VistasProductos from './componentes/VistasProductos'
 import ComboCatalogo from '../../components/ui/ComboCatalogo'
 import { CAT_TALLA, CAT_COLOR } from '../../lib/catalogosClinica'
+import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../components/ui/EncabezadoOrdenable'
 
 const SIN = []
 const TIPOS_PRECIO = [['fijo', 'Fijo'], ['desde', 'Desde'], ['por_unidad', 'Por unidad'], ['a_valorar', 'A valorar'], ['gratis', 'Gratis']]
 const ETQ_TIPO = Object.fromEntries(TIPOS_PRECIO)
+const COLS_HIST = [
+  columna('desde', 'Vigente desde', p => p.vigente_desde, { texto: v => fecha(v) }),
+  columna('hasta', 'Hasta', p => p.vigente_hasta ?? null, { texto: v => fecha(v) }),
+  columna('sede', 'Sucursal', p => p.sede_nombre ?? 'Todas (lista)'),
+  columna('tipo', 'Tipo', p => ETQ_TIPO[p.tipo_precio] ?? p.tipo_precio),
+  columna('precio', 'Precio', p => p.precio == null ? null : Number(p.precio), { align: 'right' }),
+  columna('motivo', 'Motivo', p => p.motivo),
+  columna('cambio', 'Cambió', p => p.creado_por_nombre),
+  columna('cambiado', 'Fecha de cambio', p => p.cambiado_en, { texto: v => fecha(v) }),
+]
+const COLS_IMPORT = [
+  columna('cod', 'Código', f => f.cod),
+  columna('nombre', 'Concepto', f => f.nombre),
+  columna('monto', 'Precio', f => f.monto != null && Number.isFinite(f.monto) ? f.monto : null, { align: 'right' }),
+  columna('desde', 'Desde', f => f.desde, { texto: v => fecha(v) }),
+  columna('resultado', 'Resultado', f => f.error ?? 'OK'),
+]
 const IVA = [['exento', 'Exento'], ['16', '16 %'], ['tasa0', 'Tasa 0 %']]
 const CATEGORIAS = ['Quiropodia', 'Ungueal', 'Pie en riesgo', 'Biomecánica', 'Domicilio', 'General']
 
@@ -254,12 +272,14 @@ export function EditorProducto({ productoId, onClose, onListo }) {
 
 function Historial({ item, onClose }) {
   const h = useLeer('hist-item', 'prp_precios_historial', { sedeCol: false, filtros: { item_id: item.id }, orden: { columna: 'vigente_desde', asc: false }, limite: 200 })
+  const t = useTablaOrdenable(h.filas, COLS_HIST)
   return (
     <Modal open onClose={onClose} size="wide" title={`Histórico de precios · ${item.nombre}`} footer={<button className="btn o" onClick={onClose}>Cerrar</button>}>
       <AvisoError error={h.error} />
-      <table><thead><tr><th>Vigente desde</th><th>Hasta</th><th>Sucursal</th><th>Tipo</th><th className="num">Precio</th><th>Motivo</th><th>Cambió</th><th>Fecha de cambio</th></tr></thead>
-        <tbody>{h.filas.map(p => <tr key={p.id}><td>{fecha(p.vigente_desde)}</td><td>{p.vigente_hasta ? fecha(p.vigente_hasta) : <b>vigente</b>}</td><td>{p.sede_nombre ?? 'Todas (lista)'}</td><td>{ETQ_TIPO[p.tipo_precio]}</td><td className="num">{moneda(p.precio)}</td><td>{p.motivo}</td><td>{p.creado_por_nombre}</td><td>{fecha(p.cambiado_en)}</td></tr>)}
-          {!h.cargando && !h.filas.length && <tr><td colSpan={8} className="text-muted">Sin versiones de precio.</td></tr>}</tbody></table>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}><LimpiarTabla tabla={t.tabla} /></div>
+      <table><thead><tr>{COLS_HIST.map(c => <ThCol key={c.key} t={t} k={c.key} className={c.align === 'right' ? 'num' : undefined} />)}</tr></thead>
+        <tbody>{t.visibles.map(p => <tr key={p.id}><td>{fecha(p.vigente_desde)}</td><td>{p.vigente_hasta ? fecha(p.vigente_hasta) : <b>vigente</b>}</td><td>{p.sede_nombre ?? 'Todas (lista)'}</td><td>{ETQ_TIPO[p.tipo_precio]}</td><td className="num">{moneda(p.precio)}</td><td>{p.motivo}</td><td>{p.creado_por_nombre}</td><td>{fecha(p.cambiado_en)}</td></tr>)}
+          {!h.cargando && !t.visibles.length && <tr><td colSpan={8} className="text-muted">{h.filas.length ? 'Sin resultados con los filtros de columna.' : 'Sin versiones de precio.'}</td></tr>}</tbody></table>
     </Modal>
   )
 }
@@ -441,6 +461,7 @@ function ImportarPrecios({ servicios, productos, onListo }) {
   const [texto, setTexto] = useState('')
   const [filas, setFilas] = useState(null)
   const [ocupado, setOcupado] = useState(false)
+  const t = useTablaOrdenable(filas, COLS_IMPORT)
   const revisar = async () => {
     const todos = await leer('precios', { sedeCol: false, limite: 10000 })
     const out = texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean).filter(l => !/^codigo|^sku/i.test(l)).map((l, i) => {
@@ -469,7 +490,8 @@ function ImportarPrecios({ servicios, productos, onListo }) {
       <div className="text-muted" style={{ fontSize: 12.5, marginBottom: 6 }}>Pega una lista con columnas <code>código o SKU, precio, vigente desde (AAAA-MM-DD, opcional), motivo (opcional)</code>. Cada fila crea una versión nueva de precio de lista; nada se sobrescribe.</div>
       <textarea rows={7} style={{ width: '100%', fontFamily: 'monospace' }} value={texto} onChange={e => { setTexto(e.target.value); setFilas(null) }} placeholder={'SV-001, 420, 2026-11-01, Ajuste anual\nPF-CR-020, 260'} />
       <div style={{ margin: '8px 0', display: 'flex', gap: 8 }}><button className="btn o" disabled={!texto.trim()} onClick={revisar}>Revisar</button>{filas && <button className="btn" disabled={ocupado || !filas.some(f => !f.error)} onClick={importar}>Importar {filas.filter(f => !f.error).length} válidos</button>}</div>
-      {filas && <table><thead><tr><th>Código</th><th>Concepto</th><th className="num">Precio</th><th>Desde</th><th>Resultado</th></tr></thead><tbody>{filas.map(f => <tr key={f.i}><td>{f.cod}</td><td>{f.nombre ?? '—'}</td><td className="num">{f.monto != null ? moneda(f.monto) : '—'}</td><td>{f.desde ? fecha(f.desde) : '—'}</td><td>{f.error ? <span className="text-red">{f.error}</span> : <span className="text-green">OK</span>}</td></tr>)}</tbody></table>}
+      {filas && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}><LimpiarTabla tabla={t.tabla} /></div>}
+      {filas && <table><thead><tr>{COLS_IMPORT.map(c => <ThCol key={c.key} t={t} k={c.key} className={c.align === 'right' ? 'num' : undefined} />)}</tr></thead><tbody>{t.visibles.map(f => <tr key={f.i}><td>{f.cod}</td><td>{f.nombre ?? '—'}</td><td className="num">{f.monto != null ? moneda(f.monto) : '—'}</td><td>{f.desde ? fecha(f.desde) : '—'}</td><td>{f.error ? <span className="text-red">{f.error}</span> : <span className="text-green">OK</span>}</td></tr>)}</tbody></table>}
     </div>
   )
 }
