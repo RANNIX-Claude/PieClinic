@@ -3,7 +3,7 @@
 // (existencia = lo contado) y se puede cobrar. Solo Administración cambia el precio; un provisional se completa aquí y queda activo.
 import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { CheckCircle2, Image as ImagenIcono } from 'lucide-react'
+import { CheckCircle2, Image as ImagenIcono, Trash2 } from 'lucide-react'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
@@ -35,6 +35,7 @@ export default function ValidarCaptura({ fila, esAdmin, onClose, onValidado, onM
   const conteoAbierto = ['borrador', 'capturado'].includes(fila.conteo_estado)
   const [f, setF] = useState(null)
   const [ocupado, setOcupado] = useState(false)
+  const [borrar, setBorrar] = useState(null)   // { id, motivo }: registro que se va a eliminar
   const lineas = useLeer('cat-lineas-prod', 'prp_productos', { sedeCol: false, columnas: 'categoria', limite: 10000 })
   const categorias = useMemo(() => [...new Set(lineas.filas.map(x => x.categoria).filter(c => c && c !== 'Por clasificar'))].sort((a, b) => a.localeCompare(b, 'es')), [lineas.filas])
   const provisional = fila.producto_estado === 'provisional'
@@ -65,6 +66,20 @@ export default function ValidarCaptura({ fila, esAdmin, onClose, onValidado, onM
     toast.success(`Piezas corregidas: ${num(c.cantidad)} → ${v}${fila.aplicado ? '. Ya estaba validado: vuelve a validar para que la existencia tome las piezas nuevas.' : ''}`)
     setRecarga(n => n + 1)
     onCorregido?.()
+  }
+
+  // Eliminar UN registro de captura (dato de prueba o equivocado), no el producto: inv_captura_eliminar (431) borra la captura y su
+  // precio propuesto pendiente de esa sucursal, con copia en la bitácora. Solo administrador y mientras el conteo no se haya aplicado.
+  const eliminar = async c => {
+    setOcupado(true)
+    const { data, error } = await rpc('inv_captura_eliminar', { p_captura: c.id, p_motivo: borrar.motivo.trim() })
+    setOcupado(false)
+    if (error) return toast.error(msgError(error))
+    toast.success(`Registro de ${c.persona} eliminado (${num(c.cantidad)} pza(s)); queda copia en la bitácora`)
+    setBorrar(null)
+    onCorregido?.()
+    if (caps.length <= 1) return onClose()
+    setRecarga(n => n + 1)
   }
 
   const cam = k => e => setF(x => ({ ...x, [k]: e.target.value }))
@@ -112,8 +127,17 @@ export default function ValidarCaptura({ fila, esAdmin, onClose, onValidado, onM
                   <span style={{ fontSize: 12.5 }}>pza(s)</span>
                   {conteoAbierto && String(num(c.cantidad)) !== String(pzas[c.id]) && (
                     <button className="btn sm" disabled={ocupado} onClick={() => guardarPiezas(c)}>Guardar piezas</button>)}
+                  {esAdmin && conteoAbierto && borrar?.id !== c.id && (
+                    <button className="btn sm o" style={{ color: '#b91c1c', marginLeft: 'auto' }} disabled={ocupado} onClick={() => setBorrar({ id: c.id, motivo: '' })}><Trash2 size={13} style={{ verticalAlign: -2 }} /> Eliminar registro</button>)}
+                  {borrar?.id === c.id && (
+                    <div style={{ flexBasis: '100%', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: 8 }}>
+                      <b style={{ color: '#b91c1c', fontSize: 13 }}>¿Eliminar este registro de {c.persona} ({num(c.cantidad)} pza(s))? El producto sigue en el catálogo.</b>
+                      <input aria-label="Motivo" autoFocus placeholder="Motivo (obligatorio): captura de prueba, duplicado…" value={borrar.motivo} onChange={e => setBorrar(b => ({ ...b, motivo: e.target.value }))} style={{ flex: 1, minWidth: 220 }} />
+                      <button className="btn sm" style={{ background: '#b91c1c', borderColor: '#b91c1c' }} disabled={ocupado || borrar.motivo.trim().length < 3} onClick={() => eliminar(c)}>Sí, eliminar</button>
+                      <button className="btn sm o" disabled={ocupado} onClick={() => setBorrar(null)}>No</button>
+                    </div>)}
                 </div>))}
-              <div className="hint">{conteoAbierto ? 'Corrige aquí la cantidad contada (no el producto ni su existencia): queda en la bitácora. Si el renglón ya estaba validado, vuelve a validarlo para que la existencia tome las piezas nuevas.' : 'El conteo de esta sucursal ya se aplicó: la cantidad se ajusta con un ajuste de inventario.'}</div>
+              <div className="hint">{conteoAbierto ? 'Corrige aquí la cantidad contada (no el producto ni su existencia), o elimina un registro de prueba o equivocado: queda en la bitácora. Si el renglón ya estaba validado, vuelve a validarlo para que la existencia tome las piezas nuevas.' : 'El conteo de esta sucursal ya se aplicó: la cantidad se ajusta con un ajuste de inventario.'}</div>
             </div>)}
           <FormField label="Nombre" required value={f.nombre} onChange={cam('nombre')} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
