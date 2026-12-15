@@ -342,6 +342,14 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
   const [precio, setPrecio] = useState(() => { const visto = lev?.find(x => x.precio_observado != null); return { monto: visto ? String(visto.precio_observado) : '', desde: hoyISO(), motivo: visto ? 'Alta inicial' : 'Ajuste', sede: '' } })   // con levantamiento: precio visto sugerido
   const [guardando, setGuardando] = useState(false)
   const precios = useLeer('precios-item', 'precios', { sedeCol: false, filtros: esServ ? { servicio_id: id } : { producto_id: id }, orden: { columna: 'vigente_desde', asc: false }, limite: 200 }, !!id)
+  // El precio que vio el inventarista solo se sugiere si es POSTERIOR al precio vigente: si Administración ya fijó el precio después
+  // de la captura, el campo queda vacío (antes volvía a ofrecer el precio viejo y parecía que el cambio no se había guardado).
+  useEffect(() => {
+    if (!lev?.length || !precios.filas.length) return
+    const ultimaCaptura = Math.max(...lev.filter(x => x.precio_observado != null).map(x => new Date(x.hora).getTime()))
+    const vig = precios.filas.find(p => p.sede_id == null && situacionPrecio(p) === 'vigente')
+    if (vig && new Date(vig.created_at).getTime() > ultimaCaptura) setPrecio(p => (p.motivo === 'Alta inicial' ? { ...p, monto: '', motivo: 'Ajuste' } : p))
+  }, [precios.filas.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const vigenteLista = precios.filas.find(p => !p.sede_id && situacionPrecio(p) === 'vigente')
 
   const guardarItem = async () => {
@@ -377,7 +385,18 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
     if (precio.monto === '' || !(Number(precio.monto) >= 0)) return toast.error('Captura el precio (con IVA incluido)')
     const desde = programado ? precio.desde : (precio.desde > hoyISO() ? hoyISO() : precio.desde)
     if (programado && desde <= hoyISO()) return toast.error('Para programar elige una fecha futura')
-    const v = nuevaVersionPrecio(precios.filas.filter(p => (p.sede_id ?? null) === (precio.sede || null)), { vigente_desde: desde, precio: precio.monto, sede_id: precio.sede || null, tipo_precio: esServ ? f.tipo_precio : 'fijo', motivo: precio.motivo || 'Ajuste' })
+    const mismos = precios.filas.filter(p => (p.sede_id ?? null) === (precio.sede || null))
+    // Ya hay una versión que empieza ese mismo día (p. ej. se cambió el precio hoy y se vuelve a cambiar): se CORRIGE esa versión
+    // (precio_corregir_mismo_dia, migración 438) en vez de fallar con «vigencia traslapada». Las versiones pasadas no se tocan.
+    const delDia = mismos.find(p => p.vigente_desde === desde)
+    if (delDia) {
+      const r = await rpc('precio_corregir_mismo_dia', { p_precio_id: delDia.id, p_precio: Number(precio.monto), p_motivo: precio.motivo || 'Corrección del mismo día' })
+      if (r.error) return toast.error(textoError(r.error))
+      toast.success(r.data?.sin_cambio ? `El precio ya era ${moneda(Number(precio.monto))}` : `Precio corregido: ${moneda(Number(delDia.precio))} → ${moneda(Number(precio.monto))} (desde ${desde.split('-').reverse().join('/')})`)
+      setPrecio(p => ({ ...p, monto: '' })); precios.refetch(); onListo()
+      return
+    }
+    const v = nuevaVersionPrecio(mismos, { vigente_desde: desde, precio: precio.monto, sede_id: precio.sede || null, tipo_precio: esServ ? f.tipo_precio : 'fijo', motivo: precio.motivo || 'Ajuste' })
     if (!v.ok) return toast.error(v.error)
     const fila = { item_tipo: esServ ? 'servicio' : 'producto', ...(esServ ? { servicio_id: id } : { producto_id: id }), sede_id: v.nueva.sede_id, vigente_desde: v.nueva.vigente_desde, precio: v.nueva.precio, tipo_precio: v.nueva.tipo_precio, motivo: v.nueva.motivo }
     if (await ejecutar(insertar('precios', fila), programado ? 'Cambio de precio programado' : 'Nueva versión de precio guardada (el anterior queda en el histórico)')) { setPrecio(p => ({ ...p, monto: '' })); precios.refetch(); onListo() }
