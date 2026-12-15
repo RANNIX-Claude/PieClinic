@@ -5,6 +5,7 @@ import { leer, insertar } from '../../../lib/api'
 import { useApp } from '../../../context/AppContext'
 import { leerSnapshot } from '../../../lib/offline/almacen'
 import { telefono } from '../../../lib/formato'
+import { terminoServidor, coincideCliente } from '../../../lib/comercial/buscarCliente'
 
 const campo = { width: '100%', padding: '8px 10px', fontSize: 14, border: '1.5px solid var(--accent)', borderRadius: 8, background: '#fff' }   // campos del alta rápida con su contorno bien marcado
 
@@ -35,12 +36,12 @@ export default function PacienteBuscador({ valor, onElegir, placeholder = 'Busca
         const copia = (await leerSnapshot('pacientes-min')) ?? []
         const t = texto.trim().toLowerCase()
         setBuscando(false); setError(null)
-        setRes(copia.filter(p => `${p.nombre_completo ?? ''} ${p.telefono_celular ?? ''} ${p.numero_expediente ?? ''}`.toLowerCase().includes(t)).sort((a, b) => String(a.nombre_completo ?? '').localeCompare(String(b.nombre_completo ?? ''), 'es')).slice(0, listando ? 30 : 8))
+        setRes(copia.filter(p => coincideCliente(p, t)).sort((a, b) => String(a.nombre_completo ?? '').localeCompare(String(b.nombre_completo ?? ''), 'es')).slice(0, listando ? 30 : 8))
         return
       }
-      const r = await leer('prp_pacientes', { sedeCol: false, ...(listando ? {} : { buscar: { columnas: ['nombre', 'apellido_paterno', 'apellido_materno', 'telefono_celular', 'numero_expediente'], texto } }), orden: [{ columna: 'nombre', asc: true }, { columna: 'apellido_paterno', asc: true }], limite: listando ? 30 : 8,
+      const r = await leer('prp_pacientes', { sedeCol: false, ...(listando ? {} : { buscar: { columnas: ['nombre', 'apellido_paterno', 'apellido_materno', 'telefono_celular', 'numero_expediente'], texto: terminoServidor(texto) } }), orden: [{ columna: 'nombre', asc: true }, { columna: 'apellido_paterno', asc: true }], limite: listando ? 30 : 60,
         columnas: 'id,nombre,apellido_paterno,apellido_materno,nombre_completo,telefono_celular,numero_expediente,fecha_nacimiento,es_menor,tiene_datos_fiscales,tipo_registro' })
-      setBuscando(false); setError(r.error?.message ?? null); setRes(r.data)
+      setBuscando(false); setError(r.error?.message ?? null); setRes(listando ? r.data : (r.data ?? []).filter(p => coincideCliente(p, texto)).slice(0, 8))
     }, 300)
     return () => clearTimeout(id)
   }, [texto, listando])

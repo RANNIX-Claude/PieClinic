@@ -24,25 +24,45 @@ export const esVistaInexistente = e =>
  *   pagina   0-based; tamano (por defecto 25); contar = true pide el total
  *   columnas 'col1,col2' (por defecto '*'); limite = N sin paginar
  */
+// El servidor (PostgREST de Supabase) devuelve como máximo 1,000 filas por consulta, aunque se pida más. Un `limite` mayor se trae en tandas de 1,000
+// (antes Caja pedía 5,000 productos y recibía solo los primeros 1,000 en orden alfabético: el resto no se podía escanear ni buscar).
+export const MAX_FILAS_SERVIDOR = 1000
+
 export async function leer(vista, o = {}) {
   const { sedeId, sedeCol = 'sede_id', filtros = {}, buscar, orden, pagina, tamano = 25, contar = false, columnas = '*', limite } = o
-  let q = supabase.from(vista).select(columnas, contar ? { count: 'exact' } : undefined)
-  if (sedeCol) {
-    if (sedeId) q = q.eq(sedeCol, sedeId)
-    else if (ctx.sedesUsuario?.length) q = q.in(sedeCol, ctx.sedesUsuario) // «todas» = todas las asignadas
+  const armar = (conteo) => {
+    let q = supabase.from(vista).select(columnas, conteo ? { count: 'exact' } : undefined)
+    if (sedeCol) {
+      if (sedeId) q = q.eq(sedeCol, sedeId)
+      else if (ctx.sedesUsuario?.length) q = q.in(sedeCol, ctx.sedesUsuario) // «todas» = todas las asignadas
+    }
+    for (const [col, v] of Object.entries(filtros)) {
+      if (v === undefined || v === null || v === '') continue
+      if (Array.isArray(v)) q = q.in(col, v)
+      else if (typeof v === 'object') {
+        for (const [op, val] of Object.entries(v)) q = q[op](col, val)
+      } else q = q.eq(col, v)
+    }
+    if (buscar?.texto?.trim() && buscar.columnas?.length) {
+      const t = buscar.texto.trim().replace(/[,()%]/g, ' ')
+      q = q.or(buscar.columnas.map(c => `${c}.ilike.%${t}%`).join(','))
+    }
+    for (const ord of [].concat(orden ?? [])) q = q.order(ord.columna, { ascending: ord.asc !== false })
+    return q
   }
-  for (const [col, v] of Object.entries(filtros)) {
-    if (v === undefined || v === null || v === '') continue
-    if (Array.isArray(v)) q = q.in(col, v)
-    else if (typeof v === 'object') {
-      for (const [op, val] of Object.entries(v)) q = q[op](col, val)
-    } else q = q.eq(col, v)
+  if (pagina == null && limite > MAX_FILAS_SERVIDOR) {
+    const filas = []; let total = null
+    for (let desde = 0; desde < limite; desde += MAX_FILAS_SERVIDOR) {
+      const hasta = Math.min(desde + MAX_FILAS_SERVIDOR, limite) - 1
+      const { data, error, count } = await armar(contar && desde === 0).range(desde, hasta)
+      if (error) return { data: filas, error, count: total }
+      if (desde === 0) total = count ?? null
+      filas.push(...(data ?? []))
+      if ((data ?? []).length < hasta - desde + 1) break
+    }
+    return { data: filas, error: null, count: total }
   }
-  if (buscar?.texto?.trim() && buscar.columnas?.length) {
-    const t = buscar.texto.trim().replace(/[,()%]/g, ' ')
-    q = q.or(buscar.columnas.map(c => `${c}.ilike.%${t}%`).join(','))
-  }
-  for (const ord of [].concat(orden ?? [])) q = q.order(ord.columna, { ascending: ord.asc !== false })
+  let q = armar(contar)
   if (pagina != null) q = q.range(pagina * tamano, pagina * tamano + tamano - 1)
   else if (limite) q = q.limit(limite)
   const { data, error, count } = await q

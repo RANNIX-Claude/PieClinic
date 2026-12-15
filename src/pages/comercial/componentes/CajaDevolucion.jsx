@@ -8,10 +8,11 @@ import Modal from '../../../components/ui/Modal'
 import { useApp } from '../../../context/AppContext'
 import { moneda } from '../../../lib/formato'
 import {
-  DESTINOS_DEVOLUCION, lineasDevolucion, devolverTicket, seleccionDevolucion, payloadLineas, repartoDevolucion, requiereClave, validarDevolucion, etiquetaDestino,
+  DESTINOS_DEVOLUCION, lineasDevolucion, ligarClienteTicket, devolverTicket, seleccionDevolucion, payloadLineas, repartoDevolucion, requiereClave, validarDevolucion, etiquetaDestino,
 } from '../../../lib/comercial/monedero'
 import { textoError } from './comun'
 import { imprimirDevolucionDe } from './ticketDatos'
+import PacienteBuscador from './PacienteBuscador'
 
 export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
   const { perfil, organizacion, sedeActiva } = useApp()
@@ -26,6 +27,8 @@ export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
   const [error, setError] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const [hecho, setHecho] = useState(null)
+  const [ligando, setLigando] = useState(false)     // ticket sin cliente: buscar o registrar al cliente para abonarle al monedero
+  const [recarga, setRecarga] = useState(0)
 
   useEffect(() => {
     if (!venta?.id) return
@@ -38,7 +41,17 @@ export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
       setDestino(data?.venta?.paciente_id ? 'monedero' : 'efectivo')
     })
     return () => { vivo = false }
-  }, [venta?.id])
+  }, [venta?.id, recarga])
+
+  async function ligarCliente(p) {
+    if (!p?.id) return
+    setOcupado(true)
+    const { data, error: err } = await ligarClienteTicket(venta.id, p.id, 'Devolución al monedero: el cliente se registró después de comprar como cliente general')
+    setOcupado(false)
+    if (err) return toast.error(textoError(err))
+    toast.success(`Ticket ligado a ${data?.nombre ?? 'el cliente'}: ya puede recibir su devolución en el monedero`)
+    setLigando(false); setRecarga(n => n + 1)
+  }
   useEffect(() => { setAutorizador(a => a || params?.autorizadores?.[0]?.id || '') }, [params])
 
   const v = d?.venta
@@ -129,6 +142,14 @@ export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
                     <span><b>{nombre}</b><span className="text-muted" style={{ display: 'block', fontSize: 12 }}>{k === 'monedero' && sinCliente ? 'El ticket no tiene cliente.' : ayuda}</span></span>
                   </label>))}
               </div>
+              {sinCliente && (
+                <div data-testid="ligar-cliente" style={{ marginTop: 8, padding: 8, border: '1px dashed var(--border, #ccc)', borderRadius: 8, fontSize: 12.5 }}>
+                  {!ligando
+                    ? <><span className="text-muted">Se cobró como cliente general. Para abonar al monedero, primero se registra el cliente. </span>
+                        <button type="button" className="btn o sm" style={{ marginTop: 4 }} onClick={() => setLigando(true)} disabled={ocupado}><Wallet size={14} /> Registrar o buscar cliente</button></>
+                    : <><div className="text-muted" style={{ marginBottom: 4 }}>Búscalo o dalo de alta (nombre y teléfono); el ticket quedará a su nombre.</div>
+                        <PacienteBuscador autoFocus onElegir={ligarCliente} deshabilitado={ocupado} /></>}
+                </div>)}
               {total > 0 && (
                 <div className="text-muted" style={{ fontSize: 12.5, marginTop: 6 }}>
                   {reparto.monedero > 0 && <div>{moneda(reparto.monedero)} → monedero del cliente{destino !== 'monedero' ? ' (esa parte se pagó con monedero)' : ''}</div>}

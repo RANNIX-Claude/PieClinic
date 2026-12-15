@@ -49,7 +49,7 @@ def nota_papel(n, rnd):
     d.rectangle([0, 0, W, 150], fill=(246, 240, 252, 255))
     d.text((40, 30), "PIE CLINIC", font=IMPRESO(54), fill=MORADO)
     d.text((42, 92), "Podología · Ortopedia · Calzado especial", font=IMPRESO_N(22), fill=(120, 100, 150))
-    d.text((W - 40, 34), "NOTA DE VENTA", font=IMPRESO(26), fill=MORADO, anchor="ra")
+    d.text((W - 40, 34), n.get("titulo") or "NOTA DE VENTA", font=IMPRESO(26), fill=MORADO, anchor="ra")
     d.text((W - 40, 72), "No.", font=IMPRESO_N(22), fill=(150, 40, 40), anchor="ra")
     d.text((W - 40, 98), n["folio"], font=FOLIO(40), fill=(190, 30, 30), anchor="ra")
     # campos
@@ -73,10 +73,11 @@ def nota_papel(n, rnd):
     d.text((600, pie + 50), "TOTAL $", font=IMPRESO(26), fill=MORADO, anchor="ls")
     d.line([720, pie + 54, 860, pie + 54], fill=(170, 160, 190), width=2)
     d.text((40, pie + 110), "Pago:", font=IMPRESO_N(22), fill=(90, 80, 110), anchor="ls")
-    cajas = {"efectivo": 120, "tarjeta": 360, "transferencia": 580}
+    # talonario nuevo (casos de Caja): cuarta casilla «Monedero»
+    cajas = {"efectivo": 110, "tarjeta": 300, "transferencia": 470, "monedero": 690} if n.get("casilla_monedero") else {"efectivo": 120, "tarjeta": 360, "transferencia": 580}
     for k, x in cajas.items():
         d.rectangle([x, pie + 88, x + 24, pie + 112], outline=(120, 100, 150), width=2)
-        d.text((x + 34, pie + 110), {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}[k], font=IMPRESO_N(22), fill=(90, 80, 110), anchor="ls")
+        d.text((x + 34, pie + 110), {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia", "monedero": "Monedero"}[k], font=IMPRESO_N(22), fill=(90, 80, 110), anchor="ls")
     d.text((40, pie + 175), "Atendió:", font=IMPRESO_N(22), fill=(90, 80, 110), anchor="ls")
     d.line([135, pie + 179, 420, pie + 179], fill=(170, 160, 190), width=2)
     d.text((W / 2, H - 30), "Gracias por su preferencia · Conserve su nota", font=IMPRESO_N(18), fill=(150, 140, 170), anchor="ms")
@@ -108,6 +109,8 @@ def nota_papel(n, rnd):
         mano(papel, (x - 2, pie + 112), "X", g(34), tinta, rnd)
         if len(pagos) > 1: mano(papel, (x + 40, pie + 150), "$" + num(v), g(26), tinta, rnd)
     mano(papel, (150, pie + 175), n.get("vendedora") or "", g(32), tinta, rnd)
+    if n.get("anotacion"):  # nota al margen escrita a mano (p. ej. «Devuelve la nota 012603 · a su monedero»)
+        mano(papel, (40, pie + 245), n["anotacion"], g(30 if f(30).getlength(n["anotacion"]) < 800 else int(30 * 800 / f(30).getlength(n["anotacion"]))), (170, 40, 40), rnd, giro=1.0)
     if rnd.random() < 0.5:  # firma / rúbrica
         dd = ImageDraw.Draw(papel); pts = [(560 + i * 9, pie + 170 + 12 * math.sin(i * 0.9 + rnd.random())) for i in range(26)]
         dd.line(pts, fill=tinta + (230,), width=3)
@@ -144,7 +147,7 @@ def lectura(n):
     return {"v": 1, "sucursal": n["sucursal"], "fecha": n["fecha"], "folio": n["folio"], "cliente": n.get("cliente"), "vendedora": n.get("vendedora"),
             "renglones": [{"cantidad": r["cantidad"], "descripcion": None if r.get("ilegible") else r["descripcion"], "precio": r["precio"],
                            "importe": round(r["cantidad"] * r["precio"], 2), "legible": not r.get("ilegible")} for r in n["renglones"]],
-            "total": n["total_escrito"], "pagos": n["pagos"]}
+            "total": n["total_escrito"], "pagos": n["pagos"], **({"tipo": n["tipo"]} if n.get("tipo") else {})}
 
 def main():
     carpeta = sys.argv[1]; lim = int(sys.argv[sys.argv.index("--limite") + 1]) if "--limite" in sys.argv else None
@@ -152,9 +155,9 @@ def main():
     hechas = 0
     for i, n in enumerate(notas[:lim] if lim else notas):
         rnd = random.Random(f"{n['sucursal']}-{n['folio']}-{n.get('caso')}")
-        sub = os.path.join(carpeta, n["sucursal"].replace(" ", "_")); os.makedirs(sub, exist_ok=True)
-        hhmm = 1000 + (int(n["folio"]) * 37) % 900
-        nombre = f"IMG_{n['fecha'].replace('-', '')}_{hhmm:04d}{i % 60:02d}{'_2' if n.get('caso') == 'foto_repetida' else ''}.png"
+        sub = os.path.join(carpeta, n.get("carpeta") or n["sucursal"].replace(" ", "_")); os.makedirs(sub, exist_ok=True)
+        hhmm = 1000 + (int("0" + "".join(c for c in n["folio"] if c.isdigit())) * 37) % 900
+        nombre = n.get("archivo") or f"IMG_{n['fecha'].replace('-', '')}_{hhmm:04d}{i % 60:02d}{'_2' if n.get('caso') == 'foto_repetida' else ''}.png"
         meta = PngInfo(); meta.add_itxt("pf-nota", json.dumps(lectura(n), ensure_ascii=False))
         foto(n, rnd).save(os.path.join(sub, nombre), pnginfo=meta, optimize=True)
         hechas += 1
