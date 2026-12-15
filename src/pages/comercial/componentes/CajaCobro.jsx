@@ -443,8 +443,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
             ? <span className="bd a" style={{ whiteSpace: 'normal' }} title="Anterior a la fecha de arranque de la sucursal">HISTÓRICO: se registra la venta con su fecha, no descuenta existencias ni entra al corte</span>
             : <span className="bd m" style={{ whiteSpace: 'normal' }}>Nota de fecha anterior ({fecha(fechaNota)}): {sedeActiva?.fecha_arranque ? 'posterior al arranque, mueve existencias normalmente' : 'la sucursal no tiene fecha de arranque: es un ticket normal'}</span>)}
         </div>
-        <div style={{ fontSize: 13, margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="nota-papel">
-          <label>Folio de la nota en papel <input value={folioNota} onChange={e => setFolioNota(e.target.value)} placeholder="Ej. 004512" style={{ width: 120 }} aria-label="Folio de la nota en papel" /></label>
+        <div className="form-suelto" style={{ fontSize: 13, margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }} data-testid="nota-papel">
+          <label style={{ width: 170 }}>Folio de la nota en papel <input value={folioNota} onChange={e => setFolioNota(e.target.value)} placeholder="Ej. 004512" aria-label="Folio de la nota en papel" /></label>
           <SubirComprobante carpeta={`notas-venta/${sedeActivaId}/${fechaNota || hoyISO()}`} valor={notaFoto} capture="environment" etiqueta={notaFoto ? 'Cambiar foto de la nota' : 'Foto de la nota'} onSubida={({ ruta }) => { setNotaFoto(ruta); toast.success('Foto de la nota adjunta') }} />
           {notaFoto && <span className="bd v"><FileImage size={12} style={{ verticalAlign: -2 }} /> nota adjunta</span>}
         </div>

@@ -1,0 +1,132 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual de sucursal · Paralelo de diciembre</title><link rel="stylesheet" href="_estilo.css"></head><body>
+<header><h1>Manual de sucursal · Paralelo de diciembre</h1><p>Pie Clinic · Pie Firme · Cómo registrar las ventas del día en el sistema sin dejar la nota de papel</p></header>
+
+<div class="nota"><b>Qué es el paralelo:</b> durante diciembre la sucursal <b>sigue haciendo su nota de papel como siempre</b> y, además, registra cada venta en el sistema. Así probamos el sistema con la operación real, sin riesgo: si algo falla, la nota de papel manda. Al terminar el mes comparamos ambos y, si cuadran, se deja el papel.</div>
+
+<h2>Tu día en cinco pasos</h2>
+<table>
+<tr><th>#</th><th>Cuándo</th><th>Qué haces</th><th>Dónde</th></tr>
+<tr><td>1</td><td>En cada venta</td><td>Haces la nota de papel y cobras en <b>Caja</b> con el <b>folio de la nota</b>.</td><td>VENTAS › Caja y tickets</td></tr>
+<tr><td>2</td><td>En cada venta</td><td>Tomas la <b>foto de la nota</b> y la adjuntas al ticket.</td><td>Caja (o después, en el ticket)</td></tr>
+<tr><td>3</td><td>Al cerrar</td><td>Capturas las notas que no pasaron por Caja y las <b>notas de cargo</b> (pagos con el efectivo de la sucursal).</td><td>VENTAS › Notas de venta del día</td></tr>
+<tr><td>4</td><td>Al cerrar</td><td>Escribes el <b>efectivo que entregas</b>.</td><td>Reporte del día</td></tr>
+<tr><td>5</td><td>Al cerrar</td><td>La encargada pulsa <b>Revisar y aplicar</b>, lee «¿Es correcto?» y confirma.</td><td>Reporte del día</td></tr>
+</table>
+
+<h2>1 · Cobrar en Caja con el folio de la nota</h2>
+<ol>
+<li>Elige tu sucursal en el selector de arriba (si tu usuario tiene varias). Caja siempre trabaja con una sola sucursal.</li>
+<li>Entra a <b>VENTAS › Caja y tickets</b>.</li>
+<li><b>Paso 1:</b> busca al cliente, o marca «Cliente general» si no quiere dar su nombre.</li>
+<li>Revisa la <b>Fecha de la nota</b>: debe ser el día de la nota de papel.</li>
+<li>Escribe en <b>Folio de la nota en papel</b> el número impreso en la nota, tal cual (por ejemplo <code>004512</code>).</li>
+<li>Toca <b class="btn">Foto de la nota</b> y toma la foto con el celular o la tableta (o sube la imagen). Debe verse completo el folio, los renglones y el total.</li>
+<li><b>Paso 2:</b> agrega los servicios y productos de la nota (buscador, botones <i>Servicio</i>, <i>Producto</i>, o un servicio frecuente).</li>
+<li><b>Paso 3:</b> elige cómo pagó (Efectivo, Tarjeta, Transferencia…) y <b>Paso 4:</b> <b class="btn">Cobrar e imprimir</b>.</li>
+</ol>
+<div class="fig uno"><figure><img src="img/paralelo_caja_nota_papel.png" alt="Folio y foto de la nota en Caja"><figcaption>Arriba del paso 2: <b>Fecha de la nota</b>, <b>Folio de la nota en papel</b> y el botón <b>Foto de la nota</b>.</figcaption></figure></div>
+<div class="ok"><b>¿Por qué el folio es tan importante?</b> Con el folio el sistema reconoce que esa nota <b>ya se cobró en Caja</b>. Cuando al cierre la captures en el reporte del día, solo se <b>concilia</b>: no vuelve a descontar inventario ni a sumar el dinero dos veces.</div>
+<div class="aviso">Si se te olvidó el folio o la foto, no canceles la venta: abre el ticket en <b>Tickets</b> y usa <b class="btn">Capturar folio</b> o el botón de foto en el bloque «Nota en papel». Queda registrado quién lo agregó y cuándo.</div>
+
+<h2>2 · Concepto abierto: algo que no está en el catálogo</h2>
+<p>Si la nota trae algo que no existe en el catálogo (una plantilla especial, un arreglo, un servicio fuera de lista), no lo cambies por otro producto parecido: usa <b>Concepto abierto</b>.</p>
+<ol>
+<li>En el paso 2 toca el botón <b class="btn">Concepto abierto</b> (descripción y monto).</li>
+<li>Elige el tipo: <b>Producto especial</b> (lleva IVA 16 %) o <b>Servicio especial</b> (exento de IVA).</li>
+<li>Escribe la <b>Descripción</b> como viene en la nota, con detalle (qué es, talla, color…). No basta con «producto» o «varios».</li>
+<li>Escribe el <b>Monto</b> por pieza, con IVA incluido, y la <b>Cantidad</b>.</li>
+<li>Toca <b class="btn">Agregar al ticket</b>. El renglón aparece con la etiqueta «producto especial» o «servicio especial» y se cobra como cualquier otro.</li>
+</ol>
+<div class="fig"><figure><img src="img/paralelo_concepto_abierto.png" alt="Ventana Concepto abierto"><figcaption>Ventana <b>Concepto abierto</b>: tipo, descripción, monto y cantidad.</figcaption></figure>
+<figure><img src="img/paralelo_caja_ticket_concepto.png" alt="Ticket con concepto abierto"><figcaption>El concepto ya en el ticket, listo para elegir la forma de pago y cobrar.</figcaption></figure></div>
+<div class="nota">Un concepto abierto <b>no mueve inventario</b>. Si en realidad es un producto del catálogo que no encontraste, búscalo por nombre o código; si de plano no existe, avisa a tu supervisora para darlo de alta.</div>
+
+<h2>3 · Al cierre: el reporte del día</h2>
+<h3>Abrir el día</h3>
+<ol>
+<li>Entra a <b>VENTAS › Notas de venta del día</b>. Verás un calendario: una fila por sucursal y una columna por día, con el total vendido.</li>
+<li>Toca la casilla de <b>tu sucursal</b> en el <b>día de hoy</b>. Si el día no tiene reporte, el sistema lo abre.</li>
+</ol>
+<div class="fig uno"><figure><img src="img/paralelo_calendario.png" alt="Calendario de notas de venta"><figcaption>El color dice cómo va cada día: <b>amarillo</b> = por aplicar, <b>verde</b> = aplicado, <b>azul</b> = revisado por la supervisora. Sin color = no hay reporte.</figcaption></figure></div>
+<div class="fig uno"><figure><img src="img/paralelo_reporte_dia.png" alt="Reporte del día"><figcaption>El <b>reporte del día</b>: ventas, efectivo, notas de cargo y efectivo a entregar; abajo, la lista de notas con su estado.</figcaption></figure></div>
+
+<h3>Capturar una nota de venta</h3>
+<p>Captura <b>todas</b> las notas de papel del día, también las que ya cobraste en Caja (así cuadra el reporte). Para cada una:</p>
+<ol>
+<li>Toca <b class="btn">Nota de venta</b>.</li>
+<li>Escribe el <b>Folio de la nota</b> (el mismo que pusiste en Caja), el cliente si lo tienes y quién vendió.</li>
+<li>En cada renglón escribe parte del nombre o el código: el sistema busca en el catálogo y muestra precio y existencia. Elige el correcto y ajusta cantidad y precio a lo que dice la nota.</li>
+<li>Si el renglón no está en el catálogo, toca <b>«Es otro concepto»</b> y escribe la descripción y el importe.</li>
+<li>Escribe la <b>forma de pago</b> (efectivo, tarjeta, transferencia; puede ser mixta). Si no pones nada, se toma todo como efectivo.</li>
+<li>Toca <b class="btn">Tomar o subir foto</b> y agrega la foto de la nota.</li>
+<li><b class="btn">Guardar nota</b>, o <b class="btn">Guardar y otra</b> para seguir con la siguiente.</li>
+</ol>
+<div class="fig uno"><figure><img src="img/paralelo_nueva_nota_buscar.png" alt="Nueva nota de venta con búsqueda"><figcaption>Al escribir «faja» el sistema muestra las coincidencias del catálogo con su precio y existencia.</figcaption></figure></div>
+<div class="ok"><b>Atajo para notas que ya cobraste en Caja:</b> basta con el folio, un renglón «otro concepto» por el total y la foto. Como el folio ya está en Caja, la nota solo se concilia; el detalle ya quedó en el ticket.</div>
+
+<h3>Capturar una nota de cargo</h3>
+<p>Una nota de cargo es dinero que <b>salió del efectivo de la sucursal</b>: un abono a un proveedor o un gasto (garrafones, papelería, mensajería…).</p>
+<ol>
+<li>Toca <b class="btn">Nota de cargo</b>.</li>
+<li>Elige <b>Gasto de la sucursal</b> o <b>Pago a proveedor</b>.</li>
+<li>Para un pago a proveedor: elige el <b>Proveedor</b> y, si aparece, la <b>cuenta por pagar</b> que se abona. Para un gasto: elige el rubro.</li>
+<li>Escribe el <b>Concepto</b>, el <b>Monto pagado en efectivo</b>, el folio del comprobante y toma la <b>foto del comprobante</b>.</li>
+<li><b class="btn">Guardar</b>.</li>
+</ol>
+<div class="fig uno"><figure><img src="img/paralelo_nota_cargo.png" alt="Nueva nota de cargo"><figcaption><b>Nota de cargo</b> de tipo pago a proveedor.</figcaption></figure></div>
+
+<h3>Efectivo que entrega la sucursal</h3>
+<p>Al final del reporte escribe en <b>Efectivo que entrega la sucursal</b> lo que realmente entregas y toca <b class="btn">Guardar</b>. Al lado verás cuánto <b>debe</b> entregar (efectivo de las ventas menos las notas de cargo). Si no coincide, escribe lo real: la diferencia la revisa la supervisora.</p>
+
+<h2>4 · Revisar y aplicar: «¿Es correcto?»</h2>
+<p>Cuando todas las notas y cargos del día están capturados, la <b>encargada</b> toca <b class="btn">Revisar y aplicar</b>. El sistema <b>todavía no cambia nada</b>: primero muestra lo que va a hacer.</p>
+<ul>
+<li>Arriba: cuántas notas se aplican, cuántas ya estaban en Caja (solo se concilian), las piezas que salen del inventario, lo que entra por cada forma de pago y lo que sale por cargos.</li>
+<li>Por cada nota: los productos que salen del inventario con la existencia <b>antes → después</b>, cuánto ingresa y los avisos.</li>
+</ul>
+<div class="fig uno"><figure><img src="img/paralelo_es_correcto.png" alt="Ventana ¿Es correcto?"><figcaption>La ventana <b>«¿Es correcto? Esto es lo que se va a aplicar»</b>. Cada nota dice <i>Se aplica</i> o <i>Solo se concilia con Caja</i> (si ya estaba en Caja).</figcaption></figure></div>
+<p>Lee los avisos en <b>naranja</b>: no detienen, pero conviene revisarlos.</p>
+<ul>
+<li><b>Sin foto de la nota</b>: sube la foto antes de aplicar si la tienes.</li>
+<li><b>Precio de nota distinto al de lista</b>: confirma que la nota está bien escrita.</li>
+<li><b>La existencia quedaría negativa</b>: se permite, pero avisa a tu supervisora para revisar el inventario.</li>
+</ul>
+<div class="fig uno"><figure><img src="img/paralelo_es_correcto_bloqueo.png" alt="Avisos en la revisión"><figcaption>Avisos de precio distinto y de existencia negativa.</figcaption></figure></div>
+<div class="aviso">Lo que sale en <b>rojo</b> (por ejemplo, un renglón que no se ligó a ningún producto ni se marcó como «otro concepto») <b>bloquea</b>: el botón para aplicar queda apagado. Toca <b class="btn">Corregir antes</b>, arregla la nota y vuelve a revisar.</div>
+<p>Si todo está bien, toca <b class="btn">Sí, es correcto: aplicar</b>. El día queda en verde: el inventario se descuenta (solo de las notas que no estaban en Caja) y los ingresos y cargos quedan registrados.</p>
+<p>Al final puedes usar <b class="btn">Imprimir reporte</b> para tener la hoja del día.</p>
+
+<h2>¿Quién hace qué?</h2>
+<table>
+<tr><th>Acción</th><th>Operaria</th><th>Encargada</th><th>Supervisora</th><th>Propietario</th></tr>
+<tr><td>Cobrar en Caja con folio y foto</td><td>Sí</td><td>Sí</td><td>—</td><td>Sí</td></tr>
+<tr><td>Capturar notas de venta y de cargo</td><td>Sí</td><td>Sí</td><td>No (solo ve)</td><td>Sí</td></tr>
+<tr><td>Revisar y aplicar el día</td><td>No</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+<tr><td>Marcar el día como revisado</td><td>No</td><td>No</td><td>Sí</td><td>Sí</td></tr>
+<tr><td>Anular una nota ya aplicada</td><td>No</td><td>No</td><td>No</td><td>Sí</td></tr>
+</table>
+<div class="nota">Mientras una nota no se aplica, la encargada o la operaria de la sucursal la pueden <b>corregir</b> (lápiz) o <b>borrar</b> (bote). Ya aplicada, solo el propietario la puede anular, con motivo: el inventario se devuelve y queda en la bitácora.</div>
+
+<h2>Buenas prácticas</h2>
+<ul>
+<li>Escribe el folio <b>igual que en el papel</b>, con los ceros (004512). El sistema tolera diferencias de ceros y espacios, pero mejor no arriesgar.</li>
+<li>Una foto por nota, de frente, con buena luz y completa.</li>
+<li>Captura y aplica <b>el mismo día</b>. Si no alcanzas, hazlo a primera hora del día siguiente en el día que corresponde (no en el de hoy).</li>
+<li>No inventes productos parecidos: si no está en el catálogo, <b>Concepto abierto</b> en Caja u <b>«Es otro concepto»</b> en la nota.</li>
+<li>Guarda las notas de papel del mes: al cierre de diciembre se comparan contra el sistema.</li>
+</ul>
+
+<h2>Problemas frecuentes</h2>
+<table>
+<tr><th>Lo que pasa</th><th>Qué hacer</th></tr>
+<tr><td>Caja dice «Elige una sede en el encabezado».</td><td>Elige tu sucursal en el selector de arriba a la derecha.</td></tr>
+<tr><td>No encuentro un producto al capturar la nota.</td><td>Prueba con otra palabra del nombre o con el código. Si no existe, marca «Es otro concepto».</td></tr>
+<tr><td>Cobré en Caja sin poner el folio.</td><td>Abre el ticket en <b>Tickets</b> y toca <b>Capturar folio</b>. Hazlo <b>antes</b> de aplicar el día, para que la nota se concilie y no se descuente dos veces.</td></tr>
+<tr><td>«Revisar y aplicar» no deja confirmar.</td><td>Hay algo en rojo. Toca «Corregir antes», arregla el renglón y vuelve a revisar.</td></tr>
+<tr><td>Apliqué una nota con un error.</td><td>Avisa al propietario: solo él puede anularla. Después la capturas de nuevo bien.</td></tr>
+<tr><td>El efectivo que entrego no cuadra.</td><td>Escribe lo que realmente entregas; revisa que estén capturadas todas las notas de cargo.</td></tr>
+<tr><td>La foto no sube.</td><td>Revisa la señal o el Wi-Fi y vuelve a intentar. Puedes guardar la nota sin foto y agregarla después con el lápiz.</td></tr>
+</table>
+
+<div class="pie">Pie Firme · RANNIX · Manual de sucursal para el paralelo de diciembre de 2026. Las pantallas son del ambiente de pruebas con datos ficticios.</div>
+</body></html>

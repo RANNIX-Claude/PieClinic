@@ -269,6 +269,17 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
   box-shadow: 0 0 0 3px rgba(123,94,167,.12);
 }
 .field textarea { resize: vertical; min-height: 56px; }
+/* Formularios con <label> que envuelve al control (notas de venta, nota en papel de Caja): mismo aspecto que .field */
+.form-suelto label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); min-width: 0; }
+.form-suelto input:not([type=checkbox]):not([type=radio]):not([type=file]),
+.form-suelto select,
+.form-suelto textarea {
+  border: 1.5px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit;
+  background: #fff; color: var(--text); width: 100%; min-width: 0; font-weight: 400; transition: border-color .15s;
+}
+.form-suelto input:focus, .form-suelto select:focus, .form-suelto textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(123,94,167,.12); }
+.form-suelto .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.form-suelto .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 
 .param-card {
   border: 1px solid var(--border);

@@ -39,8 +39,8 @@ export default function ConceptoAbiertoCaja({ conceptos, onCerrar, onAgregar }) 
         <FormField label="Descripción" required as="textarea" rows={2} autoFocus value={descripcion} onChange={e => setDescripcion(e.target.value)} maxLength={300}
           placeholder={clase === 'producto' ? 'Ej. Plantilla especial bordada, talla 26, color café' : 'Ej. Retiro de uña a domicilio, colonia Centro'} aria-label="Descripción del concepto" />
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 110px)', gap: 10 }}>
-          <FormField label="Monto (precio unitario, IVA incluido)" required type="number" min="0.01" step="0.01" value={monto} onChange={e => setMonto(e.target.value)} aria-label="Monto del concepto" />
-          <FormField label="Cantidad" type="number" min="1" step="1" value={cantidad} onChange={e => setCantidad(e.target.value)} aria-label="Cantidad del concepto" />
+          <FormField label="Monto (precio unitario, IVA incluido)" required style={{ minWidth: 0 }} type="number" min="0.01" step="0.01" value={monto} onChange={e => setMonto(e.target.value)} aria-label="Monto del concepto" />
+          <FormField label="Cantidad" style={{ minWidth: 0 }} type="number" min="1" step="1" value={cantidad} onChange={e => setCantidad(e.target.value)} aria-label="Cantidad del concepto" />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span>Importe <b style={{ fontSize: 18 }}>{moneda(total)}</b></span>

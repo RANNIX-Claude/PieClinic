@@ -46,7 +46,7 @@ export default function ReporteMes() {
           <button className="btn o" onClick={() => nav(`/notas-venta?mes=${mes}`)}><ArrowLeft size={15} /> Calendario</button>
           <MenuExportar obtener={exportar} nombre={`ventas_notas_${mes}`} entidad="nv_reportes" titulo={`Reporte de ventas ${nombreMes(mes)}`} criterios={sede ? sedes.find(s => s.id === sede)?.nombre : 'Todas las sucursales'} deshabilitado={!datos?.dias?.length} />
         </>} />
-      <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+      <div className="card form-suelto" style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
         <button className="btn o sm" onClick={() => cambiar({ mes: mesVecino(mes, -1) })} aria-label="Mes anterior"><ChevronLeft size={15} /></button>
         <b style={{ textTransform: 'capitalize', minWidth: 150, textAlign: 'center' }}>{nombreMes(mes)}</b>
         <button className="btn o sm" onClick={() => cambiar({ mes: mesVecino(mes, 1) })} aria-label="Mes siguiente"><ChevronRight size={15} /></button>

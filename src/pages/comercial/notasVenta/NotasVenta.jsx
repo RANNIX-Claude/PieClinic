@@ -57,7 +57,7 @@ export default function NotasVenta() {
       <PageHeader titulo="Notas de venta del día" subtitulo="Cada sucursal reporta sus notas de venta y sus notas de cargo; el sistema busca los productos, muestra lo que va a mover y lo aplica al confirmar."
         acciones={<button className="btn o" onClick={() => nav(`/notas-venta/mes?mes=${mes}`)}><FileBarChart size={15} /> Reporte de ventas del mes</button>} />
 
-      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+      <div className="card form-suelto" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <button className="btn o sm" onClick={() => setQs({ mes: mesVecino(mes, -1) })} aria-label="Mes anterior"><ChevronLeft size={15} /></button>
         <b style={{ fontSize: 16, textTransform: 'capitalize', minWidth: 150, textAlign: 'center' }}>{nombreMes(mes)}</b>
         <button className="btn o sm" onClick={() => setQs({ mes: mesVecino(mes, 1) })} aria-label="Mes siguiente"><ChevronRight size={15} /></button>

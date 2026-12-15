@@ -121,6 +121,7 @@ export function EditorNota({ abierto, inicial, reporte, onCerrar, onGuardada }) 
         {!nota.id && <button className="btn o" onClick={() => guardar(true)} disabled={guardando}>Guardar y otra</button>}
         <button className="btn" onClick={() => guardar(false)} disabled={guardando} data-testid="guardar-nota">{guardando ? 'Guardando…' : 'Guardar nota'}</button>
       </>}>
+      <div className="form-suelto">
       <div className="grid3" style={{ marginBottom: 10 }}>
         <label>Folio de la nota *<input value={nota.folio} onChange={e => set({ folio: e.target.value })} placeholder="Ej. 004512" autoFocus data-testid="folio-nota" /></label>
         <label>Cliente<input value={nota.cliente} onChange={e => set({ cliente: e.target.value })} placeholder="Nombre (opcional)" /></label>
@@ -163,6 +164,7 @@ export function EditorNota({ abierto, inicial, reporte, onCerrar, onGuardada }) 
           <label style={{ display: 'block', marginTop: 8 }}>Nota interna<input value={nota.nota} onChange={e => set({ nota: e.target.value })} /></label>
         </div>
       </div>
+      </div>
     </Modal>
   )
 }
@@ -202,6 +204,7 @@ export function EditorCargo({ abierto, inicial, reporte, onCerrar, onGuardado })
     <Modal open={abierto} onClose={onCerrar} title={k.id ? 'Nota de cargo' : 'Nueva nota de cargo'} cerrarAlClicFuera={false}
       footer={<><button className="btn o" onClick={onCerrar} disabled={guardando}>Cancelar</button>
         <button className="btn" onClick={guardar} disabled={guardando} data-testid="guardar-cargo">{guardando ? 'Guardando…' : 'Guardar'}</button></>}>
+      <div className="form-suelto">
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         {[['gasto', 'Gasto de la sucursal'], ['pago_proveedor', 'Pago a proveedor']].map(([v, l]) => (
           <button key={v} type="button" className={k.tipo === v ? 'btn' : 'btn o'} onClick={() => set({ tipo: v, cuenta_pagar_id: '' })}>{l}</button>))}
@@ -228,6 +231,7 @@ export function EditorCargo({ abierto, inicial, reporte, onCerrar, onGuardado })
           <FotoUploader bucket={BUCKETS.comprobantes} carpeta={`notas-venta/${reporte.sede_id}/${reporte.fecha}`} capture="environment"
             etiqueta={k.foto_path ? 'Cambiar foto' : 'Tomar o subir foto'} onSubida={({ ruta }) => set({ foto_path: ruta })} />
         </div>
+      </div>
       </div>
     </Modal>
   )

@@ -19,6 +19,8 @@ import {
 } from '../../../lib/comercial/notasVenta'
 import { EditorNota, EditorCargo, FotoGuardada, RUBROS } from './Editores'
 
+const mayusInicial = t => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t)
+
 const n = v => Number(v ?? 0)
 const qty = v => Number(v ?? 0).toLocaleString('es-MX', { maximumFractionDigits: 3 })
 const FORMA = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
@@ -105,7 +107,7 @@ function HojaReporte({ det }) {
   return (
     <div style={{ fontSize: 12 }}>
       <h2 style={{ margin: '0 0 4px' }}>Reporte de ventas · {r.sede}</h2>
-      <div style={{ marginBottom: 8, textTransform: 'capitalize' }}>{fechaLarga(r.fecha)}</div>
+      <div style={{ marginBottom: 8 }}>{mayusInicial(fechaLarga(r.fecha))}</div>
       <table style={{ width: '100%', borderCollapse: 'collapse' }} border="1" cellPadding="4">
         <thead><tr><th>Folio</th><th>Cliente</th><th>Detalle</th><th>Efectivo</th><th>Tarjeta</th><th>Transf.</th><th>Total</th><th>Estado</th></tr></thead>
         <tbody>{det.notas.map(x => <tr key={x.id} style={{ textDecoration: x.estado === 'anulada' ? 'line-through' : undefined }}>
@@ -186,7 +188,7 @@ export default function ReporteDia() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo={`Notas de venta · ${r.sede}`} subtitulo={<span><span style={{ textTransform: 'capitalize' }}>{fechaLarga(r.fecha)}</span>{revisado ? ` · revisado por ${r.revisado_por_nombre ?? '—'} el ${fechaHora(r.revisado_en)}` : ''}</span>}
+      <PageHeader titulo={`Notas de venta · ${r.sede}`} subtitulo={<span><span>{mayusInicial(fechaLarga(r.fecha))}</span>{revisado ? ` · revisado por ${r.revisado_por_nombre ?? '—'} el ${fechaHora(r.revisado_en)}` : ''}</span>}
         acciones={<>
           <button className="btn o" onClick={() => nav(`/notas-venta?mes=${r.fecha.slice(0, 7)}`)}><ArrowLeft size={15} /> Calendario</button>
           <ImprimirHoja titulo={`Reporte de ventas ${r.sede} ${r.fecha}`} entidad="nv_reportes" entidadId={r.id} sedeId={r.sede_id} etiqueta="Imprimir reporte"><HojaReporte det={det} /></ImprimirHoja>
@@ -265,7 +267,7 @@ export default function ReporteDia() {
           </table></div>)}
       </div>
 
-      <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="card form-suelto" style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <label style={{ maxWidth: 240 }}>Efectivo que entrega la sucursal
           <input type="number" min="0" step="0.01" value={efectivo} onChange={e => setEfectivo(e.target.value)} disabled={!puede.capturar} /></label>
         {puede.capturar && <button className="btn o" onClick={guardarEfectivo}>Guardar</button>}
