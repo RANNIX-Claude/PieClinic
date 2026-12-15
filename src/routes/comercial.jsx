@@ -14,6 +14,10 @@ export default [
   { path: '/lista-espera', element: lazy(() => import('../pages/comercial/ListaEspera.jsx')), roles: rolesCon('lista_espera.gestionar'), titulo: 'Lista de espera', cap: 'lista_espera.gestionar' },
   { path: '/recordatorios', element: lazy(() => import('../pages/comercial/Recordatorios.jsx')), roles: [A, R], titulo: 'Recordatorios', cap: 'lista_espera.gestionar' },
   { path: '/caja', element: lazy(() => import('../pages/comercial/Caja.jsx')), roles: rolesCon('ventas.cobrar'), titulo: 'Caja y tickets', cap: 'ventas.ver' },
+  // Notas de venta del día (migración 450): calendario, reporte de una sucursal y fecha, y reporte del mes. Podólogo no entra.
+  { path: '/notas-venta', element: lazy(() => import('../pages/comercial/notasVenta/NotasVenta.jsx')), roles: [A, R, 'supervisor'], titulo: 'Notas de venta del día', cap: 'ventas.ver' },
+  { path: '/notas-venta/mes', element: lazy(() => import('../pages/comercial/notasVenta/ReporteMes.jsx')), roles: [A, R, 'supervisor'], titulo: 'Reporte de ventas del mes', cap: 'ventas.ver' },
+  { path: '/notas-venta/:id', element: lazy(() => import('../pages/comercial/notasVenta/ReporteDia.jsx')), roles: [A, R, 'supervisor'], titulo: 'Notas de venta', cap: 'ventas.ver' },
   { path: '/facturacion', element: lazy(() => import('../pages/comercial/Facturacion.jsx')), roles: rolesCon('facturas.ver'), titulo: 'Facturación', cap: 'facturas.ver' },
   { path: '/catalogo', element: lazy(() => import('../pages/comercial/CatalogoServicios.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Catálogo de servicios', cap: 'catalogo.ver' },
   { path: '/productos/catalogo', element: lazy(() => import('../pages/comercial/CatalogoProductos.jsx')), roles: rolesCon('catalogo.ver'), titulo: 'Catálogo de productos', cap: 'catalogo.ver' },
