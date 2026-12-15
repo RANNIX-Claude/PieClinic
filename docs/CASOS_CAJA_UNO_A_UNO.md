@@ -39,4 +39,4 @@ Fallas de la aplicación que encontraron estos casos, ya corregidas:
 Pasaron. La devolución de Rosa quedó en dos partes (DEV-23-000003 por $200 y DEV-23-000004 por $800): cuando se corrió, Caja abría un renglón por cada escaneo y el recorrido devolvió solo uno. Ya se corrigió: el mismo producto escaneado otra vez suma una pieza al renglón (si no tiene descuento ni promoción). Pago final: ticket 23-261215-009, monedero $1,000 + efectivo $500.
 
 ## Pendiente de decidir
-- La ficha del cliente cuenta en «Total gastado» los tickets devueltos al monedero (Rosa: $2,500 aunque en neto gastó $1,500).
+- (Corregido el 2026-12-15) «Total gastado» de la ficha del cliente es neto: descuenta lo devuelto de sus tickets (Rosa: $2,500 cobrados menos $1,000 devueltos = $1,500; `lib/comercial/resumenCliente.js`).

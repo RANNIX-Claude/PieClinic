@@ -17,6 +17,7 @@ import { EstadoPedido, Semaforo } from '../plataforma/pedidos/comun'
 import { imprimirDevolucionDe } from './componentes/ticketDatos'
 import { useApp } from '../../context/AppContext'
 import { TIPOS_MOVIMIENTO_MONEDERO } from '../../lib/comercial/monederoReglas'
+import { resumenCompras } from '../../lib/comercial/resumenCliente'
 
 const useDebounce = (v, ms = 350) => { const [x, setX] = useState(v); useEffect(() => { const t = setTimeout(() => setX(v), ms); return () => clearTimeout(t) }, [v, ms]); return x }
 const COBRADAS = ['cobrada', 'por_facturar', 'facturada']
@@ -73,18 +74,17 @@ function Historia({ id }) {
   const pedidos = useVista('cli-pedidos-' + id, 'prp_pedidos_especiales', { sedeCol: false, filtros: { paciente_id: id }, orden: { columna: 'created_at', asc: false }, limite: 200 })
   const antic = useVista('cli-antic-' + id, 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: id }, limite: 200 })
   const saldoMon = useVista('cli-mon-saldo-' + id, 'prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: id }, limite: 1 })
+  const devs = useVista('cli-devs-' + id, 'prp_devoluciones_ticket', { sedeCol: false, filtros: { paciente_id: id }, columnas: 'venta_id,monto_total', limite: 1000 })
   const movMon = useVista('cli-mon-mov-' + id, 'prp_monedero_movimientos', { sedeCol: false, filtros: { paciente_id: id }, orden: { columna: 'created_at', asc: false }, limite: 300 })
   const saldoMonedero = Number(saldoMon.data?.filas?.[0]?.saldo ?? 0)
   const ids = (ventas.data?.filas ?? []).map(v => v.id)
   const facturas = useVista('cli-fact-' + id, 'prp_facturas', { sedeCol: false, filtros: { venta_id: ids } }, { enabled: ids.length > 0 })
 
   const resumen = useMemo(() => {
-    const cobradas = (ventas.data?.filas ?? []).filter(v => COBRADAS.includes(v.estado))
-    const total = cobradas.reduce((a, v) => a + Number(v.total || 0), 0)
-    const fechas = cobradas.map(v => v.cobrada_en ?? v.created_at).filter(Boolean).sort()
+    const compras = resumenCompras(ventas.data?.filas, devs.data?.filas, COBRADAS)   // neto: menos lo devuelto
     const asistio = (citas.data?.filas ?? []).filter(c => ['atendida', 'cobrada', 'completada'].includes(c.estado)).length
-    return { tickets: cobradas.length, total, ultima: fechas.at(-1), primera: fechas[0], citas: (citas.data?.filas ?? []).length, asistio }
-  }, [ventas.data, citas.data])
+    return { ...compras, citas: (citas.data?.filas ?? []).length, asistio }
+  }, [ventas.data, devs.data, citas.data])
 
   const lineasPorVenta = useMemo(() => {
     const m = new Map()
@@ -111,7 +111,7 @@ function Historia({ id }) {
       <PageHeader titulo={pac.nombre_completo} subtitulo={`Clientes › ${pac.nombre_completo} · ${pac.tipo_registro === 'cliente' ? 'Solo cliente (sin expediente)' : 'Exp. ' + (pac.numero_expediente ?? '—')} · ${telefono(pac.telefono_celular) || 'sin celular'}`}
         acciones={<><Volver a="/clientes">Otros clientes</Volver> {pac.tipo_registro === 'cliente' ? (puedeEditar && <button type="button" className="btn" onClick={altaPaciente}>Dar de alta como paciente</button>) : <Link to={`/pacientes/${id}`} className="btn o" style={{ textDecoration: 'none' }}>{verClinico ? 'Expediente clínico' : 'Ficha del paciente'}</Link>}</>} />
       <div className="grid4" style={{ marginBottom: 12 }}>
-        <KPICard title="Total gastado" value={moneda(resumen.total)} subtitle={`${resumen.tickets} tickets cobrados`} />
+        <KPICard title="Total gastado" value={moneda(resumen.total)} subtitle={`${resumen.tickets} tickets cobrados${resumen.devuelto > 0 ? ` · ${moneda(resumen.bruto)} menos ${moneda(resumen.devuelto)} devuelto` : ''}`} />
         <KPICard title="Primera compra" value={resumen.primera ? fecha(resumen.primera) : '—'} />
         <KPICard title="Última compra" value={resumen.ultima ? fecha(resumen.ultima) : '—'} />
         <KPICard title="Ticket promedio" value={resumen.tickets ? moneda(resumen.total / resumen.tickets) : '—'} subtitle={`${resumen.citas} citas en total`} />
