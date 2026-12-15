@@ -43,6 +43,13 @@ async function elegirCliente(caso) {
   }
   const [nombreCompleto, tel] = [txt.replace(/\s+\d[\d ]+$/, "").trim(), (txt.match(/\d[\d ]+$/) ?? [""])[0].replace(/\s/g, "")];
   const inp = p.locator("input[placeholder^='Buscar cliente']").first();
+  if (caso.buscar_por_folio_monedero) {   // el cliente da el FOLIO de su monedero (453)
+    const m = await q1(`select s.folio, s.saldo from piefirme.monedero_saldos s join piefirme.pacientes pa on pa.id=s.paciente_id where pa.nombre||' '||pa.apellido_paterno=$1`, [nombreCompleto]);
+    if (!m) throw new Error(`${nombreCompleto} no tiene monedero`);
+    await inp.fill(m.folio); await espera(2200);
+    await p.locator("button", { hasText: `Monedero ${m.folio}` }).first().click(); await espera(1500);
+    return `${nombreCompleto} encontrada por el folio de su monedero ${m.folio} (saldo ${m.saldo})`;
+  }
   await inp.fill(nombreCompleto); await espera(2200);
   const hay = p.locator(`button:has(b:text-is("${nombreCompleto}"))`);
   if (await hay.count()) { await hay.first().click(); await espera(800); return `${nombreCompleto} (ya registrado)`; }
@@ -128,10 +135,18 @@ async function devolucion(caso) {
     }
     await espera(3500); console.log("   aviso:", await toast());
   }
-  for (const r of caso.renglones) {
-    const fl = d.locator("tr", { hasText: r.descripcion.split(" (")[0].split(" ").slice(0, 2).join(" ").toUpperCase() }).first();
-    const masBtn = fl.locator("button[aria-label^='Más']"); for (let i = 0; i < r.cantidad; i++) { await masBtn.click(); await espera(200); }
-    const reing = fl.locator("input[type=checkbox]"); if (await reing.count()) await reing.check();
+  for (const r of caso.renglones) {   // reparte las piezas entre los renglones del ticket que aún se pueden devolver (uno de N piezas o N de una)
+    const filasProd = d.locator("tr", { hasText: r.descripcion.split(" (")[0].split(" ").slice(0, 2).join(" ").toUpperCase() }).filter({ has: p.locator("button[aria-label^='Más']") });
+    let falta = r.cantidad;
+    for (let k = 0; k < await filasProd.count() && falta > 0; k++) {
+      const fl = filasProd.nth(k);
+      for (let i = 0; i < falta; i++) {
+        const antes = await fl.innerText(); await fl.locator("button[aria-label^='Más']").click(); await espera(200);
+        if ((await fl.innerText()) === antes) break; falta--;
+      }
+      const reing = fl.locator("input[type=checkbox]"); if (await reing.count()) await reing.check();
+    }
+    if (falta > 0) console.log(`   (solo quedaban ${r.cantidad - falta} pieza(s) por devolver de ${r.descripcion})`);
   }
   await d.locator("input[name=destino-devolucion]").first().check();   // monedero
   await d.locator("[aria-label='Motivo de la devolución']").fill(caso.anotacion.includes("quedó") ? "No le quedó" : `Devolución nota ${caso.folio}: ${caso.renglones[0].descripcion.split("(").pop().replace(")", "") || "cliente lo regresa"}`);

@@ -1,15 +1,16 @@
 // Buscador de paciente por nombre, teléfono o expediente (prp_pacientes). Devuelve el paciente elegido por onElegir.
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
-import { leer, insertar } from '../../../lib/api'
+import { leer, insertar, rpc } from '../../../lib/api'
 import { useApp } from '../../../context/AppContext'
 import { leerSnapshot } from '../../../lib/offline/almacen'
 import { telefono } from '../../../lib/formato'
-import { terminoServidor, coincideCliente } from '../../../lib/comercial/buscarCliente'
+import { terminoServidor, coincideCliente, pareceFolioMonedero } from '../../../lib/comercial/buscarCliente'
+import { moneda } from '../../../lib/formato'
 
 const campo = { width: '100%', padding: '8px 10px', fontSize: 14, border: '1.5px solid var(--accent)', borderRadius: 8, background: '#fff' }   // campos del alta rápida con su contorno bien marcado
 
-export default function PacienteBuscador({ valor, onElegir, placeholder = 'Buscar cliente por nombre, teléfono o expediente…', deshabilitado, inputRef, autoFocus, destacado, listarAlEnfocar, onGeneral }) {
+export default function PacienteBuscador({ valor, onElegir, placeholder = 'Buscar cliente por nombre, teléfono, expediente o folio de monedero…', deshabilitado, inputRef, autoFocus, destacado, listarAlEnfocar, onGeneral }) {
   const { sedeActivaId } = useApp()
   const [nuevo, setNuevo] = useState(null) // { nombre, apellido, tel } mientras se da de alta un cliente
   const [guardando, setGuardando] = useState(false)
@@ -38,6 +39,11 @@ export default function PacienteBuscador({ valor, onElegir, placeholder = 'Busca
         setBuscando(false); setError(null)
         setRes(copia.filter(p => coincideCliente(p, t)).sort((a, b) => String(a.nombre_completo ?? '').localeCompare(String(b.nombre_completo ?? ''), 'es')).slice(0, listando ? 30 : 8))
         return
+      }
+      if (pareceFolioMonedero(texto)) {   // folio del monedero (453): trae a su dueño con su saldo
+        const m = await rpc('monedero_por_folio', { p_folio: texto })
+        setBuscando(false); setError(m.error?.message ?? (m.data ? null : `No hay monedero con el folio ${texto.trim().toUpperCase()}`))
+        setRes(m.data ? [m.data] : []); return
       }
       const r = await leer('prp_pacientes', { sedeCol: false, ...(listando ? {} : { buscar: { columnas: ['nombre', 'apellido_paterno', 'apellido_materno', 'telefono_celular', 'numero_expediente'], texto: terminoServidor(texto) } }), orden: [{ columna: 'nombre', asc: true }, { columna: 'apellido_paterno', asc: true }], limite: listando ? 30 : 60,
         columnas: 'id,nombre,apellido_paterno,apellido_materno,nombre_completo,telefono_celular,numero_expediente,fecha_nacimiento,es_menor,tiene_datos_fiscales,tipo_registro' })
@@ -78,6 +84,7 @@ export default function PacienteBuscador({ valor, onElegir, placeholder = 'Busca
             <button type="button" key={p.id} onClick={() => { onElegir(p); setTexto('') }}
               style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '7px 10px', cursor: 'pointer', fontSize: 13, color: 'var(--text)', borderRadius: 6 }}>
               <b>{p.nombre_completo}</b> <span className="text-muted">· {p.tipo_registro === 'cliente' ? 'cliente' : (p.numero_expediente ?? 's/exp.')} · {telefono(p.telefono_celular)}</span>
+              {p.folio && <span className="bd v" style={{ marginLeft: 6 }}>Monedero {p.folio} · {moneda(p.saldo)}</span>}
             </button>
           ))}
         </div>

@@ -169,6 +169,7 @@ function Historia({ id }) {
       {tab === 'monedero' && (
         <Seccion titulo="Monedero: saldo a favor del cliente">
           <div className="grid4" style={{ marginBottom: 10 }}>
+            <KPICard title="Folio del monedero" value={saldoMon.data?.filas?.[0]?.folio ?? '—'} subtitle="Con este folio paga en Caja" />
             <KPICard title="Saldo disponible" value={moneda(saldoMonedero)} subtitle="Vale en todas las sucursales · no caduca · no se canjea por efectivo" color={saldoMonedero > 0 ? 'var(--green)' : undefined} />
           </div>
           <DataTable buscador={false} sinPaginacion cargando={movMon.isLoading} error={err(movMon)} filas={movMon.data?.filas ?? []}

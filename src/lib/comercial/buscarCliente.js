@@ -1,6 +1,9 @@
 // Búsqueda de cliente por nombre completo, teléfono o expediente. El servidor solo sabe buscar UNA frase en cada columna, así que «Laura Méndez Ruiz»
 // no encontraba a nadie (ninguna columna contiene la frase entera) y la cajera daba de alta un duplicado, con lo que el monedero quedaba partido.
 // Aquí: se pide al servidor la palabra más larga y se filtra en el navegador que estén TODAS las palabras (sin acentos ni mayúsculas).
+/** ¿Lo escrito es un folio de monedero? «MON-000012», «mon 12» (453). */
+export const pareceFolioMonedero = t => /^\s*mon[\s-]*\d+\s*$/i.test(String(t ?? ''))
+
 const norm = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 export const palabrasBusqueda = texto => norm(texto).replace(/[^a-z0-9ñ ]+/g, ' ').split(/\s+/).filter(Boolean)

@@ -135,10 +135,11 @@ export function devolucionHtml({ org, sede, dev, logo, copia, soloMonedero = fal
     ]),
     mon > 0 ? [
       '<div class="c b">MONEDERO DEL CLIENTE</div>',
+      dev.monedero_folio ? `<div class="folio">${esc(dev.monedero_folio)}</div>` : '',
       fila('Saldo anterior', moneda(dev.saldo_monedero_antes)),
       fila('Abono', '+' + moneda(mon), true),
       `<div class="f tot"><span>SALDO NUEVO</span><span>${moneda(dev.saldo_monedero_despues)}</span></div>`,
-      '<div class="c sm">Vale en todas las sucursales, no caduca y no se canjea por efectivo.</div>',
+      '<div class="c sm">Para pagar con su monedero dé este folio en caja. Vale en todas las sucursales, no caduca y no se canjea por efectivo.</div>',
       '<hr>',
     ].join('') : '',
     '<div class="c sm">Este comprobante no es una factura ni una nota de crédito.</div>',

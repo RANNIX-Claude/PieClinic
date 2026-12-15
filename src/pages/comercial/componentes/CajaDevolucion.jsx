@@ -13,6 +13,7 @@ import {
 import { textoError } from './comun'
 import { imprimirDevolucionDe } from './ticketDatos'
 import PacienteBuscador from './PacienteBuscador'
+import { leer } from '../../../lib/api'
 
 export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
   const { perfil, organizacion, sedeActiva } = useApp()
@@ -81,7 +82,12 @@ export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
       if (data?.error === 'clave_incorrecta' || data?.error === 'bloqueado') setPin('')
       return
     }
-    setPin(''); setHecho(data)
+    let monedero_folio = null
+    if (Number(data?.monto_monedero) > 0 && d?.venta?.paciente_id) {   // folio del monedero (453) para decírselo al cliente
+      const m = await leer('prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: d.venta.paciente_id }, columnas: 'folio', limite: 1 })
+      monedero_folio = m.data?.[0]?.folio ?? null
+    }
+    setPin(''); setHecho({ ...data, monedero_folio })
     toast.success('Devolución registrada')
     onHecha?.(data)
   }
@@ -98,7 +104,7 @@ export default function CajaDevolucion({ venta, params, onClose, onHecha }) {
       {d && hecho && (
         <div role="status" style={{ display: 'grid', gap: 8, fontSize: 14 }}>
           <div><b>Devolución {hecho.folio} registrada por {moneda(hecho.monto_total)}.</b></div>
-          {Number(hecho.monto_monedero) > 0 && <div><Wallet size={15} style={{ verticalAlign: -2 }} /> {moneda(hecho.monto_monedero)} abonados al monedero del cliente (saldo: <b>{moneda(hecho.saldo_monedero)}</b>).</div>}
+          {Number(hecho.monto_monedero) > 0 && <div><Wallet size={15} style={{ verticalAlign: -2 }} /> {moneda(hecho.monto_monedero)} abonados al monedero{hecho.monedero_folio ? <> <b>{hecho.monedero_folio}</b></> : ' del cliente'} (saldo: <b>{moneda(hecho.saldo_monedero)}</b>). {hecho.monedero_folio && 'Con ese folio paga en cualquier sucursal.'}</div>}
           {Number(hecho.monto_reembolso) > 0 && hecho.destino === 'efectivo' && <div>Entrega {moneda(hecho.monto_reembolso)} en efectivo: ya quedó como devolución en el corte de tu turno.</div>}
           {hecho.pendiente_tarjeta && <div>{moneda(hecho.monto_reembolso)} quedan <b>pendientes de reembolso a la tarjeta</b>: Administración lo confirma cuando se haga.</div>}
         </div>)}

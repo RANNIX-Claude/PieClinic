@@ -105,6 +105,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const antQ = useLeer('anticipos-paciente', 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'pagado', aplicable_en_caja: true }, limite: 20 }, !!paciente?.id)
   const monQ = useLeer('monedero-paciente', 'prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: paciente?.id }, limite: 1 }, !!paciente?.id && navigator.onLine)
   const saldoMonedero = paciente?.id ? Number(monQ.filas[0]?.saldo ?? 0) : 0
+  const folioMonedero = paciente?.id ? monQ.filas[0]?.folio ?? null : null
   const planQ = useLeer('planes-paciente', 'prp_planes_adquiridos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'vigente' }, limite: 20 }, !!paciente?.id)
 
   // ── precarga desde la cita (?cita=) o ticket abierto (?venta=) ───────────────────────────────────
@@ -186,7 +187,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     else base.oferta_id = r.id
     if (r.t === 'servicio' && it.admite_caracteristicas) Object.assign(base, { admite_caracteristicas: true, editable: true, base_nombre: r.nombre, precio_base: Number(precio ?? 0) > 0 ? Number(precio) : '', caracteristicas: [] }, recomponer({ admite_caracteristicas: true, base_nombre: r.nombre, precio_base: Number(precio ?? 0), caracteristicas: [] }))
     if (r.t === 'servicio' && it.tipo_precio === 'a_valorar') toast(it.admite_caracteristicas ? 'Producto especial: captura el precio base cotizado y elige sus características' : 'Servicio «a valorar»: captura el precio cotizado', { icon: 'ℹ️' })
-    setLineas(ls => [...ls, base])
+    // el mismo producto escaneado otra vez suma una pieza al renglón (sin descuento ni promoción), en vez de abrir otro renglón
+    setLineas(ls => {
+      const i = r.t === 'producto' ? ls.findIndex(l => l.tipo === 'producto' && l.producto_id === r.id && !Number(l.descuento_pct) && !l.promocion_id && !l.plan_adquirido_id) : -1
+      return i >= 0 ? ls.map((l, k) => (k === i ? { ...l, cantidad: (Number(l.cantidad) || 0) + 1 } : l)) : [...ls, base]
+    })
   }
   const setL = (clave, cambios) => setLineas(ls => ls.map(l => (l.clave === clave ? { ...l, ...cambios } : l)))
   function agregarConcepto(x) {
@@ -631,7 +636,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               {p.metodo === 'transferencia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Clave de rastreo (obligatoria)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
               {p.metodo === 'clip' && <div style={{ marginTop: 4 }}><input style={{ width: '100%' }} placeholder="ID de pago Clip (de la terminal o la liga)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} /><div className="text-muted" style={{ fontSize: 11.5 }}>{COBRO_TERMINAL_AVISO}</div></div>}
               {p.metodo === 'gift_card' && <div style={{ display: 'flex', gap: 6, marginTop: 4, alignItems: 'center' }}><input placeholder="Código (GC-…)" value={p.codigoGift} onChange={e => setP(p.clave, { codigoGift: e.target.value, gift: null })} /><button type="button" className="btn o" onClick={() => buscarGift(p)}>Buscar</button>{p.gift && <span className="bd v">Saldo {moneda(p.gift.saldo)}</span>}</div>}
-              {p.metodo === 'monedero' && <div className="text-muted" style={{ marginTop: 4, fontSize: 12.5 }}>Monedero: {moneda(saldoMonedero)} disponible{paciente ? ` · ${paciente.nombre_completo ?? paciente.nombre ?? ''}` : ''}. No es efectivo: no entra al efectivo del corte.</div>}
+              {p.metodo === 'monedero' && <div className="text-muted" style={{ marginTop: 4, fontSize: 12.5 }}>Monedero{folioMonedero ? ` ${folioMonedero}` : ''}: {moneda(saldoMonedero)} disponible{paciente ? ` · ${paciente.nombre_completo ?? paciente.nombre ?? ''}` : ''}. No es efectivo: no entra al efectivo del corte.</div>}
               {p.metodo === 'cortesia' && <input style={{ marginTop: 4, width: '100%' }} placeholder="Motivo de la cortesía (y quién autoriza)" value={p.referencia} onChange={e => setP(p.clave, { referencia: e.target.value })} />}
             </div>
           ))}
