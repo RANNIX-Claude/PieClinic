@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { infoCatalogo, descargarCatalogo } from '../sinConexion.js'
 
-export default function BandaSinConexion({ cola, onEnviar, onDescartar }) {
+export default function BandaSinConexion({ cola, onEnviar, onDescartar, onRevisar }) {
   const [enLinea, setEnLinea] = useState(navigator.onLine !== false)
   const [cat, setCat] = useState(null)
   const [trabajando, setTrabajando] = useState(false)
@@ -18,7 +18,7 @@ export default function BandaSinConexion({ cola, onEnviar, onDescartar }) {
       {!enLinea && <div className="aviso" role="status"><b>Sin señal.</b> Puedes seguir capturando: se guarda en tu celular y se envía solo al volver la conexión.{!cat && ' Este celular todavía no tiene el catálogo: conéctate una vez para bajarlo.'}</div>}
       {porEnviar.length > 0 && <div className="aviso info" role="status"><b>{porEnviar.length} captura{porEnviar.length === 1 ? '' : 's'} por enviar</b> (guardada{porEnviar.length === 1 ? '' : 's'} en este celular).
         {enLinea && <button type="button" className="btn sm" style={{ minHeight: 36, marginLeft: 8 }} disabled={trabajando} onClick={enviar}>{trabajando ? 'Enviando…' : 'Enviar ahora'}</button>}</div>}
-      {rechazadas.map(q => <div key={q.id} className="aviso rojo" role="alert"><b>{q.nombre}</b> ({q.cantidad} pzas): {q.error} <button type="button" className="btn sm o" style={{ minHeight: 34, marginLeft: 6 }} onClick={() => onDescartar(q.id)}>Quitar</button></div>)}
+      {rechazadas.map(q => <div key={q.id} className="aviso rojo" role="alert"><b>{q.nombre}</b> ({q.cantidad} pzas): {q.error} {onRevisar && enLinea && q.tipo === 'nuevo' && /se parece/i.test(q.error) && <button type="button" className="btn sm" style={{ minHeight: 34, marginLeft: 6 }} onClick={() => onRevisar(q)}>Revisar</button>}<button type="button" className="btn sm o" style={{ minHeight: 34, marginLeft: 6 }} onClick={() => onDescartar(q.id)}>Quitar</button></div>)}
       {enLinea && cat && <p className="hint" style={{ margin: '4px 0' }}>Catálogo en el celular: {cat.total} productos <button type="button" className="btn sm o" style={{ minHeight: 32, marginLeft: 6 }} disabled={trabajando} onClick={bajar}>Actualizar</button></p>}
       {msg && <p className="hint">{msg}</p>}
     </div>

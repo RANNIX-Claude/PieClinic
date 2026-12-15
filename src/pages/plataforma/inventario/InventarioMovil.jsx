@@ -21,6 +21,7 @@ import ResumenCaptura from '../../../components/inventarioMovil/ResumenCaptura.j
 import MisProductos from '../../../components/inventarioMovil/MisProductos.jsx'
 import CedulaCaptura from '../../../components/inventarioMovil/CedulaCaptura.jsx'
 import ParecidosAlta from '../../../components/inventarioMovil/ParecidosAlta.jsx'
+import BuscarPorNombre from '../../../components/inventarioMovil/BuscarPorNombre.jsx'
 import { msgError } from './comun'
 
 const GRANDE = { minHeight: 52, fontSize: 17 }
@@ -41,6 +42,7 @@ export default function InventarioMovil() {
   const [verProductos, setVerProductos] = useState(false)
   const [resumen, setResumen] = useState(null)
   const [parecidos, setParecidos] = useState(null)   // antes de dar de alta: productos del catálogo que se parecen (455)
+  const [busqueda, setBusqueda] = useState(null)     // código que no está (o producto sin código): PRIMERO se busca por nombre (456)
   const campo = useRef(null)
 
   const cargar = useCallback(async () => {
@@ -61,11 +63,11 @@ export default function InventarioMovil() {
     const r = await rpc('invm_buscar', { p_codigo: c })
     if (r.error) return toast.error(msgError(r.error))
     setCamara(false)
-    if (!r.data) return setHoja(hojaNueva(c))
+    if (!r.data) return setBusqueda({ codigo: c })   // no está: primero se busca por nombre; el alta como nuevo es la última opción
     setHoja(hojaExistente(r.data, c))
   }
   const revisarParecidos = async (h, inc) => {
-    const r = await rpc('invm_parecidos', { p_codigo: h.codigo, p_nombre: h.nombre?.trim() || null, p_talla: h.talla?.trim() || null, p_marca: h.fabricante?.trim() || null })
+    const r = await rpc('invm_parecidos', { p_codigo: h.codigo, p_nombre: h.nombre?.trim() || null, p_talla: h.talla?.trim() || null, p_marca: h.fabricante?.trim() || null, p_precio: h.precio === '' || h.precio == null ? null : Number(h.precio) })
     if (r.error || !(r.data ?? []).length) return false
     setParecidos({ lista: r.data, inc }); return true
   }
@@ -80,6 +82,19 @@ export default function InventarioMovil() {
     if (r.error || !r.data) return setParecidos(x => ({ ...x, ocupado: false, error: r.error ? msgError(r.error) : 'No se pudo abrir ese producto.' }))
     setParecidos(null); setHoja(hojaExistente(r.data, p.codigo || p.sku, h))
     toast(`Se usa «${p.nombre}» del catálogo${nota}. Revisa las piezas y el precio, y guarda.`, { icon: 'ℹ️' })
+  }
+  // «Sí, es este» en la búsqueda por nombre: se le liga el código escaneado (si es real) y se abre su hoja.
+  const ligar = async p => {
+    const c = busqueda.codigo, interno = /^INT-/i.test(c)
+    setBusqueda(b => ({ ...b, ocupado: true, error: null }))
+    if (!interno && c !== p.codigo && c !== p.sku) {
+      const l = await rpc('invm_ligar_codigo', { p_producto: p.id, p_codigo: c })
+      if (l.error) return setBusqueda(b => ({ ...b, ocupado: false, error: msgError(l.error) }))
+    }
+    const r = await rpc('invm_buscar', { p_codigo: interno ? p.sku : c })
+    if (r.error || !r.data) return setBusqueda(b => ({ ...b, ocupado: false, error: r.error ? msgError(r.error) : 'No se pudo abrir ese producto.' }))
+    setBusqueda(null); setHoja(hojaExistente(r.data, interno ? (p.codigo || p.sku) : c))
+    toast.success(interno ? `Se usa «${p.nombre}» del catálogo` : `Código ligado a «${p.nombre}»`)
   }
   const enviar = e => { e.preventDefault(); const c = codigo; setCodigo(''); abrirCodigo(c) }
 
@@ -124,7 +139,7 @@ export default function InventarioMovil() {
           <button className="btn" type="submit" style={GRANDE}>Buscar</button>
         </form>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn ghost" onClick={() => setHoja(hojaNueva(`INT-${Date.now().toString(36).toUpperCase()}`))}><PackagePlus size={16} style={{ verticalAlign: -3 }} /> Producto sin código</button>
+          <button className="btn ghost" onClick={() => setBusqueda({ codigo: `INT-${Date.now().toString(36).toUpperCase()}` })}><PackagePlus size={16} style={{ verticalAlign: -3 }} /> Producto sin código</button>
           <Link className="btn ghost" to="/inventario-movil/venta"><Receipt size={16} style={{ verticalAlign: -3 }} /> Reportar venta</Link>
           <button className={`btn ${verResumen ? '' : 'ghost'}`} onClick={() => setVerResumen(v => !v)}><ListChecks size={16} style={{ verticalAlign: -3 }} /> Mi resumen</button>
           <button className={`btn ${verProductos ? '' : 'ghost'}`} onClick={() => setVerProductos(v => !v)}><Receipt size={16} style={{ verticalAlign: -3 }} /> Lo que llevo</button>
@@ -151,6 +166,8 @@ export default function InventarioMovil() {
       {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} guardando={guardando} onGuardar={guardar} onCerrar={() => setHoja(null)} proveedores={proveedores} listas={listas} />}
       {hoja && parecidos && <ParecidosAlta codigo={hoja.codigo} nombre={hoja.nombre} lista={parecidos.lista} ocupado={parecidos.ocupado || guardando} error={parecidos.error}
         onElegir={elegirParecido} onEsNuevo={() => { const inc = parecidos.inc; setParecidos(null); guardar(inc, true) }} onCancelar={() => setParecidos(null)} />}
+      {busqueda && !hoja && <BuscarPorNombre codigo={busqueda.codigo} rpc={rpc} ocupado={busqueda.ocupado} error={busqueda.error} onElegir={ligar}
+        onNuevo={nombre => { setHoja({ ...hojaNueva(busqueda.codigo), nombre }); setBusqueda(null) }} onCancelar={() => setBusqueda(null)} />}
     </div>
   )
 }

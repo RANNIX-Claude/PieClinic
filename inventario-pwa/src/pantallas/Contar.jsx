@@ -1,5 +1,5 @@
 // Contar: escanear (o teclear) el código → hoja con piezas contadas, precio visto en el anaquel (queda como PROPUESTA) y FOTO obligatoria → Guardar.
-// Producto que no existe → «Producto nuevo» (provisional). Todo va por las funciones invm_* (sin costos, solo tu sucursal). A ciegas si Administración lo pidió.
+// Código que no está → primero se busca por nombre (BuscarPorNombre); si no aparece, «Producto nuevo» (provisional). Todo va por las funciones invm_* (sin costos, solo tu sucursal). A ciegas si Administración lo pidió.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../../../src/lib/api.js'
 import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.js'
@@ -10,6 +10,7 @@ import ResumenCaptura from '../../../src/components/inventarioMovil/ResumenCaptu
 import MisProductos from '../../../src/components/inventarioMovil/MisProductos.jsx'
 import CedulaCaptura from '../../../src/components/inventarioMovil/CedulaCaptura.jsx'
 import ParecidosAlta from '../../../src/components/inventarioMovil/ParecidosAlta.jsx'
+import BuscarPorNombre from '../../../src/components/inventarioMovil/BuscarPorNombre.jsx'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
 import { guardarKV, leerKV, descargarCatalogo, catalogoVencido, infoCatalogo, buscarLocal, encolar, listaCola, descartar, sincronizar, alCambiarCola } from '../sinConexion.js'
@@ -46,8 +47,8 @@ export default function Contar() {
   const [verProductos, setVerProductos] = useState(false)
   const [resumen, setResumen] = useState(null)
   const abrirResumen = async () => { const abrir = !verResumen; setVerResumen(abrir); if (abrir) { setResumen(null); const x = await rpc('invm_resumen'); setResumen(x.error ? { error: 'Sin señal: el resumen se ve cuando haya conexión.' } : x.data) } }
-  const [busqueda, setBusqueda] = useState(null)   // búsqueda por nombre para ligar el código escaneado a un producto existente
-  const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
+  const [busqueda, setBusqueda] = useState(null)   // código que no está (o producto sin código): PRIMERO se busca por nombre (456) { codigo, ocupado, error }
+  const [pregunta, setPregunta] = useState(null)   // sin señal, código que no está en el catálogo del celular: ¿se agrega como producto nuevo?
   const [parecidos, setParecidos] = useState(null) // antes de dar de alta: productos del catálogo que se parecen (455) { lista, inc, ocupado, error }
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
   const [guardando, setGuardando] = useState(false)
@@ -101,12 +102,12 @@ export default function Contar() {
         cantidad: prev ? String(prev.cantidad) : '1', precio: prev?.precio != null ? String(prev.precio) : l.p != null ? String(Number(l.p)) : '', fotoPath: prev?.params?.p_foto_path ?? null, archivo: prev?.foto ?? null, fotoAtrasPath: prev?.params?.p_foto_atras_path ?? null, archivoAtras: prev?.fotoAtras ?? null })
     }
     setCamara(false)
-    if (!d) return setPregunta({ codigo: c })
+    if (!d) return setBusqueda({ codigo: c })   // no está: primero se busca por nombre; el alta como nuevo es la última opción
     setHoja(hojaExistente(d, c))
   }
   // Producto nuevo: antes de darlo de alta se buscan los parecidos del catálogo del grupo. Devuelve true si se mostró la lista.
   const revisarParecidos = async (h, inc) => {
-    const r = await rpc('invm_parecidos', { p_codigo: h.codigo, p_nombre: h.nombre?.trim() || null, p_talla: h.talla?.trim() || null, p_marca: h.fabricante?.trim() || null })
+    const r = await rpc('invm_parecidos', { p_codigo: h.codigo, p_nombre: h.nombre?.trim() || null, p_talla: h.talla?.trim() || null, p_marca: h.fabricante?.trim() || null, p_precio: h.precio === '' || h.precio == null ? null : Number(h.precio) })
     if (r.error || !(r.data ?? []).length) return false
     setParecidos({ lista: r.data, inc }); return true
   }
@@ -120,15 +121,30 @@ export default function Contar() {
     }
     const r = await conReintento(() => rpc('invm_buscar', { p_codigo: p.sku }))
     if (r.error || !r.data) return setParecidos(x => ({ ...x, ocupado: false, error: mensajeAmable(r.error?.message) || 'No se pudo abrir ese producto.' }))
+    if (h.colaId) await descartar(h.colaId)   // la captura sin señal que el servidor detuvo se sustituye por la de este producto
     setParecidos(null); setHoja(hojaExistente(r.data, p.codigo || p.sku, h))
     setAviso({ tipo: 'info', texto: `Se usa «${p.nombre}» del catálogo${nota}. Revisa las piezas y el precio, y guarda.` })
   }
+  // «Sí, es este» en la búsqueda por nombre: se le liga el código escaneado (si es real) y se abre su hoja.
   const ligar = async p => {
-    const codigo = busqueda.codigo
-    const r = await conReintento(() => rpc('invm_ligar_codigo', { p_producto: p.id, p_codigo: codigo }))
-    if (r.error) return setBusqueda(b => ({ ...b, error: mensajeAmable(r.error.message) }))
-    setBusqueda(null); setPregunta(null); setAviso({ tipo: 'ok', texto: `Código ligado a «${p.nombre}».` })
-    await abrir(codigo)
+    const codigo = busqueda.codigo, interno = /^INT-/i.test(codigo)
+    setBusqueda(b => ({ ...b, ocupado: true, error: null }))
+    if (!interno && codigo !== p.codigo && codigo !== p.sku) {
+      const r = await conReintento(() => rpc('invm_ligar_codigo', { p_producto: p.id, p_codigo: codigo }))
+      if (r.error) return setBusqueda(b => ({ ...b, ocupado: false, error: mensajeAmable(r.error.message) }))
+    }
+    setBusqueda(null); setPregunta(null)
+    await abrir(interno ? p.sku : codigo)
+    setAviso({ tipo: 'ok', texto: interno ? `Se usa «${p.nombre}» del catálogo.` : `Código ligado a «${p.nombre}».` })
+  }
+  const hojaNueva = (codigo, nombre = '') => ({ nuevo: true, codigo, nombre, talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null })
+  // Una captura NUEVA hecha sin señal que el servidor detuvo porque se parece a otra del catálogo: se reabre para elegir o confirmar.
+  const revisarDeCola = q => {
+    const x = q.params ?? {}
+    setAviso(null)
+    setHoja({ nuevo: true, colaId: q.id, codigo: x.p_codigo, nombre: x.p_nombre ?? q.nombre ?? '', talla: x.p_talla ?? '', color: x.p_color ?? '', modelo: x.p_modelo ?? '', descripcion: x.p_descripcion ?? '',
+      ancho: x.p_ancho ?? '', alto: x.p_alto ?? '', proveedor: x.p_proveedor ?? '', fabricante: x.p_fabricante ?? '', cantidad: String(q.cantidad ?? x.p_cantidad ?? 1), precio: q.precio != null ? String(q.precio) : '',
+      fotoPath: q.fotoPath ?? null, archivo: q.fotoPath ? null : q.foto ?? null, fotoAtrasPath: q.fotoAtrasPath ?? null, archivoAtras: q.fotoAtrasPath ? null : q.fotoAtras ?? null })
   }
   // Guarda la captura en el celular (sin señal o con la señal caída): se envía sola al volver la conexión.
   const aCola = async (h, precio, inc) => {
@@ -163,6 +179,7 @@ export default function Contar() {
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       const marca = inc.length ? ' Quedó marcado con inconsistencia para revisión.' : ''
       setAviso({ tipo: inc.length ? 'info' : 'ok', texto: (h.nuevo ? 'Producto nuevo guardado.' : r.data?.precio_en_revision ? 'Guardado. El precio quedó en revisión.' : 'Guardado.') + marca })
+      if (h.colaId) await descartar(h.colaId)
       setHoja(null); await cargar()
     } catch (e) {
       if (fallaDeRed(e)) { try { await aCola(h, precio, inc) } catch { setAviso({ tipo: 'rojo', texto: 'No se pudo guardar ni en el celular. Revisa el espacio del teléfono.' }) } }
@@ -178,7 +195,7 @@ export default function Contar() {
   return (<>
     <h2>{ctx.sede_nombre}</h2>
     <p className="hint">{ctx.contados} productos contados · {ctx.con_foto} con foto{ctx.ciego ? ' · conteo a ciegas' : ''}</p>
-    <BandaSinConexion cola={cola} onEnviar={async () => { const r = await enviar(); await refrescarCola(); return r }} onDescartar={async id => { await descartar(id) }} />
+    <BandaSinConexion cola={cola} onEnviar={async () => { const r = await enviar(); await refrescarCola(); return r }} onDescartar={async id => { await descartar(id) }} onRevisar={revisarDeCola} />
     {aviso && <div className={`aviso ${aviso.tipo}`} role="status">{aviso.texto}</div>}
     <button className={`btn bloque ${camara ? 'rojo' : ''}`} style={{ minHeight: 68, fontSize: 20 }} onClick={() => setCamara(v => !v)}>{camara ? 'Apagar cámara' : '📷 Escanear código'}</button>
     {camara && !hoja && !pregunta && <EscanerCamara onCodigo={abrir} onError={m => { setAviso({ tipo: 'rojo', texto: m }); setCamara(false) }} />}
@@ -186,7 +203,7 @@ export default function Contar() {
       <input value={codigo} onChange={e => setCodigo(e.target.value)} placeholder="Código, SKU o lector" aria-label="Código del producto" />
       <button className="btn" type="submit" style={{ width: 110 }}>Buscar</button>
     </form>
-    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setHoja({ nuevo: true, codigo: `INT-${Date.now().toString(36).toUpperCase()}`, nombre: '', talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null })}>Producto sin código</button>
+    <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => { const c = `INT-${Date.now().toString(36).toUpperCase()}`; if (navigator.onLine === false) setHoja(hojaNueva(c)); else setBusqueda({ codigo: c }) }}>Producto sin código</button>
 
     <button className="btn o bloque" style={{ marginTop: 10 }} onClick={abrirResumen}>📊 Mi resumen · {verResumen ? 'ocultar' : 'productos, marcas y líneas'}</button>
     {verResumen && <div className="card" style={{ marginTop: 10 }}><ResumenCaptura datos={resumen?.error ? null : resumen} cargando={!resumen} error={resumen?.error} /></div>}
@@ -205,29 +222,13 @@ export default function Contar() {
           <h2>El producto no existe</h2>
           <p className="hint">El código <b>{pregunta.codigo}</b> no está en el catálogo.</p>
           <p style={{ fontSize: 18, fontWeight: 700 }}>¿Deseas agregarlo como producto nuevo?</p>
-          <button className="btn bloque" onClick={() => { setHoja({ nuevo: true, codigo: pregunta.codigo, nombre: '', talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null }); setPregunta(null) }}>Sí, agregarlo</button>
-          {pregunta.sinSenal ? <p className="hint">Sin señal no se puede buscar por nombre. Si es un producto de la tienda, intenta con otro código o espera la señal.</p> : <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setBusqueda({ codigo: pregunta.codigo, texto: '', lista: null })}>🔎 Ya existe: buscarlo por nombre</button>}
+          <button className="btn bloque" onClick={() => { setHoja(hojaNueva(pregunta.codigo)); setPregunta(null) }}>Sí, agregarlo</button>
+          {pregunta.sinSenal ? <p className="hint">Sin señal no se puede buscar por nombre. Si es un producto de la tienda, intenta con otro código o espera la señal; al enviarse, el servidor revisa que no esté repetido.</p> : <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => { setBusqueda({ codigo: pregunta.codigo }); setPregunta(null) }}>🔎 Ya existe: buscarlo por nombre</button>}
           <button className="btn o bloque" style={{ marginTop: 10 }} onClick={() => setPregunta(null)}>No</button>
         </div>
       </div>)}
-    {busqueda && (
-      <div className="hoja" role="dialog" aria-modal="true" aria-label="Buscar producto por nombre">
-        <div className="card">
-          <h2>Buscar por nombre</h2>
-          <p className="hint">Al elegirlo se le agrega el código <b>{busqueda.codigo}</b> y sigues con el conteo.</p>
-          <form onSubmit={async e => { e.preventDefault(); const r = await rpc('invm_buscar_nombre', { p_texto: busqueda.texto, p_limite: 15 }); setBusqueda(b => ({ ...b, lista: r.error ? [] : r.data ?? [], error: r.error?.message })) }} style={{ display: 'flex', gap: 8 }}>
-            <input autoFocus value={busqueda.texto} onChange={e => setBusqueda(b => ({ ...b, texto: e.target.value }))} placeholder="Nombre, marca o ID (3 letras o más)" aria-label="Nombre del producto" />
-            <button className="btn" type="submit" style={{ width: 100 }} disabled={busqueda.texto.trim().length < 3}>Buscar</button>
-          </form>
-          {busqueda.error && <div className="aviso rojo" role="alert">{busqueda.error}</div>}
-          {busqueda.lista && !busqueda.lista.length && <p className="hint">No hay coincidencias. Prueba otra palabra o agrégalo como producto nuevo.</p>}
-          {(busqueda.lista ?? []).map(p => (
-            <button key={p.id} type="button" className="btn o bloque" style={{ textAlign: 'left', marginTop: 8, height: 'auto', padding: '10px 12px' }} onClick={() => ligar(p)}>
-              <b>{p.nombre}</b><div className="hint" style={{ margin: 0 }}>{[p.sku, p.marca, p.talla && `talla ${p.talla}`, p.color].filter(Boolean).join(' · ')}{p.tiene_codigo ? ' · ya tiene otro código' : ''}</div>
-            </button>))}
-          <button className="btn o bloque" style={{ marginTop: 12 }} onClick={() => setBusqueda(null)}>Cancelar</button>
-        </div>
-      </div>)}
+    {busqueda && !hoja && <BuscarPorNombre codigo={busqueda.codigo} rpc={rpc} ocupado={busqueda.ocupado} error={busqueda.error} onElegir={ligar}
+      onNuevo={nombre => { setHoja(hojaNueva(busqueda.codigo, nombre)); setBusqueda(null) }} onCancelar={() => setBusqueda(null)} />}
     {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrir(x.codigo || x.sku) }} />}
     {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} proveedores={proveedores} listas={listas} />}
     {hoja && parecidos && <ParecidosAlta codigo={hoja.codigo} nombre={hoja.nombre} lista={parecidos.lista} ocupado={parecidos.ocupado || guardando} error={parecidos.error}

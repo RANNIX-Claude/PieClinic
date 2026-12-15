@@ -1,6 +1,6 @@
 // «¿Es alguno de estos?» — antes de dar de alta un producto NUEVO en el inventario móvil (migración 455, invm_parecidos).
 // Muestra los productos del catálogo del GRUPO que se parecen (código casi igual o nombre parecido), con talla, marca, precio de catálogo
-// y en qué sucursal ya se capturó. «Sí, es este» lleva a la hoja de ese producto con lo que ya se había capturado (piezas, precio y fotos);
+// y en qué sucursal ya se capturó (456: también el precio propuesto de un alta reciente y «Mismo precio» si coincide con el capturado). «Sí, es este» lleva a la hoja de ese producto con lo que ya se había capturado (piezas, precio y fotos);
 // «No, es otro producto» da de alta el nuevo. Estilos de HojaCaptura (prefijo hcm-) para verse igual en las dos apps.
 import { CSS_HCM } from './HojaCaptura.jsx'
 
@@ -23,9 +23,10 @@ export default function ParecidosAlta({ codigo, nombre, lista, ocupado, error, o
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
               <b style={{ fontSize: 16, flex: 1 }}>{p.nombre}</b>
               <span className="hcm-chip" style={p.motivo === 'Código casi igual' ? { background: '#fee2e2', color: '#991b1b' } : undefined}>{p.motivo}</span>
+              {p.mismo_precio && <span className="hcm-chip" style={{ background: '#fee2e2', color: '#991b1b' }}>Mismo precio</span>}
             </div>
             <div className="hcm-sub">
-              {[p.codigo || p.sku, p.marca, p.talla && `talla ${p.talla}${p.misma_talla ? ' (la misma)' : ''}`, p.color, p.modelo && `modelo ${p.modelo}`, moneda(p.precio_lista) && `precio ${moneda(p.precio_lista)}`, p.estado === 'provisional' && 'alta reciente']
+              {[p.codigo || p.sku, p.marca, p.talla && `talla ${p.talla}${p.misma_talla ? ' (la misma)' : ''}`, p.color, p.modelo && `modelo ${p.modelo}`, moneda(p.precio_lista) && `precio ${moneda(p.precio_lista)}`, !p.precio_lista && moneda(p.precio_propuesto) && `precio propuesto ${moneda(p.precio_propuesto)}`, p.estado === 'provisional' && 'alta reciente']
                 .filter(Boolean).join(' · ')}
             </div>
             {p.capturado_en && <div className="hcm-sub">Ya se capturó en: <b>{p.capturado_en}</b></div>}
