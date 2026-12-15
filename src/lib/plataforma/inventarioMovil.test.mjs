@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { porcentaje, resumenSucursal, totalesAvance, limpiarCodigo, validarCaptura, precioDifiere, compararNotaTicket, rutaFoto, enlaceRegistro } from './inventarioMovil.js'
+import { porcentaje, resumenSucursal, totalesAvance, limpiarCodigo, validarCaptura, precioDifiere, compararNotaTicket, rutaFoto, enlaceRegistro, hojaExistente } from './inventarioMovil.js'
 
 test('porcentaje con topes y sin catálogo', () => {
   assert.equal(porcentaje(50, 200), 25)
@@ -80,4 +80,19 @@ test('inconsistencias de la captura y filtro del levantamiento', async () => {
   assert.deepEqual(filtrarLevantamiento(lev, { revisar: 'nuevo' }).map(x => x.id), [3])
   assert.deepEqual(filtrarLevantamiento(lev, { sede: 'a', q: 'irma' }).map(x => x.id), [2])
   assert.equal(filtrarLevantamiento(lev).length, 3)
+})
+
+test('limpiarCodigo quita el prefijo de simbología del lector (]C1, ]E0)', () => {
+  assert.equal(limpiarCodigo(']C17502276688799'), '7502276688799')
+  assert.equal(limpiarCodigo(']E07502276688799 '), '7502276688799')
+  assert.equal(limpiarCodigo('SKU-]C1'), 'SKU-]C1')
+})
+test('hojaExistente conserva piezas, precio y fotos de lo que se iba a dar de alta', () => {
+  const d = { id: 'p1', nombre: 'Férula', precio_lista: 1000, ya_contado: null, precio_observado: null, foto_path: 'org/a.jpg' }
+  const solo = hojaExistente(d, '7501')
+  assert.equal(solo.cantidad, '1'); assert.equal(solo.precio, '1000'); assert.equal(solo.fotoPath, 'org/a.jpg'); assert.equal(solo.nuevo, false)
+  const archivo = { name: 'f.jpg' }
+  const h = hojaExistente(d, '501', { cantidad: '3', precio: '950', archivo, archivoAtras: null, fotoAtrasPath: null })
+  assert.equal(h.cantidad, '3'); assert.equal(h.precio, '950'); assert.equal(h.archivo, archivo); assert.equal(h.fotoPath, null); assert.equal(h.id, 'p1')
+  assert.equal(hojaExistente(d, '501', { cantidad: '2', precio: '' }).precio, '1000')
 })

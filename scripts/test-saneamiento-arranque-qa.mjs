@@ -65,6 +65,8 @@ before(async () => {
   await c.query("begin");
   await c.query("set local statement_timeout = '10min'");
   await c.query(fs.readFileSync(new URL("../migraciones/430_saneamiento_precio_unico_arranque.sql", import.meta.url), "utf8"));
+  // la 430 vuelve a crear invm_producto_nuevo con su firma de 15 parámetros; las posteriores que la redefinen se aplican encima (455 deja una sola)
+  for (const m of ["454_producto_fusionar_corrige.sql", "455_invm_alta_busca_parecidos.sql"]) await c.query(fs.readFileSync(new URL(`../migraciones/${m}`, import.meta.url), "utf8"));
   for (const r of (await c.query("select email, id from piefirme.perfiles where email = any($1)", [CORREOS])).rows) ids[r.email] = r.id;
   for (const e of CORREOS) assert.ok(ids[e], `falta la cuenta de prueba ${e}`);
   await c.query("update piefirme.perfiles set sedes = '{}' where id = any($1)", [[ids["m@g.com"], ids["r@g.com"]]]);

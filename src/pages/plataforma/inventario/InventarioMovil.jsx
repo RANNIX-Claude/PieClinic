@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { subirFotoMovil } from '../../../lib/plataforma/fotoInventarioMovil'
-import { limpiarCodigo } from '../../../lib/plataforma/inventarioMovil'
+import { limpiarCodigo, hojaExistente } from '../../../lib/plataforma/inventarioMovil'
 import { faltantes, errorFormato } from '../../../lib/plataforma/capturaMovil'
 import HojaCaptura from '../../../components/inventarioMovil/HojaCaptura'
 import Productividad from '../../../components/inventarioMovil/Productividad'
@@ -20,6 +20,7 @@ import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import ResumenCaptura from '../../../components/inventarioMovil/ResumenCaptura.jsx'
 import MisProductos from '../../../components/inventarioMovil/MisProductos.jsx'
 import CedulaCaptura from '../../../components/inventarioMovil/CedulaCaptura.jsx'
+import ParecidosAlta from '../../../components/inventarioMovil/ParecidosAlta.jsx'
 import { msgError } from './comun'
 
 const GRANDE = { minHeight: 52, fontSize: 17 }
@@ -39,6 +40,7 @@ export default function InventarioMovil() {
   const [verResumen, setVerResumen] = useState(false)
   const [verProductos, setVerProductos] = useState(false)
   const [resumen, setResumen] = useState(null)
+  const [parecidos, setParecidos] = useState(null)   // antes de dar de alta: productos del catálogo que se parecen (455)
   const campo = useRef(null)
 
   const cargar = useCallback(async () => {
@@ -60,19 +62,34 @@ export default function InventarioMovil() {
     if (r.error) return toast.error(msgError(r.error))
     setCamara(false)
     if (!r.data) return setHoja(hojaNueva(c))
-    const d = r.data
-    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
-      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : d.precio_lista != null ? String(Number(d.precio_lista)) : '',
-      fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
+    setHoja(hojaExistente(r.data, c))
+  }
+  const revisarParecidos = async (h, inc) => {
+    const r = await rpc('invm_parecidos', { p_codigo: h.codigo, p_nombre: h.nombre?.trim() || null, p_talla: h.talla?.trim() || null, p_marca: h.fabricante?.trim() || null })
+    if (r.error || !(r.data ?? []).length) return false
+    setParecidos({ lista: r.data, inc }); return true
+  }
+  const elegirParecido = async p => {
+    const h = hoja; setParecidos(x => ({ ...x, ocupado: true, error: null }))
+    let nota = ''
+    if (!/^INT-/i.test(h.codigo) && h.codigo !== p.codigo && h.codigo !== p.sku) {
+      const l = await rpc('invm_ligar_codigo', { p_producto: p.id, p_codigo: h.codigo })
+      nota = l.error ? ` (el código leído no se le agregó: ${msgError(l.error)})` : ` y se le agregó el código ${h.codigo}`
+    }
+    const r = await rpc('invm_buscar', { p_codigo: p.sku })
+    if (r.error || !r.data) return setParecidos(x => ({ ...x, ocupado: false, error: r.error ? msgError(r.error) : 'No se pudo abrir ese producto.' }))
+    setParecidos(null); setHoja(hojaExistente(r.data, p.codigo || p.sku, h))
+    toast(`Se usa «${p.nombre}» del catálogo${nota}. Revisa las piezas y el precio, y guarda.`, { icon: 'ℹ️' })
   }
   const enviar = e => { e.preventDefault(); const c = codigo; setCodigo(''); abrirCodigo(c) }
 
   // La hoja ya validó lo obligatorio y confirmó las inconsistencias (inc); aquí se revisa de nuevo por si acaso.
-  const guardar = async (inc = []) => {
+  const guardar = async (inc = [], confirmado = false) => {
     const h = hoja
     const falta = faltantes(h), err = falta.length ? `Falta: ${falta.join(', ')}.` : errorFormato(h)
     if (err) return toast.error(err)
     setGuardando(true)
+    if (h.nuevo && !confirmado && await revisarParecidos(h, inc)) { setGuardando(false); return }
     try {
       const subir = async f => { const ruta = await subirFotoMovil(f, { org: ctx.org, sede: ctx.sede, carpeta: 'productos' }); if (ruta?.error) throw new Error(msgError(ruta.error)); return ruta }
       const ruta = h.archivo ? await subir(h.archivo) : h.fotoPath ?? null
@@ -81,13 +98,13 @@ export default function InventarioMovil() {
       const t = v => (v ?? '').trim() || null
       const r = h.nuevo
         ? await rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: t(h.talla), p_color: t(h.color),
-            p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_fabricante: t(h.fabricante), p_inconsistencias: inc })
+            p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_fabricante: t(h.fabricante), p_inconsistencias: inc, p_confirmo_nuevo: confirmado })
         : await rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc })
       if (r.error) throw new Error(msgError(r.error))
       const base = h.nuevo ? 'Producto nuevo guardado' : (r.data?.precio_en_revision ? 'Guardado · precio en revisión' : 'Guardado')
       if (inc.length) toast(`${base} · marcado con inconsistencia para revisión`, { icon: '⚠️' }); else toast.success(base)
       setHoja(null); await cargar()
-    } catch (e) { toast.error(e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.') }
+    } catch (e) { if (!(h.nuevo && /se parece al de/i.test(e.message || '') && await revisarParecidos(h, inc))) toast.error(e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.') }
     setGuardando(false)
   }
 
@@ -132,6 +149,8 @@ export default function InventarioMovil() {
 
       {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrirCodigo(x.codigo || x.sku) }} />}
       {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} guardando={guardando} onGuardar={guardar} onCerrar={() => setHoja(null)} proveedores={proveedores} listas={listas} />}
+      {hoja && parecidos && <ParecidosAlta codigo={hoja.codigo} nombre={hoja.nombre} lista={parecidos.lista} ocupado={parecidos.ocupado || guardando} error={parecidos.error}
+        onElegir={elegirParecido} onEsNuevo={() => { const inc = parecidos.inc; setParecidos(null); guardar(inc, true) }} onCancelar={() => setParecidos(null)} />}
     </div>
   )
 }

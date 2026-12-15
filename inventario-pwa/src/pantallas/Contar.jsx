@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../../../src/lib/api.js'
 import { subirFotoMovil } from '../../../src/lib/plataforma/fotoInventarioMovil.js'
-import { limpiarCodigo } from '../../../src/lib/plataforma/inventarioMovil.js'
+import { limpiarCodigo, hojaExistente } from '../../../src/lib/plataforma/inventarioMovil.js'
 import { faltantes, errorFormato } from '../../../src/lib/plataforma/capturaMovil.js'
 import HojaCaptura from '../../../src/components/inventarioMovil/HojaCaptura.jsx'
 import ResumenCaptura from '../../../src/components/inventarioMovil/ResumenCaptura.jsx'
 import MisProductos from '../../../src/components/inventarioMovil/MisProductos.jsx'
 import CedulaCaptura from '../../../src/components/inventarioMovil/CedulaCaptura.jsx'
+import ParecidosAlta from '../../../src/components/inventarioMovil/ParecidosAlta.jsx'
 import EscanerCamara from '../../../src/components/ui/EscanerCamara.jsx'
 import { esErrorDeRed, recientesConPendientes } from '../../../src/lib/plataforma/catalogoLocal.js'
 import { guardarKV, leerKV, descargarCatalogo, catalogoVencido, infoCatalogo, buscarLocal, encolar, listaCola, descartar, sincronizar, alCambiarCola } from '../sinConexion.js'
@@ -47,6 +48,7 @@ export default function Contar() {
   const abrirResumen = async () => { const abrir = !verResumen; setVerResumen(abrir); if (abrir) { setResumen(null); const x = await rpc('invm_resumen'); setResumen(x.error ? { error: 'Sin señal: el resumen se ve cuando haya conexión.' } : x.data) } }
   const [busqueda, setBusqueda] = useState(null)   // búsqueda por nombre para ligar el código escaneado a un producto existente
   const [pregunta, setPregunta] = useState(null)   // código que no existe: ¿se agrega como producto nuevo?
+  const [parecidos, setParecidos] = useState(null) // antes de dar de alta: productos del catálogo que se parecen (455) { lista, inc, ocupado, error }
   const [aviso, setAviso] = useState(null)       // { tipo: 'ok'|'rojo', texto }
   const [guardando, setGuardando] = useState(false)
   const [proveedores, setProveedores] = useState([])   // nombres para sugerir al dar de alta un producto nuevo
@@ -100,8 +102,26 @@ export default function Contar() {
     }
     setCamara(false)
     if (!d) return setPregunta({ codigo: c })
-    setHoja({ nuevo: false, codigo: c, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
-      cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : d.precio_lista != null ? String(Number(d.precio_lista)) : '', fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null })
+    setHoja(hojaExistente(d, c))
+  }
+  // Producto nuevo: antes de darlo de alta se buscan los parecidos del catálogo del grupo. Devuelve true si se mostró la lista.
+  const revisarParecidos = async (h, inc) => {
+    const r = await rpc('invm_parecidos', { p_codigo: h.codigo, p_nombre: h.nombre?.trim() || null, p_talla: h.talla?.trim() || null, p_marca: h.fabricante?.trim() || null })
+    if (r.error || !(r.data ?? []).length) return false
+    setParecidos({ lista: r.data, inc }); return true
+  }
+  // «Sí, es este»: se liga el código leído (si es real) y se abre la hoja de ESE producto con lo que ya se había capturado.
+  const elegirParecido = async p => {
+    const h = hoja; setParecidos(x => ({ ...x, ocupado: true, error: null }))
+    let nota = ''
+    if (!/^INT-/i.test(h.codigo) && h.codigo !== p.codigo && h.codigo !== p.sku) {
+      const l = await conReintento(() => rpc('invm_ligar_codigo', { p_producto: p.id, p_codigo: h.codigo }))
+      nota = l.error ? ' (el código leído no se le agregó: ' + mensajeAmable(l.error.message) + ')' : ` y se le agregó el código ${h.codigo}`
+    }
+    const r = await conReintento(() => rpc('invm_buscar', { p_codigo: p.sku }))
+    if (r.error || !r.data) return setParecidos(x => ({ ...x, ocupado: false, error: mensajeAmable(r.error?.message) || 'No se pudo abrir ese producto.' }))
+    setParecidos(null); setHoja(hojaExistente(r.data, p.codigo || p.sku, h))
+    setAviso({ tipo: 'info', texto: `Se usa «${p.nombre}» del catálogo${nota}. Revisa las piezas y el precio, y guarda.` })
   }
   const ligar = async p => {
     const codigo = busqueda.codigo
@@ -122,11 +142,12 @@ export default function Contar() {
     setAviso({ tipo: 'ok', texto: `Guardado en tu celular${inc.length ? ' (marcado con inconsistencia)' : ''}. Se enviará solo cuando haya señal.` }); setHoja(null)
   }
   // La hoja ya validó lo obligatorio y confirmó las inconsistencias; aquí se revisa de nuevo por si acaso.
-  const guardar = async (inc = []) => {
+  const guardar = async (inc = [], confirmado = false) => {
     const h = hoja
     const falta = faltantes(h), err = falta.length ? `Falta: ${falta.join(', ')}.` : errorFormato(h)
     if (err) return setAviso({ tipo: 'rojo', texto: err })
     setGuardando(true); setAviso(null)
+    if (h.nuevo && !confirmado && navigator.onLine !== false && await revisarParecidos(h, inc)) { setGuardando(false); return }
     const precio = h.precio === '' ? null : Number(h.precio)
     try {
       if (navigator.onLine === false) { await aCola(h, precio, inc); setGuardando(false); return }
@@ -137,7 +158,7 @@ export default function Contar() {
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
-        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_inconsistencias: inc }) })
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_inconsistencias: inc, p_confirmo_nuevo: confirmado }) })
         : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       const marca = inc.length ? ' Quedó marcado con inconsistencia para revisión.' : ''
@@ -145,6 +166,7 @@ export default function Contar() {
       setHoja(null); await cargar()
     } catch (e) {
       if (fallaDeRed(e)) { try { await aCola(h, precio, inc) } catch { setAviso({ tipo: 'rojo', texto: 'No se pudo guardar ni en el celular. Revisa el espacio del teléfono.' }) } }
+      else if (h.nuevo && /se parece al de/i.test(e.message || '') && await revisarParecidos(h, inc)) setAviso(null)
       else setAviso({ tipo: 'rojo', texto: e.message || 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.' })
     }
     setGuardando(false)
@@ -208,6 +230,8 @@ export default function Contar() {
       </div>)}
     {cedula && <CedulaCaptura c={cedula} onCerrar={() => setCedula(null)} onCorregir={x => { setCedula(null); abrir(x.codigo || x.sku) }} />}
     {hoja && <HojaCaptura hoja={hoja} setHoja={setHoja} aviso={aviso} guardando={guardando} onGuardar={guardar} onCerrar={() => { setHoja(null); setAviso(null) }} proveedores={proveedores} listas={listas} />}
+    {hoja && parecidos && <ParecidosAlta codigo={hoja.codigo} nombre={hoja.nombre} lista={parecidos.lista} ocupado={parecidos.ocupado || guardando} error={parecidos.error}
+      onElegir={elegirParecido} onEsNuevo={() => { const inc = parecidos.inc; setParecidos(null); guardar(inc, true) }} onCancelar={() => setParecidos(null)} />}
   </>)
 }
 

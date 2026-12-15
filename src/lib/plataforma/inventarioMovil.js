@@ -47,7 +47,19 @@ export function totalesAvance(filas) {
 }
 
 /** Lectura del código a partir de lo escrito/escaneado (limpia espacios y saltos). */
-export const limpiarCodigo = t => String(t ?? '').replace(/[\s\u0000-\u001f]+/g, '').trim()
+// Quita espacios, caracteres de control y el prefijo de simbología que algunos lectores anteponen (]C1, ]E0, ]d2…).
+export const limpiarCodigo = t => String(t ?? '').replace(/[\s\u0000-\u001f]+/g, '').trim().replace(/^\][A-Za-z][0-9]/, '')
+
+// Hoja de captura de un producto que YA existe (respuesta de invm_buscar), conservando lo que se había capturado como nuevo
+// (piezas, precio visto y fotos) cuando la persona eligió «Sí, es este» en los parecidos.
+export function hojaExistente(d, codigo, previo = null) {
+  const base = { nuevo: false, codigo, id: d.id, nombre: d.nombre, precioLista: d.precio_lista, existenciaSistema: d.existencia_sistema, ciego: d.ciego, atributos: d.atributos ?? {}, fotos: d.fotos ?? {},
+    cantidad: d.ya_contado != null ? String(Number(d.ya_contado)) : '1', precio: d.precio_observado != null ? String(Number(d.precio_observado)) : d.precio_lista != null ? String(Number(d.precio_lista)) : '',
+    fotoPath: d.foto_path ?? null, archivo: null, fotoAtrasPath: d.foto_atras_path ?? null, archivoAtras: null }
+  if (!previo) return base
+  return { ...base, cantidad: previo.cantidad || base.cantidad, precio: previo.precio !== '' && previo.precio != null ? previo.precio : base.precio,
+    archivo: previo.archivo ?? null, fotoPath: previo.archivo ? null : previo.fotoPath ?? base.fotoPath, archivoAtras: previo.archivoAtras ?? null, fotoAtrasPath: previo.archivoAtras ? null : previo.fotoAtrasPath ?? base.fotoAtrasPath }
+}
 
 /** Validación de la captura de un producto. Devuelve un mensaje de error o null. */
 export function validarCaptura({ cantidad, precio, foto, exigirFoto = true }) {
