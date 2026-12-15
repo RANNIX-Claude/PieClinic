@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => parseInt(f, 10) <= (process.env.SIN_456 ? 455 : 456));
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => parseInt(f, 10) <= (process.env.SIN_456 ? 455 : 457));
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -73,7 +73,7 @@ const ctx2 = await uno(U2, `select piefirme.invm_contexto() as r`);
 ok(ctx2?.sede === B, "la inventarista de Centenario también tiene su conteo abierto");
 
 console.log("Dos sucursales dan de alta el mismo producto casi al mismo tiempo");
-const alta = (uid, cod, nombre, talla, precio, extra = "") => `select piefirme.invm_producto_nuevo(p_codigo => '${cod}', p_nombre => '${nombre}', p_cantidad => 3, p_talla => '${talla}', p_precio => ${precio}${extra}) as r`;
+const alta = (uid, cod, nombre, talla, precio, extra = "") => `select piefirme.invm_producto_nuevo(p_codigo => '${cod}', p_nombre => '${nombre}', p_cantidad => 3, p_talla => '${talla}', p_precio => ${precio}, p_categoria => 'Ortopedia'${extra}) as r`;
 // 1) Centenario busca parecidos: todavía no hay nada
 const antes = await uno(U2, `select piefirme.invm_parecidos('INT-C1', 'Faja sacro lumbar modelo 601', 'M', null, 450) as r`);
 ok(Array.isArray(antes) && antes.length === 0, "Centenario busca: aún no hay parecidos");
@@ -98,6 +98,20 @@ ok(confirmado?.estado === "provisional", "si confirma «No, es otro producto» �
 // el candado: las altas de la clínica van una tras otra
 const fuente = (await db.exec("reset role"), await db.query(`select prosrc from pg_proc where proname = 'invm_producto_nuevo' and pronamespace = 'piefirme'::regnamespace`)).rows;
 ok(fuente.length === 1 && /pg_advisory_xact_lock/.test(fuente[0].prosrc) && fuente[0].prosrc.indexOf("pg_advisory_xact_lock") < fuente[0].prosrc.indexOf("ya existe en el catálogo"), "una sola versión y toma el candado antes de revisar duplicados");
+
+console.log("Clasificación obligatoria al dar de alta (457)");
+const sinCat = (cod, cat) => `select piefirme.invm_producto_nuevo(p_codigo => '${cod}', p_nombre => 'Cojin lumbar especial', p_cantidad => 1, p_talla => 'Sin talla'${cat === undefined ? "" : `, p_categoria => ${cat}`}) as r`;
+await falla(U2, sinCat("INT-K1"), "elige la categoría", "sin categoría → no se da de alta");
+await falla(U2, sinCat("INT-K2", "''"), "elige la categoría", "categoría vacía → no se da de alta");
+await falla(U2, sinCat("INT-K3", "'Por clasificar'"), "elige la categoría", "«Por clasificar» no vale como categoría");
+await falla(U2, sinCat("INT-K4", "'Categoria Inventada'"), "no existe en el catálogo", "una categoría inventada (error de dedo) se rechaza");
+const conCat = await uno(U2, sinCat("INT-K5", "'  ortopedia '"));
+const filaK = (await db.exec("reset role"), await db.query(`select categoria from piefirme.productos where codigo_barras = 'INT-K5'`)).rows[0];
+ok(conCat?.estado === "provisional" && filaK?.categoria === "Ortopedia", "con categoría se da de alta y queda con la escritura del catálogo («Ortopedia», no «  ortopedia »)");
+const cats = await uno(U2, `select piefirme.invm_categorias() as r`);
+ok(Array.isArray(cats) && cats.includes("Ortopedia") && !cats.includes("Por clasificar"), "la lista de categorías sale del catálogo y nunca incluye «Por clasificar»");
+const unaVersion = (await db.query(`select count(*)::int n from pg_proc where proname = 'invm_producto_nuevo' and pronamespace = 'piefirme'::regnamespace`)).rows[0].n;
+ok(unaVersion === 1, "queda una sola versión de invm_producto_nuevo (la de 17 argumentos)");
 
 console.log("Búsqueda por nombre (cuando el código no está)");
 const bn = async t => uno(U.inv, `select piefirme.invm_buscar_nombre('${t}') as r`);

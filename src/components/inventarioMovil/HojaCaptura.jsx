@@ -221,6 +221,12 @@ export default function HojaCaptura({ hoja, setHoja, aviso, guardando, onGuardar
             {sug?.nombres?.length > 1 && <div className="hcm-chips">{sug.nombres.map(n => <button key={n} type="button" className="hcm-b o sm" onClick={() => poner('nombre', n)}>{n}</button>)}</div>}
             {sug?.lineas?.length > 0 && <div className="hcm-sub">Toca para agregar al nombre: <span className="hcm-chips">{sug.lineas.map(l => <button key={l} type="button" className="hcm-b o sm" onClick={() => poner('nombre', `${(hoja.nombre || '').trim()} ${l}`.trim())}>+ {l}</button>)}</span></div>}
 
+            <label className="hcm-l">Categoría <span className="hcm-req">*</span> <span className="hcm-op">— a qué grupo pertenece (quien lo da de alta lo clasifica)</span></label>
+            <select className={`hcm-i ${mal(!String(hoja.categoria ?? '').trim())}`} aria-label="Categoría" data-testid="invm-categoria" value={hoja.categoria ?? ''} onChange={cambio('categoria')}>
+              <option value="">— Elegir categoría —</option>
+              {[...new Set([...(listas?.categorias ?? []), ...(hoja.categoria ? [hoja.categoria] : [])])].map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+
             <label className="hcm-l">Fabricante <span className="hcm-op">(la marca que lo fabrica)</span></label>
             <Combo etiqueta="Fabricante" valor={hoja.fabricante} opciones={opFab} onChange={v => poner('fabricante', v)} placeholder="Marca o fabricante nuevo…" />
 

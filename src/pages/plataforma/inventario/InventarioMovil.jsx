@@ -53,7 +53,7 @@ export default function InventarioMovil() {
     setRecientes(r.data ?? [])
     rpc('invm_resumen').then(x => setResumen(x.error ? { error: msgError(x.error) } : x.data))
     rpc('invm_proveedores').then(p => { if (!p.error) setProveedores(p.data ?? []) })
-    rpc('invm_listas').then(p => { if (!p.error) setListas(p.data) })
+    rpc('invm_listas').then(async p => { if (!p.error) { const k = await rpc('invm_categorias'); setListas({ ...p.data, categorias: k.error ? [] : (k.data ?? []) }) } })
   }, [])
   useEffect(() => { cargar() }, [cargar])
 
@@ -113,7 +113,7 @@ export default function InventarioMovil() {
       const t = v => (v ?? '').trim() || null
       const r = h.nuevo
         ? await rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: t(h.talla), p_color: t(h.color),
-            p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_fabricante: t(h.fabricante), p_inconsistencias: inc, p_confirmo_nuevo: confirmado })
+            p_foto_atras_path: rutaAtras, p_modelo: t(h.modelo), p_descripcion: t(h.descripcion), p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: t(h.proveedor), p_fabricante: t(h.fabricante), p_categoria: t(h.categoria), p_inconsistencias: inc, p_confirmo_nuevo: confirmado })
         : await rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc })
       if (r.error) throw new Error(msgError(r.error))
       const base = h.nuevo ? 'Producto nuevo guardado' : (r.data?.precio_en_revision ? 'Guardado · precio en revisión' : 'Guardado')
@@ -172,4 +172,4 @@ export default function InventarioMovil() {
   )
 }
 
-const hojaNueva = codigo => ({ nuevo: true, codigo, nombre: '', talla: '', color: '', modelo: '', proveedor: '', fabricante: '', descripcion: '', cantidad: '1', precio: '', archivo: null, archivoAtras: null })
+const hojaNueva = codigo => ({ nuevo: true, codigo, nombre: '', talla: '', color: '', modelo: '', proveedor: '', fabricante: '', categoria: '', descripcion: '', cantidad: '1', precio: '', archivo: null, archivoAtras: null })

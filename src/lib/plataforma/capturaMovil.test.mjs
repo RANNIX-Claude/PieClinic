@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { faltantes, inconsistencias, tallaNormal, SIN_TALLA, horasDeProductividad, ritmo } from './capturaMovil.js'
 
 test('producto nuevo: pide fotos, nombre y talla; el precio ya no (queda pendiente); medida y color son opcionales', () => {
-  const f = faltantes({ nuevo: true, nombre: '', talla: '', precio: '', cantidad: '1' })
-  assert.deepEqual(f, ['Paso 1: foto del frente', 'Paso 2: foto de atrás', 'Nombre del producto', `Talla (o «${SIN_TALLA}»)`])
-  assert.deepEqual(faltantes({ nuevo: true, archivo: {}, archivoAtras: {}, nombre: 'Crema', talla: SIN_TALLA, precio: '120', cantidad: '3' }), [])
+  const f = faltantes({ nuevo: true, nombre: '', talla: '', categoria: '', precio: '', cantidad: '1' })
+  assert.deepEqual(f, ['Paso 1: foto del frente', 'Paso 2: foto de atrás', 'Nombre del producto', `Talla (o «${SIN_TALLA}»)`, 'Categoría del producto'])
+  assert.deepEqual(faltantes({ nuevo: true, archivo: {}, archivoAtras: {}, nombre: 'Crema', talla: SIN_TALLA, categoria: 'Ortopedia', precio: '120', cantidad: '3' }), [])
 })
 
 test('producto existente: piezas y foto; el precio es opcional', () => {

@@ -32,6 +32,7 @@ export function faltantes(h) {
     if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Paso 2: foto de atrás')
     if (!String(h.nombre ?? '').trim()) f.push('Nombre del producto')
     if (!String(h.talla ?? '').trim()) f.push(`Talla (o «${SIN_TALLA}»)`)
+    if (!String(h.categoria ?? '').trim()) f.push('Categoría del producto')
   } else {
     if (!(h.archivo || h.fotoPath)) f.push('Foto del frente')
     if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Foto de atrás (etiqueta)')

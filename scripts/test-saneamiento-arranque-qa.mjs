@@ -66,7 +66,7 @@ before(async () => {
   await c.query("set local statement_timeout = '10min'");
   await c.query(fs.readFileSync(new URL("../migraciones/430_saneamiento_precio_unico_arranque.sql", import.meta.url), "utf8"));
   // la 430 vuelve a crear invm_producto_nuevo con su firma de 15 parámetros; las posteriores que la redefinen se aplican encima (455 deja una sola)
-  for (const m of ["454_producto_fusionar_corrige.sql", "455_invm_alta_busca_parecidos.sql", "456_invm_alta_simultanea_y_nombre.sql"]) await c.query(fs.readFileSync(new URL(`../migraciones/${m}`, import.meta.url), "utf8"));
+  for (const m of ["454_producto_fusionar_corrige.sql", "455_invm_alta_busca_parecidos.sql", "456_invm_alta_simultanea_y_nombre.sql", "457_invm_alta_con_categoria.sql"]) await c.query(fs.readFileSync(new URL(`../migraciones/${m}`, import.meta.url), "utf8"));
   for (const r of (await c.query("select email, id from piefirme.perfiles where email = any($1)", [CORREOS])).rows) ids[r.email] = r.id;
   for (const e of CORREOS) assert.ok(ids[e], `falta la cuenta de prueba ${e}`);
   await c.query("update piefirme.perfiles set sedes = '{}' where id = any($1)", [[ids["m@g.com"], ids["r@g.com"]]]);
@@ -152,7 +152,7 @@ test("captura móvil: producto nuevo SIN precio se guarda pendiente; con nombre 
   await c.query("insert into piefirme.conteos_fisicos (organizacion_id, sede_id, responsable_id, estado, tipo) values ($1, $2, $3, 'borrador', 'inicial')", [ORG, S.A, ids["m@g.com"]]);
   const cod = "7" + String(Date.now()).slice(-11) + "0";
   const r = await rpc("m@g.com", "invm_producto_nuevo", [cod, "Muñequera", 3, null, null, "M", null, null, "WT-025", null, null, null, null,
-    JSON.stringify([{ campo: "nombre_original", mensaje: "Nombre traducido del inglés", capturado: "Wrist Support" }]), "Adlon", true]);   // true = «es otro producto» (456: en QA ya hay una muñequera talla MED)
+    JSON.stringify([{ campo: "nombre_original", mensaje: "Nombre traducido del inglés", capturado: "Wrist Support" }]), "Adlon", true, "Ortopedia"]);   // true = «es otro producto» (456: en QA ya hay una muñequera talla MED)
   ok(r); assert.equal(r.res.precio_pendiente, true);
   const p = await uno("select estado, nombre_original, modelo from piefirme.productos where id = $1", [r.res.id]);
   assert.deepEqual(p, { estado: "provisional", nombre_original: "Wrist Support", modelo: "WT-025" });
@@ -160,7 +160,7 @@ test("captura móvil: producto nuevo SIN precio se guarda pendiente; con nombre 
   assert.equal(k.precio_observado, null);
   assert.ok(k.inconsistencias.some(i => i.campo === "precio_pendiente"), "queda marcado para revisión");
   assert.equal((await uno("select piefirme_app.producto_precio_pendiente($1) p", [r.res.id])).p, true);
-  falla(await rpc("m@g.com", "invm_producto_nuevo", [cod + "1", "Otra", 1, 0, null, "M"]), /mayor que cero/);
+  falla(await rpc("m@g.com", "invm_producto_nuevo", [cod + "1", "Otra", 1, 0, null, "M", null, null, null, null, null, null, null, null, null, false, "Ortopedia"]), /mayor que cero/);
   P.movil = r.res.id;
 });
 

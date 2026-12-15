@@ -64,7 +64,7 @@ export default function Contar() {
     const rc = (await rpc('invm_mis_capturas', { p_limite: 30 })).data ?? []
     setServidor(rc); guardarKV('recientes', rc)
     rpc('invm_proveedores').then(r => { if (!r.error) { setProveedores(r.data ?? []); guardarKV('proveedores', r.data ?? []) } })
-    rpc('invm_listas').then(r => { if (!r.error) { setListas(r.data); guardarKV('listas', r.data) } })
+    rpc('invm_listas').then(async r => { if (!r.error) { const k = await rpc('invm_categorias'); const l = { ...r.data, categorias: k.error ? [] : (k.data ?? []) }; setListas(l); guardarKV('listas', l) } })
     if (await catalogoVencido()) descargarCatalogo()   // el catálogo para trabajar sin señal se renueva solo
   }, [])
   useEffect(() => { cargar() }, [cargar])
@@ -137,20 +137,20 @@ export default function Contar() {
     await abrir(interno ? p.sku : codigo)
     setAviso({ tipo: 'ok', texto: interno ? `Se usa «${p.nombre}» del catálogo.` : `Código ligado a «${p.nombre}».` })
   }
-  const hojaNueva = (codigo, nombre = '') => ({ nuevo: true, codigo, nombre, talla: '', color: '', proveedor: '', fabricante: '', cantidad: '1', precio: '', archivo: null })
+  const hojaNueva = (codigo, nombre = '') => ({ nuevo: true, codigo, nombre, talla: '', color: '', proveedor: '', fabricante: '', categoria: '', cantidad: '1', precio: '', archivo: null })
   // Una captura NUEVA hecha sin señal que el servidor detuvo porque se parece a otra del catálogo: se reabre para elegir o confirmar.
   const revisarDeCola = q => {
     const x = q.params ?? {}
     setAviso(null)
     setHoja({ nuevo: true, colaId: q.id, codigo: x.p_codigo, nombre: x.p_nombre ?? q.nombre ?? '', talla: x.p_talla ?? '', color: x.p_color ?? '', modelo: x.p_modelo ?? '', descripcion: x.p_descripcion ?? '',
-      ancho: x.p_ancho ?? '', alto: x.p_alto ?? '', proveedor: x.p_proveedor ?? '', fabricante: x.p_fabricante ?? '', cantidad: String(q.cantidad ?? x.p_cantidad ?? 1), precio: q.precio != null ? String(q.precio) : '',
+      ancho: x.p_ancho ?? '', alto: x.p_alto ?? '', proveedor: x.p_proveedor ?? '', fabricante: x.p_fabricante ?? '', categoria: x.p_categoria ?? '', cantidad: String(q.cantidad ?? x.p_cantidad ?? 1), precio: q.precio != null ? String(q.precio) : '',
       fotoPath: q.fotoPath ?? null, archivo: q.fotoPath ? null : q.foto ?? null, fotoAtrasPath: q.fotoAtrasPath ?? null, archivoAtras: q.fotoAtrasPath ? null : q.fotoAtras ?? null })
   }
   // Guarda la captura en el celular (sin señal o con la señal caída): se envía sola al volver la conexión.
   const aCola = async (h, precio, inc) => {
     const cantidad = Number(h.cantidad)
     if (h.nuevo) await encolar({ tipo: 'nuevo', nombre: h.nombre.trim(), cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras,
-      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_inconsistencias: inc } })
+      params: { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: cantidad, p_precio: precio, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_categoria: h.categoria?.trim() || null, p_inconsistencias: inc } })
     else {
       for (const q of cola) if (q.tipo === 'guardar' && q.producto === h.id && !q.error) await descartar(q.id)   // la última captura del producto reemplaza a la anterior
       await encolar({ tipo: 'guardar', producto: h.id, nombre: h.nombre, cantidad, precio, foto: h.archivo, fotoAtras: h.archivoAtras, params: { p_producto: h.id, p_cantidad: cantidad, p_precio: precio, p_foto_path: h.fotoPath ?? null, p_foto_atras_path: h.fotoAtrasPath ?? null, p_inconsistencias: inc } })
@@ -174,7 +174,7 @@ export default function Contar() {
       // Un error de red o del servidor (HTTP 5xx, p. ej. 520) puede llegar DESPUÉS de que se guardó: se reintenta solo, y si el reintento dice «ya existe» es que el primer intento sí entró.
       let reintentos = 0
       const r = h.nuevo
-        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_inconsistencias: inc, p_confirmo_nuevo: confirmado }) })
+        ? await conReintento(() => { reintentos++; return rpc('invm_producto_nuevo', { p_codigo: h.codigo, p_nombre: h.nombre.trim(), p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_talla: h.talla?.trim() || null, p_color: h.color?.trim() || null, p_foto_atras_path: rutaAtras, p_modelo: h.modelo?.trim() || null, p_descripcion: h.descripcion?.trim() || null, p_ancho: h.ancho ? Number(h.ancho) : null, p_alto: h.alto ? Number(h.alto) : null, p_proveedor: h.proveedor?.trim() || null, p_fabricante: h.fabricante?.trim() || null, p_categoria: h.categoria?.trim() || null, p_inconsistencias: inc, p_confirmo_nuevo: confirmado }) })
         : await conReintento(() => rpc('invm_guardar', { p_producto: h.id, p_cantidad: Number(h.cantidad), p_precio: precio, p_foto_path: ruta, p_foto_atras_path: rutaAtras, p_inconsistencias: inc }))
       if (r.error && !(h.nuevo && reintentos > 1 && /ya existe/i.test(r.error.message || ''))) throw new Error(mensajeAmable(r.error.message))
       const marca = inc.length ? ' Quedó marcado con inconsistencia para revisión.' : ''
