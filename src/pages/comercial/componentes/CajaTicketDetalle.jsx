@@ -4,10 +4,10 @@ import Modal from '../../../components/ui/Modal'
 import StatusBadge from '../../../components/ui/StatusBadge'
 import { fechaHora, moneda } from '../../../lib/formato'
 import { suma, redondear } from '../../../lib/comercial/dinero'
-import { verComprobante } from '../../finanzas/componentes/SubirComprobante'
+import SubirComprobante, { verComprobante } from '../../finanzas/componentes/SubirComprobante'
 import { cargarTicket, imprimirDevolucionDe } from './ticketDatos'
 import { useApp } from '../../../context/AppContext'
-import { leer } from '../../../lib/api'
+import { leer, rpc } from '../../../lib/api'
 import { etiquetaDestino, marcarReembolsada } from '../../../lib/comercial/monedero'
 import toast from 'react-hot-toast'
 
@@ -38,6 +38,19 @@ export default function CajaTicketDetalle({ venta, onClose }) {
     if (venta?.id) leer('prp_devoluciones_ticket', { sedeCol: false, filtros: { venta_id: venta.id }, orden: { columna: 'created_at', asc: false }, limite: 50 }).then(r => { if (vivo && !r.error) setDevs(r.data ?? []) })
     return () => { vivo = false }
   }, [venta?.id, recarga])
+  // Nota en papel del ticket (451): folio y foto; se puede adjuntar después del cobro
+  const [nota, setNota] = useState(null)
+  useEffect(() => {
+    let vivo = true
+    setNota(null)
+    if (venta?.id) leer('ventas', { sedeCol: false, filtros: { id: venta.id }, columnas: 'folio_nota,nota_foto_path,fecha_nota,sede_id', limite: 1 }).then(r => { if (vivo && !r.error) setNota(r.data?.[0] ?? {}) })
+    return () => { vivo = false }
+  }, [venta?.id, recarga])
+  const adjuntarNota = async (folio, foto) => {
+    const { error } = await rpc('venta_nota_adjuntar', { p_venta: venta.id, p_folio_nota: folio ?? null, p_foto: foto ?? null })
+    if (error) return toast.error(error.message)
+    toast.success('Nota en papel adjunta al ticket'); setRecarga(n => n + 1)
+  }
   const reembolsar = async dv => {
     const ref = window.prompt('Referencia del reembolso a la tarjeta (autorización de la terminal o del banco):', '')
     if (ref === null) return
@@ -67,6 +80,16 @@ export default function CajaTicketDetalle({ venta, onClose }) {
             <span><b>Atendió:</b> {v.podologo_nombre ?? '—'}</span>
             {v.motivo_cancelacion && <span className="text-red"><b>Cancelado:</b> {v.motivo_cancelacion}</span>}
           </div>
+          {nota && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 13, background: 'var(--bg-soft, #f7f7fb)', padding: '6px 10px', borderRadius: 8 }} data-testid="ticket-nota-papel">
+              <b>Nota en papel:</b>
+              <span>{nota.folio_nota ? `folio ${nota.folio_nota}` : 'sin folio'}</span>
+              {nota.nota_foto_path ? <button type="button" className="btn o sm" onClick={() => verComprobante(nota.nota_foto_path)}>Ver foto de la nota</button> : <span className="text-muted">sin foto</span>}
+              <button type="button" className="btn ghost sm" onClick={() => { const f = window.prompt('Folio de la nota en papel:', nota.folio_nota ?? ''); if (f !== null && f.trim()) adjuntarNota(f.trim(), null) }}>{nota.folio_nota ? 'Corregir folio' : 'Capturar folio'}</button>
+              <SubirComprobante carpeta={`notas-venta/${nota.sede_id}/${nota.fecha_nota ?? String(v.cobrada_en ?? v.created_at ?? '').slice(0, 10)}`} capture="environment"
+                etiqueta={nota.nota_foto_path ? 'Cambiar foto' : 'Adjuntar foto de la nota'} onSubida={({ ruta }) => adjuntarNota(null, ruta)} />
+            </div>
+          )}
 
           <div>
             <h3 style={{ margin: '0 0 4px' }}>Conceptos</h3>

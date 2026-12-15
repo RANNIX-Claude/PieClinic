@@ -2,7 +2,7 @@
 // anticipos aplicados, pago dividido, ticket. Escribe ventas / venta_lineas / pagos y cierra con la RPC cobrar_venta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent } from 'lucide-react'
+import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent, PenLine, FileImage } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
 import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
@@ -24,6 +24,7 @@ import ClaveSupervisorModal from './ClaveSupervisorModal'
 import { parametrosCaja, PARAMETROS_CAJA_OMISION, topeSinClave, precioNecesitaClave } from '../../../lib/comercial/cajaControl'
 import CajaCaracteristicas, { recomponer } from './CajaCaracteristicas'
 import AltaProductoCaja from './AltaProductoCaja'
+import ConceptoAbiertoCaja from './ConceptoAbiertoCaja'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil } from './comun'
 import { ticketHtml, imprimirHtml } from './ticket'
@@ -62,6 +63,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   // Fecha de la nota original (migración 430): vacío = hoy. Si es anterior a la fecha de arranque de la sucursal el ticket queda HISTÓRICO:
   // se registra la venta con su fecha pero no descuenta existencias ni entra al corte de caja. Lo decide el servidor por la fecha.
   const [fechaNota, setFechaNota] = useState('')
+  // Nota en papel (migración 451, paralelo de dic-2026): folio de la nota y su foto viajan con el ticket; «Notas de venta del día» reconoce ese folio y solo concilia.
+  const [folioNota, setFolioNota] = useState('')
+  const [notaFoto, setNotaFoto] = useState(null)
+  const [conceptoAb, setConceptoAb] = useState(false)   // ventana «Concepto abierto»
+  const [conceptosRpc, setConceptosRpc] = useState(null)
   const [pin, setPin] = useState(null)           // { tipo:'linea'|'global', clave?, pct }
   const [confirmarLimpiar, setConfirmarLimpiar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
@@ -83,6 +89,17 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const podQ = usePodologos()
   const porCobrar = useLeer('citas-sin-cobro', 'prp_citas_sin_cobro', { orden: { columna: 'inicio', asc: false }, limite: 100 })
   const servQ = useLeerOffline('cat-servicios', 'prp_servicios', { sedeCol: false, filtros: { estado: 'activo' }, orden: { columna: 'nombre' }, limite: 500 })
+  // Conceptos abiertos (451): dos servicios especiales por clínica, por código; no se listan en el catálogo, se agregan con su ventana
+  const esAbierto = s => /^ABIERTO-(PROD|SERV)$/.test(String(s?.codigo ?? ''))
+  const servVisibles = useMemo(() => servQ.filas.filter(s => !esAbierto(s)), [servQ.filas])
+  const conceptos = useMemo(() => {
+    if (conceptosRpc?.producto && conceptosRpc?.servicio) return conceptosRpc
+    const de = cod => { const s = servQ.filas.find(x => x.codigo === cod); return s ? { id: s.id, nombre: s.nombre, iva_tipo: s.iva_tipo } : null }
+    const r = { producto: de('ABIERTO-PROD'), servicio: de('ABIERTO-SERV') }
+    return r.producto || r.servicio ? r : null
+  }, [conceptosRpc, servQ.filas])
+  const idsAbiertos = useMemo(() => new Set([conceptos?.producto?.id, conceptos?.servicio?.id].filter(Boolean)), [conceptos])
+  useEffect(() => { if (navigator.onLine) rpc('caja_conceptos_abiertos').then(({ data }) => data && setConceptosRpc(data)) }, [])
   const prodQ = useLeerOffline('cat-productos', 'prp_productos', { sedeCol: false, filtros: { estado: ['activo', 'sin_existencia'], tipo: ['venta', 'por_encargo'] }, orden: { columna: 'nombre' }, limite: 5000 })
   const ofQ = useLeerOffline('cat-ofertas', 'prp_ofertas', { sedeCol: false, filtros: { estado_efectivo: 'activa' }, orden: { columna: 'nombre' }, limite: 300 })
   const antQ = useLeer('anticipos-paciente', 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'pagado', aplicable_en_caja: true }, limite: 20 }, !!paciente?.id)
@@ -116,10 +133,12 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     const extra = await leer('venta_lineas', { sedeCol: false, filtros: { venta_id: id }, columnas: 'id,descuento_motivo_id', limite: 200 })
     const motivoDe = Object.fromEntries((extra.data ?? []).map(e => [e.id, e.descuento_motivo_id]))
     setVentaId(id); setRequiereFactura(v.data.requiere_factura); setFechaNota(v.data.fecha_nota ?? ''); setPodologoId(v.data.podologo_id ?? '')
+    const np = await leer('ventas', { sedeCol: false, filtros: { id }, columnas: 'folio_nota,nota_foto_path', limite: 1 })
+    setFolioNota(np.data?.[0]?.folio_nota ?? ''); setNotaFoto(np.data?.[0]?.nota_foto_path ?? null)
     if (v.data.paciente_id) { const p = await leerUno('prp_pacientes', { id: v.data.paciente_id }); setPaciente(p.data) }
     if (v.data.cita_id) { const c = await leerUno('prp_agenda', { id: v.data.cita_id }); setCita(c.data) }
     setLineas(l.data.map(x => ({ clave: nuevaClave(), tipo: x.tipo, servicio_id: x.servicio_id, producto_id: x.producto_id, oferta_id: x.oferta_id, plan_adquirido_id: x.plan_adquirido_id, promocion_id: x.promocion_id,
-      descripcion: x.descripcion, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, editable: false })))
+      descripcion: x.descripcion, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, editable: idsAbiertos.has(x.servicio_id), concepto_abierto: idsAbiertos.has(x.servicio_id) })))
   }
 
   // Pendientes de precio (sin precio de catálogo) NO se muestran ni se venden (regla del dueño; el servidor también lo impide, migración 430).
@@ -130,11 +149,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (q.length < 2) return []
     const m = (...xs) => xs.some(x => normalizarTexto(x).includes(q))   // sin acentos ni mayúsculas
     return [
-      ...servQ.filas.filter(s => m(s.nombre, s.codigo, s.folio, s.codigo_barras, ...(s.alias ?? []))).slice(0, 6).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })),
+      ...servVisibles.filter(s => m(s.nombre, s.codigo, s.folio, s.codigo_barras, ...(s.alias ?? []))).slice(0, 6).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })),
       ...prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).slice(0, 6).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })),
       ...ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).slice(0, 5).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })),
     ]
-  }, [busca, servQ.filas, prodVendibles, ofQ.filas])
+  }, [busca, servVisibles, prodVendibles, ofQ.filas])
 
   // Lector de código de barras o QR (teclado): al llegar el Enter, un folio/código EXACTO de servicio o producto se agrega solo, con su precio vigente.
   function leerCodigo(e) {
@@ -143,7 +162,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     const q = busca.trim().toLowerCase()
     if (!q) return
     const eq = (...xs) => xs.some(x => x != null && String(x).trim().toLowerCase() === q)
-    const s = servQ.filas.find(x => eq(x.folio, x.codigo_barras, x.codigo))
+    const s = servVisibles.find(x => eq(x.folio, x.codigo_barras, x.codigo))
     if (s) return agregar({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })
     const p = prodQ.filas.find(x => eq(x.codigo_barras, x.sku, x.folio, x.clave_alterna))
     if (p && !(Number(p.precio_lista) > 0)) return toast.error(`«${p.nombre}» está PENDIENTE DE PRECIO: no se puede vender hasta que Administración le fije el precio.`)
@@ -170,6 +189,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     setLineas(ls => [...ls, base])
   }
   const setL = (clave, cambios) => setLineas(ls => ls.map(l => (l.clave === clave ? { ...l, ...cambios } : l)))
+  function agregarConcepto(x) {
+    setLineas(ls => [...ls, { clave: nuevaClave(), tipo: 'servicio', servicio_id: x.servicio_id, descripcion: x.descripcion, cantidad: x.cantidad, precio_unitario: x.precio_unitario, tipo_precio: 'fijo',
+      descuento_pct: 0, descuento_motivo: '', descuento_motivo_id: null, aut: null, aut_precio: null, iva_tipo: x.iva_tipo, editable: true, concepto_abierto: x.clase, atendio_id: podologoId || perfil?.id }])
+    setConceptoAb(false); toast.success('Concepto agregado al ticket'); setTimeout(() => buscaRef.current?.focus(), 50)
+  }
   const quitarL = clave => setLineas(ls => ls.filter(l => l.clave !== clave))
   const usarPlan = (l, plan) => setL(l.clave, { plan_adquirido_id: plan.id, precio_unitario: 0, tipo_precio: 'saldo_plan', descripcion: `${l.descripcion} (saldo del plan ${plan.folio ?? ''})`, editable: false })
   // Copia de pacientes (solo datos mínimos de búsqueda) para identificar al cliente sin internet; se borra al cerrar sesión (P-050).
@@ -241,11 +265,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     let id = ventaId
     const origen = cita ? 'cobro_cita' : lineas.some(l => ['plan', 'paquete', 'gift_card', 'membresia'].includes(l.tipo)) ? 'paquete_plan_giftcard' : 'mostrador'
     if (!id) {
-      const { data, error } = await insertar('ventas', { sede_id: sedeActivaId, origen, cita_id: cita?.id ?? null, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, requiere_factura: requiereFactura, estado: 'por_cobrar', ...(fechaNota && fechaNota < hoyISO() ? { fecha_nota: fechaNota } : {}) })
+      const { data, error } = await insertar('ventas', { sede_id: sedeActivaId, origen, cita_id: cita?.id ?? null, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, requiere_factura: requiereFactura, estado: 'por_cobrar', folio_nota: folioNota.trim() || null, nota_foto_path: notaFoto ?? null, ...(fechaNota && fechaNota < hoyISO() ? { fecha_nota: fechaNota } : {}) })
       if (error || !data?.[0]) throw new Error(textoError(error) || 'No se pudo crear el ticket')
       id = data[0].id; setVentaId(id)
     } else {
-      await actualizar('ventas', id, { requiere_factura: requiereFactura, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, fecha_nota: fechaNota && fechaNota < hoyISO() ? fechaNota : null })
+      await actualizar('ventas', id, { requiere_factura: requiereFactura, paciente_id: paciente?.id ?? null, podologo_id: podologoId || null, fecha_nota: fechaNota && fechaNota < hoyISO() ? fechaNota : null, folio_nota: folioNota.trim() || null, nota_foto_path: notaFoto ?? null })
       const prev = await leer('prp_venta_lineas', { sedeCol: false, filtros: { venta_id: id } })
       for (const l of prev.data) await borrar('venta_lineas', l.id)
     }
@@ -342,7 +366,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   }
   function limpiar() {
     setTimeout(() => clienteRef.current?.focus(), 50)
-    setVentaId(null); setCita(null); setPaciente(null); setClienteGeneral(false); setLineas([]); setPagos([]); setAnticiposSel([]); setGlobal({ tipo: 'pct', valor: '', motivo: '', motivo_id: '', aut: null }); setRequiereFactura(false); setHecho(null); setPodologoId(''); setFechaNota('')
+    setVentaId(null); setCita(null); setPaciente(null); setClienteGeneral(false); setLineas([]); setPagos([]); setAnticiposSel([]); setGlobal({ tipo: 'pct', valor: '', motivo: '', motivo_id: '', aut: null }); setRequiereFactura(false); setHecho(null); setPodologoId(''); setFechaNota(''); setFolioNota(''); setNotaFoto(null); setConceptoAb(false)
     const n = new URLSearchParams(sp); n.delete('cita'); n.delete('venta'); setSp(n, { replace: true })
   }
 
@@ -363,7 +387,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [qCat, setQCat] = useState('')
   const abrirCatalogo = t => { setQCat(''); setPanel(p => (p === t ? null : t)) }
   const enfocarBusqueda = f => { setFiltro(f); setPanel(null); setTimeout(() => buscaRef.current?.focus(), 0) }
-  const favoritos = useMemo(() => servQ.filas.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servQ.filas])
+  const favoritos = useMemo(() => servVisibles.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servVisibles])
   const resFiltrados = filtro ? resultados.filter(r => (filtro === 'oferta' ? r.t === 'oferta' : r.t === filtro)) : resultados
 
   const teclas = useRef(null)
@@ -419,6 +443,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
             ? <span className="bd a" style={{ whiteSpace: 'normal' }} title="Anterior a la fecha de arranque de la sucursal">HISTÓRICO: se registra la venta con su fecha, no descuenta existencias ni entra al corte</span>
             : <span className="bd m" style={{ whiteSpace: 'normal' }}>Nota de fecha anterior ({fecha(fechaNota)}): {sedeActiva?.fecha_arranque ? 'posterior al arranque, mueve existencias normalmente' : 'la sucursal no tiene fecha de arranque: es un ticket normal'}</span>)}
         </div>
+        <div style={{ fontSize: 13, margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="nota-papel">
+          <label>Folio de la nota en papel <input value={folioNota} onChange={e => setFolioNota(e.target.value)} placeholder="Ej. 004512" style={{ width: 120 }} aria-label="Folio de la nota en papel" /></label>
+          <SubirComprobante carpeta={`notas-venta/${sedeActivaId}/${fechaNota || hoyISO()}`} valor={notaFoto} capture="environment" etiqueta={notaFoto ? 'Cambiar foto de la nota' : 'Foto de la nota'} onSubida={({ ruta }) => { setNotaFoto(ruta); toast.success('Foto de la nota adjunta') }} />
+          {notaFoto && <span className="bd v"><FileImage size={12} style={{ verticalAlign: -2 }} /> nota adjunta</span>}
+        </div>
         <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 4px' }}>Paso 2 · Elige el servicio o producto</div>
         <div className="cj-buscar">
           <Search size={22} className="cj-buscar-ico" />
@@ -438,6 +467,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <button type="button" className={`cj-tile ${panel === 'citas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'citas' ? null : 'citas'))}><CalendarCheck size={30} /><b>Cita por cobrar</b><span>F4 · {porCobrar.filas.length} pendientes</span></button>
           <button type="button" className={`cj-tile ${panel === 'servicio' ? 'on' : ''}`} onClick={() => abrirCatalogo('servicio')}><Stethoscope size={30} /><b>Servicio</b><span>F2</span></button>
           <button type="button" className={`cj-tile ${panel === 'producto' ? 'on' : ''}`} onClick={() => abrirCatalogo('producto')}><Package size={30} /><b>Producto</b><span>F3</span></button>
+          <button type="button" className="cj-tile" onClick={() => setConceptoAb(true)} data-testid="btn-concepto-abierto"><PenLine size={30} /><b>Concepto abierto</b><span>descripción y monto</span></button>
           <button type="button" className={`cj-tile ${panel === 'oferta' ? 'on' : ''}`} onClick={() => abrirCatalogo('oferta')}><Layers size={30} /><b>Paquete / plan</b><span>F5</span></button>
           <button type="button" className="cj-tile" disabled={ocupado} onClick={cuentaAbierta}><Save size={30} /><b>Cuenta abierta</b><span>F6 · cobrar después</span></button>
           <button type="button" className={`cj-tile ${panel === 'mas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'mas' ? null : 'mas'))}><Percent size={30} /><b>Atención · factura · descuento</b><span>más opciones</span></button>
@@ -455,7 +485,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         {['servicio', 'producto', 'oferta'].includes(panel) && (() => {
           const q = qCat.trim().toLowerCase()
           const m = (...xs) => !q || xs.some(x => String(x ?? '').toLowerCase().includes(q))
-          const lista = (panel === 'servicio' ? servQ.filas.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
+          const lista = (panel === 'servicio' ? servVisibles.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
             : panel === 'producto' ? prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }))
             : ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })))
             .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
@@ -524,7 +554,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               return (
                 <div key={l.clave} className="cj-linea">
                   <div className="cj-linea-fila">
-                    <div className="cj-linea-desc">{l.descripcion}<span className="bd m" style={{ marginLeft: 6 }}>{l.tipo}</span>
+                    <div className="cj-linea-desc">{l.descripcion}<span className="bd m" style={{ marginLeft: 6 }}>{l.concepto_abierto ? `${l.concepto_abierto} especial` : l.tipo}</span>
                       {plan && <div><button type="button" className="btn o" style={{ padding: '1px 8px', fontSize: 11.5 }} onClick={() => usarPlan(l, plan)}>Usar saldo del plan {plan.folio} ({plan.sesiones_saldo} ses.)</button></div>}</div>
                     <div className="cj-cant">
                       <button type="button" aria-label="Menos" onClick={() => cambiarLinea(l.clave, -1)}><Minus size={16} /></button>
@@ -630,6 +660,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       {altaProd && <AltaProductoCaja inicial={altaProd.inicial} lineas={[...new Set(prodQ.filas.map(x => x.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))}
         onCerrar={() => setAltaProd(null)}
         onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); agregar({ t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
+      {conceptoAb && <ConceptoAbiertoCaja conceptos={conceptos} onCerrar={() => setConceptoAb(false)} onAgregar={agregarConcepto} />}
       <ConfirmDialog open={confirmarLimpiar} titulo="Cancelar venta" peligro textoConfirmar="Descartar"
         mensaje={ventaId ? 'El ticket abierto se conserva en «Tickets del día»; esta pantalla se limpia.' : 'Se descartan los conceptos capturados (aún no se guardó nada).'} onConfirm={() => { setConfirmarLimpiar(false); limpiar() }} onCancel={() => setConfirmarLimpiar(false)} />
     </div>

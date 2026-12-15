@@ -45,8 +45,15 @@ Las tablas `nv_*` solo se leen por RLS; todo se escribe con RPC `nv_*` (security
 - `node scripts/simular-notas-venta-qa.mjs [--desde 2026-11-15] [--hasta 2026-12-14]` — un mes de notas en las 5 sucursales «Pie Clinic …» de la organización sintética (idempotente por día): existencia inicial, 4 a 12 notas por día, cargos, abonos a proveedor, folios ya cobrados en Caja (Centenario 25-nov), notas anuladas y recapturadas, faltantes de efectivo; revisa la supervisora; los dos últimos días quedan **por aplicar** (uno con un renglón sin ligar que bloquea) para probar en pantalla.
 - `node scripts/test-traspasos-ciclo-qa.mjs` — ciclo completo de traspasos (364/380) con permisos: 28 pruebas, transacción que se deshace.
 
+## Paralelo de diciembre en Caja (migración 451)
+Durante diciembre las sucursales siguen con sus notas en papel y, en paralelo, generan el ticket en Caja:
+- **Folio de la nota en papel y su foto** van con el ticket (Caja › Paso 1, debajo de «Fecha de la nota»; o después, en el detalle del ticket con `venta_nota_adjuntar`). Columnas `ventas.folio_nota` y `ventas.nota_foto_path`; la foto va al bucket de comprobantes en `notas-venta/<sede>/<fecha>/`.
+- **Concepto abierto** (botón en Caja junto a Servicio y Producto): ventana con **Producto especial** (IVA 16 %) o **Servicio especial** (exento), descripción obligatoria, monto y cantidad. Usa los servicios especiales de la clínica (`servicios.concepto_abierto`, códigos `ABIERTO-PROD` / `ABIERTO-SERV`, precio «a valorar»): el cobro, el IVA, el EDR, las comisiones y el control de precio cotizado son los de siempre, y no mueve inventario. `caja_conceptos_abiertos()` los crea si faltan (clínica nueva). No aparecen en las listas del catálogo.
+- **Cruce:** `invm_cruce_folio` reconoce también `ventas.folio_nota`; la nota del día con ese folio **solo se concilia** (sin doble descuento).
+- Prueba: `node --test scripts/test-caja-concepto-qa.mjs` (4 pruebas, transacción que se deshace).
+
 ## Ambientes
-Aplicada a QA (`piefirme`) y a desarrollo (`pieclinic`, vía `clonar-esquema.mjs`) el 2026-12-14. En desarrollo no hay simulación (tiene el inventario real que se está capturando).
+450 y 451 aplicadas a QA (`piefirme`) y a desarrollo (`pieclinic`, vía `clonar-esquema.mjs`) el 2026-12-14. En desarrollo no hay simulación (tiene el inventario real que se está capturando).
 
 ## Pendiente
 - Probar la foto con la cámara del teléfono y la captura en móvil con una sucursal real.
