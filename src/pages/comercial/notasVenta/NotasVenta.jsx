@@ -2,7 +2,7 @@
 // del reporte de cada día (sin reporte, por aplicar, aplicado, revisado). Clic en un día abre (o crea) el reporte de esa sucursal y fecha.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, FileBarChart, NotebookPen } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileBarChart, ImagePlus, NotebookPen } from 'lucide-react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
@@ -55,7 +55,10 @@ export default function NotasVenta() {
   return (
     <div className="pagina">
       <PageHeader titulo="Notas de venta del día" subtitulo="Cada sucursal reporta sus notas de venta y sus notas de cargo; el sistema busca los productos, muestra lo que va a mover y lo aplica al confirmar."
-        acciones={<button className="btn o" onClick={() => nav(`/notas-venta/mes?mes=${mes}`)}><FileBarChart size={15} /> Reporte de ventas del mes</button>} />
+        acciones={<>
+          <button className="btn o" onClick={() => nav('/notas-venta/importar')}><ImagePlus size={15} /> Importar fotos de notas</button>
+          <button className="btn o" onClick={() => nav(`/notas-venta/mes?mes=${mes}`)}><FileBarChart size={15} /> Reporte de ventas del mes</button>
+        </>} />
 
       <div className="card form-suelto" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <button className="btn o sm" onClick={() => setQs({ mes: mesVecino(mes, -1) })} aria-label="Mes anterior"><ChevronLeft size={15} /></button>

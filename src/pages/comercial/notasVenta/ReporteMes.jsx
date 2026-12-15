@@ -12,6 +12,7 @@ import { rpc } from '../../../lib/api'
 import { moneda, fecha, hoyISO } from '../../../lib/formato'
 import { rangoMes, mesVecino, diaSemana, estadoDia, ESTADO_DIA, filasExportar } from '../../../lib/comercial/notasVenta'
 import { nombreMes } from './NotasVenta'
+import DetalleNotasMes from './DetalleNotasMes'
 
 const n = v => Number(v ?? 0)
 
@@ -21,6 +22,7 @@ export default function ReporteMes() {
   const [qs, setQs] = useSearchParams()
   const mes = qs.get('mes') || hoyISO().slice(0, 7)
   const sede = qs.get('sede') || ''
+  const vista = qs.get('vista') || 'resumen'
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState(null)
 
@@ -31,7 +33,7 @@ export default function ReporteMes() {
     if (e) setError(e.message); else setDatos(data)
   }, [mes, sede])
   useEffect(() => { cargar() }, [cargar])
-  const cambiar = c => setQs(Object.fromEntries(Object.entries({ mes, sede, ...c }).filter(([, v]) => v)))
+  const cambiar = c => setQs(Object.fromEntries(Object.entries({ mes, sede, vista: vista === 'resumen' ? '' : vista, ...c }).filter(([, v]) => v)))
   const t = datos?.totales ?? {}
   const exportar = useMemo(() => () => {
     const filas = filasExportar(datos?.dias ?? [])
@@ -53,7 +55,13 @@ export default function ReporteMes() {
         <select value={sede} onChange={e => cambiar({ sede: e.target.value })} style={{ maxWidth: 260 }}>
           <option value="">Todas las sucursales</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
         </select>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }} role="tablist">
+          {[['resumen', 'Resumen'], ['dias', 'Por día'], ['notas', 'Detalle de notas']].map(([k, l]) =>
+            <button key={k} role="tab" aria-selected={vista === k} className={`btn sm ${vista === k ? '' : 'o'}`} onClick={() => cambiar({ vista: k === 'resumen' ? '' : k })}>{l}</button>)}
+        </div>
       </div>
+      {vista === 'notas' ? <DetalleNotasMes {...rangoMes(mes)} sede={sede} sedes={sedes} titulo={nombreMes(mes)} />
+      : vista === 'dias' ? (!datos ? <LoadingSpinner /> : <PorDia dias={datos.dias} onDia={id => nav(`/notas-venta/${id}`)} />) : <>
       {error ? <div className="card" style={{ color: 'var(--red)' }}>{error}</div> : !datos ? <LoadingSpinner /> : <>
         <div className="grid-kpis" style={{ marginBottom: 12 }}>
           <KPICard title="Ventas" value={moneda(t.ventas)} subtitle={`${t.notas} notas · ${t.reportes} reportes`} />
@@ -95,6 +103,33 @@ export default function ReporteMes() {
           </div>
         </div>
       </>}
+      </>}
     </div>
   )
+}
+
+/** Vista por día: una fila por día con lo vendido en cada sucursal y el total del día (clic en una cifra abre ese reporte). */
+function PorDia({ dias, onDia }) {
+  const sedesDias = [...new Map(dias.map(d => [d.sede_id, d.sede])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const porFecha = new Map()
+  for (const d of dias) { const f = porFecha.get(d.fecha) ?? {}; f[d.sede_id] = d; porFecha.set(d.fecha, f) }
+  const fechas = [...porFecha.keys()].sort()
+  const totalDia = f => Object.values(porFecha.get(f)).reduce((a, d) => a + n(d.ventas), 0)
+  const max = Math.max(1, ...fechas.map(totalDia))
+  const totSede = id => dias.filter(d => d.sede_id === id).reduce((a, d) => a + n(d.ventas), 0)
+  if (!fechas.length) return <div className="card" style={{ color: 'var(--muted)' }}>Sin reportes en el periodo.</div>
+  return (
+    <div className="card">
+      <div className="tabla-wrap"><table data-testid="tabla-por-dia">
+        <thead><tr><th>Día</th>{sedesDias.map(([id, nom]) => <th key={id} style={{ textAlign: 'right' }}>{nom}</th>)}<th style={{ textAlign: 'right' }}>Notas</th><th style={{ textAlign: 'right' }}>Total del día</th><th style={{ width: '22%' }} /></tr></thead>
+        <tbody>{fechas.map(f => { const fila = porFecha.get(f); const tot = totalDia(f); return (
+          <tr key={f}><td style={{ whiteSpace: 'nowrap' }}>{diaSemana(f)} {fecha(f)}</td>
+            {sedesDias.map(([id]) => <td key={id} style={{ textAlign: 'right' }}>{fila[id] ? <a href="#" onClick={e => { e.preventDefault(); onDia(fila[id].id) }}>{moneda(fila[id].ventas)}</a> : <span style={{ color: 'var(--muted)' }}>—</span>}</td>)}
+            <td style={{ textAlign: 'right' }}>{Object.values(fila).reduce((a, d) => a + n(d.notas), 0)}</td>
+            <td style={{ textAlign: 'right', fontWeight: 700 }}>{moneda(tot)}</td>
+            <td><div style={{ height: 10, borderRadius: 5, background: 'var(--accent)', opacity: 0.75, width: `${(tot / max) * 100}%` }} /></td></tr>) })}
+          <tr style={{ borderTop: '2px solid var(--border)' }}><td><b>Total</b></td>{sedesDias.map(([id]) => <td key={id} style={{ textAlign: 'right', fontWeight: 700 }}>{moneda(totSede(id))}</td>)}
+            <td style={{ textAlign: 'right', fontWeight: 700 }}>{dias.reduce((a, d) => a + n(d.notas), 0)}</td><td style={{ textAlign: 'right', fontWeight: 800 }}>{moneda(dias.reduce((a, d) => a + n(d.ventas), 0))}</td><td /></tr>
+        </tbody></table></div>
+    </div>)
 }

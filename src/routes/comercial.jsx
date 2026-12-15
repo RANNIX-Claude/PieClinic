@@ -16,6 +16,7 @@ export default [
   { path: '/caja', element: lazy(() => import('../pages/comercial/Caja.jsx')), roles: rolesCon('ventas.cobrar'), titulo: 'Caja y tickets', cap: 'ventas.ver' },
   // Notas de venta del día (migración 450): calendario, reporte de una sucursal y fecha, y reporte del mes. Podólogo no entra.
   { path: '/notas-venta', element: lazy(() => import('../pages/comercial/notasVenta/NotasVenta.jsx')), roles: [A, R, 'supervisor'], titulo: 'Notas de venta del día', cap: 'ventas.ver' },
+  { path: '/notas-venta/importar', element: lazy(() => import('../pages/comercial/notasVenta/ImportarNotas.jsx')), roles: [A, R, 'supervisor'], titulo: 'Importar fotos de notas', cap: 'ventas.ver' },
   { path: '/notas-venta/mes', element: lazy(() => import('../pages/comercial/notasVenta/ReporteMes.jsx')), roles: [A, R, 'supervisor'], titulo: 'Reporte de ventas del mes', cap: 'ventas.ver' },
   { path: '/notas-venta/:id', element: lazy(() => import('../pages/comercial/notasVenta/ReporteDia.jsx')), roles: [A, R, 'supervisor'], titulo: 'Notas de venta', cap: 'ventas.ver' },
   { path: '/facturacion', element: lazy(() => import('../pages/comercial/Facturacion.jsx')), roles: rolesCon('facturas.ver'), titulo: 'Facturación', cap: 'facturas.ver' },
