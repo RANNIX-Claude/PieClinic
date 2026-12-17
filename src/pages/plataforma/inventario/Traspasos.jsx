@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff, Receipt, ShieldCheck, Search } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
-import { usePermiso } from '../../../lib/permisos'
+import { usePermiso, esSuperadmin } from '../../../lib/permisos'
 import { insertar, actualizar, borrar, rpc } from '../../../lib/api'
 import { moneda, fecha, fechaHora } from '../../../lib/formato'
 import { sugerirTraspaso } from '../../../lib/plataforma/compras'
@@ -121,7 +121,7 @@ export default function Traspasos() {
         onFila={f => setDetalle(f.id)} acciones={<input type="month" value={mes} onChange={e => setMes(e.target.value)} aria-label="Mes" />}
         vacio={{ title: 'Sin traspasos', description: 'Crea un traspaso para mover producto de una sucursal a otra.' }} />
       {editor && <Editor id={editor.id} sedes={sedes} onClose={() => setEditor(null)} onVer={id => { setEditor(null); setDetalle(id) }} />}
-      {detalle && <Detalle id={detalle} sedes={sedes} onClose={() => setDetalle(null)} onEditar={() => { const i = detalle; setDetalle(null); setEditor({ id: i }) }} />}
+      {detalle && <Detalle id={detalle} sedes={sedes} onClose={() => setDetalle(null)} onEliminado={() => t.refrescar?.()} onEditar={() => { const i = detalle; setDetalle(null); setEditor({ id: i }) }} />}
     </div>
   )
 }
@@ -228,7 +228,7 @@ function Editor({ id, sedes, onClose, onVer }) {
   )
 }
 
-function Detalle({ id, sedes, onClose, onEditar }) {
+function Detalle({ id, sedes, onClose, onEditar, onEliminado }) {
   const verCostos = usePermiso('inventario.ver_costos')
   const { mapa } = useProductos()
   const { correr, ocupado } = useAccion()
@@ -254,6 +254,15 @@ function Detalle({ id, sedes, onClose, onEditar }) {
   const rechazo = ['solicitado', 'autorizado'].includes(tr.estado)
   const cancelar = async () => { const m = await confirmar({ titulo: rechazo ? (tr.es_mia && !autoriza && !puedeOperar ? 'Retirar mi solicitud' : 'Rechazar solicitud') : 'Cancelar traspaso', mensaje: tr.estado === 'enviado' ? 'El stock regresará al origen (solo Administración).' : rechazo ? 'La solicitud quedará rechazada y quien la pidió verá el motivo.' : 'El traspaso empacado quedará cancelado.', pedirMotivo: true, peligro: true, textoConfirmar: rechazo ? 'Rechazar' : 'Cancelar traspaso' })
     if (m && await correr(() => rpc('traspaso_cancelar', { p_traspaso: id, p_motivo: m }), rechazo ? 'Solicitud rechazada' : 'Traspaso cancelado')) refrescar() }
+  const recibido = ['recibido_completo', 'recibido_con_diferencias'].includes(tr.estado)
+  // Eliminar: Administración (solicitado, autorizado, empacado o cancelado); en tránsito se cancela primero; ya recibido solo el Superadministrador (el inventario no se revierte).
+  const puedeEliminar = rol === 'administrador' && tr.estado !== 'enviado' && (!recibido || esSuperadmin())
+  const eliminar = async () => {
+    const m = await confirmar({ titulo: `Eliminar traspaso ${tr.folio}`, peligro: true, pedirMotivo: true, textoConfirmar: 'Eliminar',
+      mensaje: recibido ? 'Este traspaso YA movió inventario al destino. Se borra el registro, sus partidas y su historial, pero las existencias NO se revierten (los movimientos de kardex conservan el folio). Úsalo para limpiar pruebas. No se puede deshacer.'
+        : tr.estado === 'cancelado' ? 'Se borra el registro, sus partidas y su historial. No se puede deshacer.'
+        : 'Se borra el registro, sus partidas y su historial. No ha movido inventario. No se puede deshacer.' })
+    if (m && await correr(() => rpc('traspaso_eliminar', { p_traspaso: id, p_motivo: m }), 'Traspaso eliminado')) { onEliminado?.(); onClose() } }
   const puedeCancelar = (tr.estado === 'borrador' && puedeOperar) || (rechazo && (puedeOperar || autoriza)) || (tr.estado === 'solicitado' && tr.es_mia) || (tr.estado === 'enviado' && esAdmin)
   return (
     <Modal open onClose={onClose} title={`Traspaso ${tr.folio}`} size="wide"
@@ -267,6 +276,7 @@ function Detalle({ id, sedes, onClose, onEditar }) {
         {tr.estado === 'autorizado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={atender}>Empacar</button>}
         {tr.estado === 'borrador' && puedeOperar && <><button className="btn o" onClick={onEditar}>Editar</button><button className="btn" disabled={ocupado} onClick={() => setEnviando(true)}>Enviar</button></>}
         {tr.estado === 'enviado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={() => setRecibiendo(true)}>Recibir en destino</button>}
+        {puedeEliminar && <button className="btn red o" disabled={ocupado} onClick={eliminar}>Eliminar</button>}
         {puedeCancelar && <button className="btn red" disabled={ocupado} onClick={cancelar}>{rechazo ? (tr.es_mia && !autoriza && !puedeOperar ? 'Retirar solicitud' : 'Rechazar') : 'Cancelar'}</button>}
       </>}>
       {dialogo}
