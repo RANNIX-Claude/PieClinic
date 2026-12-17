@@ -19,6 +19,7 @@ import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import ResumenCaptura from '../../../components/inventarioMovil/ResumenCaptura.jsx'
 import MisProductos from '../../../components/inventarioMovil/MisProductos.jsx'
+import SedeDeTrabajo from '../../../components/inventarioMovil/SedeDeTrabajo.jsx'
 import CedulaCaptura from '../../../components/inventarioMovil/CedulaCaptura.jsx'
 import ParecidosAlta from '../../../components/inventarioMovil/ParecidosAlta.jsx'
 import BuscarPorNombre from '../../../components/inventarioMovil/BuscarPorNombre.jsx'
@@ -124,11 +125,12 @@ export default function InventarioMovil() {
   }
 
   if (!ctx && !errCtx) return <div className="pagina"><LoadingSpinner /></div>
-  if (errCtx) return <div className="pagina"><PageHeader titulo="Inventario móvil" /><div className="card"><EmptyState title="Todavía no puedes contar" description={errCtx} /></div></div>
+  if (errCtx) return <div className="pagina"><PageHeader titulo="Inventario móvil" /><SedeDeTrabajo onCambio={cargar} /><div className="card"><EmptyState title="Todavía no puedes contar" description={errCtx} /></div></div>
 
   return (
     <div className="pagina">
       <PageHeader titulo={`Contar · ${ctx.sede_nombre ?? ''}`} subtitulo={`${ctx.persona} · ${ctx.contados} productos contados · ${ctx.con_foto} con foto${ctx.ciego ? ' · conteo a ciegas' : ''}`} />
+      <SedeDeTrabajo onCambio={cargar} />
       <div className="card" style={{ display: 'grid', gap: 10 }}>
         <button className={`btn ${camara ? 'red' : ''}`} style={{ ...GRANDE, minHeight: 64, fontSize: 20, fontWeight: 800 }} onClick={() => setCamara(v => !v)} data-testid="invm-escanear">
           {camara ? <><CameraOff size={22} style={{ verticalAlign: -4 }} /> Apagar cámara</> : <><Camera size={22} style={{ verticalAlign: -4 }} /> Escanear</>}

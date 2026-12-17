@@ -8,6 +8,7 @@ import { faltantes, errorFormato } from '../../../src/lib/plataforma/capturaMovi
 import HojaCaptura from '../../../src/components/inventarioMovil/HojaCaptura.jsx'
 import ResumenCaptura from '../../../src/components/inventarioMovil/ResumenCaptura.jsx'
 import MisProductos from '../../../src/components/inventarioMovil/MisProductos.jsx'
+import SedeDeTrabajo from '../../../src/components/inventarioMovil/SedeDeTrabajo.jsx'
 import CedulaCaptura from '../../../src/components/inventarioMovil/CedulaCaptura.jsx'
 import ParecidosAlta from '../../../src/components/inventarioMovil/ParecidosAlta.jsx'
 import BuscarPorNombre from '../../../src/components/inventarioMovil/BuscarPorNombre.jsx'
@@ -190,9 +191,10 @@ export default function Contar() {
   }
 
   if (!ctx && !errCtx) return <p className="hint">Cargando…</p>
-  if (errCtx) return <div className="card"><h3>Todavía no puedes contar</h3><p className="hint">{errCtx}</p><button className="btn o" onClick={cargar}>Reintentar</button></div>
+  if (errCtx) return <><SedeDeTrabajo onCambio={cargar} bloqueado={cola.length ? 'Primero envía lo que guardaste en el celular y luego cambia de sucursal.' : null} /><div className="card"><h3>Todavía no puedes contar</h3><p className="hint">{errCtx}</p><button className="btn o" onClick={cargar}>Reintentar</button></div></>
 
   return (<>
+    <SedeDeTrabajo onCambio={cargar} bloqueado={cola.length ? 'Tienes capturas guardadas en el celular sin enviar: envíalas antes de cambiar de sucursal.' : null} />
     <h2>{ctx.sede_nombre}</h2>
     <p className="hint">{ctx.contados} productos contados · {ctx.con_foto} con foto{ctx.ciego ? ' · conteo a ciegas' : ''}</p>
     <BandaSinConexion cola={cola} onEnviar={async () => { const r = await enviar(); await refrescarCola(); return r }} onDescartar={async id => { await descartar(id) }} onRevisar={revisarDeCola} />
