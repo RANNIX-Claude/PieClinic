@@ -191,3 +191,14 @@ Límite conocido: algunas funciones antiguas (conteos y servicios de auditoría)
 ## Mensajería (migración 530, 2026-12-22)
 
 Capacidad `comunicacion.usar` para administrador, podólogo, operario, encargado, supervisor e inventarista. Grupos: administrador, supervisor y encargado. Canales y mensajes a toda la clínica o a un puesto: solo administrador. Mensajes a una sucursal completa: administrador, y supervisor o encargado en las suyas. Estado de una pantalla con falla: administrador o quien la reportó. Un chat directo solo lo leen sus dos participantes. Detalle en `docs/COMUNICACION.md`.
+
+## Kit Trace (migraciones 490–493, decidido por defecto, revisable)
+| Acción | Admin | Supervisor | Encargado | Operario | Podólogo |
+|---|---|---|---|---|---|
+| Tipos de kit y recetas | ✔ | — | — | — | — |
+| Armar lote, etiquetas, remisión de envío | ✔ | ✔ | ✔ | ✔ | — |
+| Recibir kits y cerrar recepción con firma | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Usar kit en cubículo | ✔ | — | ✔ | — | ✔ |
+| Cobrar kit en Caja | ✔ | — | ✔ | ✔ | — |
+| Arqueo por folio, tablero, alertas, costos | ✔ | ✔ | — | — | — |
+| Forzar un lote con insumo insuficiente | ✔ | — | — | — | — |
