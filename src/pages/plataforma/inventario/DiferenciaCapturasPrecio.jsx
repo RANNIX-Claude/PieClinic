@@ -10,7 +10,7 @@ import { Save, ImageOff, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
-import { diferenciasDeCaptura, filtrarDiferencias, precioValido, medidaTexto, QUE_REVISAR, opcionesFrecuentes } from '../../../lib/plataforma/diferenciaCapturas'
+import { diferenciasDeCaptura, filtrarDiferencias, precioValido, medidaTexto, QUE_REVISAR, opcionesFrecuentes, limpiarCodigo } from '../../../lib/plataforma/diferenciaCapturas'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { msgError, useLectura, useProveedores } from './comun'
@@ -19,7 +19,20 @@ const horaCorta = v => (v ? new Date(v).toLocaleString('es-MX', { day: '2-digit'
 const txt = v => (v == null || v === '' ? '' : String(v))
 
 /** Miniatura que firma la URL solo cuando el renglón entra a la pantalla (son cientos). */
-function Miniatura({ path, alt, onClick }) {
+/** Lee el código de barras o QR de una foto del bucket del inventario móvil (en el navegador, sin IA). null si no lo encuentra. */
+async function leerCodigoDeFoto(path) {
+  const url = await urlFirmada(BUCKETS.invMovil, path, 300)
+  if (!url) throw new Error('No se pudo abrir la foto 2')
+  const blob = await (await fetch(url)).blob()
+  const archivo = new File([blob], 'foto2.jpg', { type: blob.type || 'image/jpeg' })
+  const { Html5Qrcode, Html5QrcodeSupportedFormats: F } = await import('html5-qrcode')
+  let div = document.getElementById('dc-lector-codigo')
+  if (!div) { div = document.createElement('div'); div.id = 'dc-lector-codigo'; div.style.display = 'none'; document.body.appendChild(div) }
+  const lector = new Html5Qrcode('dc-lector-codigo', { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.QR_CODE], verbose: false })
+  try { return limpiarCodigo(await lector.scanFile(archivo, false)) || null } catch { return null } finally { try { lector.clear() } catch { /* nada */ } }
+}
+
+function Miniatura({ path, alt, onClick, alto = 240, rotulo }) {
   const ref = useRef(null)
   const [url, setUrl] = useState(null)
   const [estado, setEstado] = useState(path ? 'espera' : 'sin')
@@ -36,7 +49,8 @@ function Miniatura({ path, alt, onClick }) {
   }, [path])
   return (
     <button ref={ref} type="button" onClick={onClick} title="Ver la captura con sus dos fotos"
-      style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f3f4f6', borderRadius: 8, height: 240, width: '100%', overflow: 'hidden' }}>
+      style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f3f4f6', borderRadius: 8, height: alto, width: '100%', overflow: 'hidden', position: 'relative' }}>
+      {rotulo && <span style={{ position: 'absolute', top: 4, left: 4, background: 'rgba(17,24,39,.75)', color: '#fff', fontSize: 10, padding: '1px 6px', borderRadius: 4 }}>{rotulo}</span>}
       {estado === 'ok' ? <img src={url} alt={alt} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         : estado === 'sin' || estado === 'error' ? <span style={{ fontSize: 12, color: 'var(--muted)' }}><ImageOff size={16} style={{ verticalAlign: -3 }} /> {estado === 'sin' ? 'Sin foto' : 'No abrió la foto'}</span>
         : <span style={{ fontSize: 12, color: 'var(--muted)' }}>Cargando foto…</span>}
@@ -67,13 +81,13 @@ const CSS = `.dc-campo input, .dc-campo select { width: 100%; min-width: 0; box-
 
 const inicial = x => ({
   precio: txt(x.capturado ?? x.precio_observado), talla: txt(x.talla), color: txt(x.color), ancho: txt(x.medida_ancho), alto: txt(x.medida_alto),
-  modelo: txt(x.modelo), marca: txt(x.marca), proveedor_id: txt(x.proveedor_id), categoria: txt(x.categoria), tipo_producto_id: txt(x.tipo_producto_id),
+  codigo: txt(x.codigo), modelo: txt(x.modelo), marca: txt(x.marca), proveedor_id: txt(x.proveedor_id), categoria: txt(x.categoria), tipo_producto_id: txt(x.tipo_producto_id),
 })
 
 /** Solo las claves que cambiaron (el precio va si cambió o si el precio era lo que no cuadraba). */
 export function cambiosDe(x, f) {
   const ini = inicial(x), c = {}
-  for (const k of ['talla', 'color', 'ancho', 'alto', 'modelo', 'marca', 'categoria', 'tipo_producto_id']) if (f[k].trim() !== ini[k].trim()) c[k] = f[k].trim()
+  for (const k of ['codigo', 'talla', 'color', 'ancho', 'alto', 'modelo', 'marca', 'categoria', 'tipo_producto_id']) if (f[k].trim() !== ini[k].trim()) c[k] = f[k].trim()
   if (f.proveedor_id && f.proveedor_id !== ini.proveedor_id) c.proveedor_id = f.proveedor_id
   const p = precioValido(f.precio)
   if (p && (x.dif?.precio || p !== Number(x.precio_observado))) c.precio = String(p)
@@ -83,6 +97,14 @@ export function cambiosDe(x, f) {
 function Renglon({ x, esAdmin, catalogos, onVer, onGuardado }) {
   const [f, setF] = useState(() => inicial(x))
   const [ocupado, setOcupado] = useState(false)
+  const [leyendo, setLeyendo] = useState(false)
+  const leer = async () => {
+    setLeyendo(true)
+    try {
+      const c = await leerCodigoDeFoto(x.foto_atras_path)
+      if (c) { setF(v => ({ ...v, codigo: c })); toast.success(`Código leído: ${c}`) } else toast.error('No se encontró un código legible en la foto 2: escríbelo a mano')
+    } catch (e) { toast.error(e.message) } finally { setLeyendo(false) }
+  }
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }))
   const dif = x.palomeada ? {} : (x.dif ?? {})
   const msj = campo => (dif[campo] ?? []).map(i => i.mensaje || `${i.etiqueta}: capturó ${i.capturado ?? '—'}, la foto dice ${i.esperado ?? '—'}`)
@@ -106,7 +128,8 @@ function Renglon({ x, esAdmin, catalogos, onVer, onGuardado }) {
     <div className="card dc-renglon" style={{ padding: 12, overflow: 'hidden',
       background: x.palomeada ? '#f0fdf4' : undefined, borderColor: x.palomeada ? '#86efac' : undefined }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-        <Miniatura path={x.foto_path} alt={x.producto} onClick={() => onVer(x)} />
+        <Miniatura path={x.foto_path} alt={x.producto} onClick={() => onVer(x)} rotulo="1 · nombre, precio, modelo, talla, color" />
+        {x.foto_atras_path && <Miniatura path={x.foto_atras_path} alt={`${x.producto} (atrás)`} onClick={() => onVer(x)} alto={170} rotulo="2 · código de barras" />}
         <div style={{ fontSize: 11, color: 'var(--muted)' }}>{x.sede} · {x.persona} · {horaCorta(x.hora)}</div>
       </div>
 
@@ -118,6 +141,7 @@ function Renglon({ x, esAdmin, catalogos, onVer, onGuardado }) {
         <Dato etiqueta="Talla" valor={x.talla} difs={msj('talla')} />
         <Dato etiqueta="Color" valor={x.color} difs={msj('color')} />
         <Dato etiqueta="Medida" valor={medidaTexto(x)} difs={msj('medida')} />
+        <Dato etiqueta="Código" valor={x.codigo} difs={msj('codigo')} />
         <Dato etiqueta="Modelo" valor={x.modelo} />
         <Dato etiqueta="Fabricante" valor={x.marca} />
         <Dato etiqueta="Proveedor" valor={x.proveedor} />
@@ -137,6 +161,10 @@ function Renglon({ x, esAdmin, catalogos, onVer, onGuardado }) {
             <input aria-label="Alto" inputMode="decimal" placeholder="alto" value={f.alto} onChange={set('alto')} disabled={!esAdmin} />
           </span>
         </Campo>
+        <Campo etiqueta="Código"><div style={{ display: 'flex', gap: 4 }}>
+          <input value={f.codigo} onChange={set('codigo')} disabled={!esAdmin} placeholder="de la foto 2" style={{ flex: 1 }} />
+          {esAdmin && x.foto_atras_path && <button type="button" className="btn ghost sm" disabled={leyendo} onClick={leer} title="Leer el código de barras o QR de la foto 2">{leyendo ? 'Leyendo…' : 'Leer foto 2'}</button>}
+        </div></Campo>
         <Campo etiqueta="Modelo"><input value={f.modelo} onChange={set('modelo')} disabled={!esAdmin} /></Campo>
         <Campo etiqueta="Fabricante"><input list="dc-marcas" value={f.marca} onChange={set('marca')} disabled={!esAdmin} /></Campo>
         <Campo etiqueta="Proveedor">

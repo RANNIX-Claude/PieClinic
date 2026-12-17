@@ -47,10 +47,10 @@ export function diferenciasDeCaptura(lista) {
     if (!incs.length) continue
     const dif = {}, tipos = new Set()
     for (const i of incs) {
-      const campo = ['precio', 'talla', 'color', 'medida'].includes(i.campo) ? i.campo : 'otro'
+      const campo = ['precio', 'talla', 'color', 'medida', 'codigo'].includes(i.campo) ? i.campo : 'otro'
       if (!dif[campo]) dif[campo] = []
       dif[campo].push(i)
-      tipos.add(campo === 'precio' ? (/del sistema/i.test(i.mensaje) ? 'precio_sistema' : 'precio_etiqueta') : campo === 'medida' ? 'otro' : campo)
+      tipos.add(campo === 'precio' ? (/del sistema/i.test(i.mensaje) ? 'precio_sistema' : 'precio_etiqueta') : campo === 'medida' || campo === 'codigo' ? 'otro' : campo)
     }
     const p = (dif.precio ?? [])[0]
     const tipoPrecio = p ? (/del sistema/i.test(p.mensaje) ? 'sistema' : 'etiqueta') : null
@@ -96,3 +96,6 @@ export function opcionesFrecuentes(valores, min = 3) {
   }
   return [...cuenta].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([v]) => v)
 }
+
+/** Código leído de la foto: solo letras y números (quita espacios y guiones que mete el lector). */
+export const limpiarCodigo = v => String(v ?? '').replace(/[^0-9A-Za-z]/g, '')
