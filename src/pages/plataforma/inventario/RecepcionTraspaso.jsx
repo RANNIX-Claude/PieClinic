@@ -3,7 +3,7 @@
 // anota su nombre, toma la foto de la entrega, ve el resumen («¿estás de acuerdo con todo?»), deja una nota si hace falta
 // («falta el documento tal») y firma en el celular. Al aceptar, el inventario entra a la sucursal que recibe y lo que no llegó
 // queda como diferencia formal (se resuelve después en el detalle).
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Camera, Check, PackageX, PackageMinus, AlertTriangle } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
@@ -24,14 +24,32 @@ export const CONDICIONES = {
 }
 
 export default function RecepcionTraspaso({ tr, lineas, mapa, lleva, onClose }) {
-  const { organizacion, perfil, rol } = useApp()
+  const { organizacion, perfil, rol, user } = useApp()
   const yo = [perfil?.nombre, perfil?.apellidos].filter(Boolean).join(' ')
   // El dueño o la dueña que lleva el paquete lo entrega con su celular («como el de Amazon»); la tienda también puede recibirlo en su equipo.
   const [quien, setQuien] = useState(rol === 'administrador' ? 'entrego' : 'recibo')
   const [v, setV] = useState(() => Object.fromEntries(lineas.map(l => [l.id, { condicion: '', cant: '', motivo: '', foto: null }])))
-  const [recibe, setRecibe] = useState(quien === 'recibo' ? yo : '')
+  // Quién recibe = alguien del personal de la sucursal que recibe (combo; migración 471). Si la sucursal aún no tiene personal registrado, se escribe.
+  const [personal, setPersonal] = useState(null)   // [{ tipo, id, nombre, puesto }]
+  const [sel, setSel] = useState('')               // 'tipo:id'
+  const [recibeTexto, setRecibeTexto] = useState('')
+  const miClave = lista => { const m = (lista ?? []).find(x => x.tipo === 'perfil' && x.id === user?.id); return m ? `perfil:${m.id}` : '' }
+  useEffect(() => {
+    let vivo = true
+    rpc('traspaso_personal_destino', { p_traspaso: tr.id }).then(({ data, error }) => {
+      if (!vivo) return
+      if (error) { toast.error(`No se pudo leer el personal de la sucursal: ${error.message}`); setPersonal([]); return }
+      setPersonal(data ?? [])
+      if (quien === 'recibo') setSel(miClave(data))
+    })
+    return () => { vivo = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tr.id])
+  const conLista = (personal?.length ?? 0) > 0
+  const elegido = conLista ? personal.find(x => `${x.tipo}:${x.id}` === sel) : null
+  const recibe = conLista ? (elegido?.nombre ?? '') : recibeTexto
   const [entrega, setEntrega] = useState(quien === 'entrego' ? yo : (lleva || ''))
-  const cambiarQuien = q => { setQuien(q); if (q === 'entrego') { setEntrega(yo); if (recibe === yo) setRecibe('') } else { setRecibe(yo); if (entrega === yo) setEntrega(lleva && lleva !== yo ? lleva : '') } }
+  const cambiarQuien = q => { setQuien(q); if (q === 'entrego') { setEntrega(yo); if (sel && sel === miClave(personal)) setSel(''); if (recibeTexto === yo) setRecibeTexto('') } else { setSel(miClave(personal)); if (!conLista) setRecibeTexto(yo); if (entrega === yo) setEntrega(lleva && lleva !== yo ? lleva : '') } }
   const [fotoEntrega, setFotoEntrega] = useState(null)
   const [nota, setNota] = useState('')
   const [deAcuerdo, setDeAcuerdo] = useState(false)
@@ -51,7 +69,7 @@ export default function RecepcionTraspaso({ tr, lineas, mapa, lleva, onClose }) 
   const hayDif = piezasRec < piezasEnv
   const faltan = [
     !partidasListas && 'revisa todas las partidas',
-    !recibe.trim() && 'nombre de quien recibe',
+    !recibe.trim() && (conLista ? 'elegir quién recibe' : 'nombre de quien recibe'),
     !fotoEntrega && 'foto de la entrega',
     !deAcuerdo && 'confirmar el resumen',
     !hayFirma && 'firma de quien recibe',
@@ -80,7 +98,7 @@ export default function RecepcionTraspaso({ tr, lineas, mapa, lleva, onClose }) 
         partidas.push({ linea_id: l.id, cantidad_recibida: cantidadRecibida(l.cantidad_enviada, p), condicion: p.condicion, motivo: p.motivo.trim() || null, evidencia_path: ev })
       }
       const { error } = await rpc('traspaso_recibir_firmado', {
-        p_traspaso: tr.id, p_lineas: partidas, p_recibio_nombre: recibe.trim(), p_firma_path: rutaFirma, p_foto_path: rutaFoto,
+        p_traspaso: tr.id, p_lineas: partidas, p_recibio_nombre: recibe.trim(), p_recibio_tipo: elegido?.tipo ?? null, p_recibio_id: elegido?.id ?? null, p_firma_path: rutaFirma, p_foto_path: rutaFoto,
         p_entrego_nombre: entrega.trim() || null, p_entrego_firma_path: rutaFirmaEntrega, p_nota: nota.trim() || null,
       })
       if (error) throw new Error(error.message)
@@ -132,7 +150,14 @@ export default function RecepcionTraspaso({ tr, lineas, mapa, lleva, onClose }) 
 
       <h4 style={{ margin: '14px 0 6px' }}>2 · Evidencia de la entrega</h4>
       <div className="grid2">
-        <label style={{ fontSize: 12 }}>Quién recibe en la tienda (nombre completo)<br /><input value={recibe} onChange={e => setRecibe(e.target.value)} style={{ width: '100%' }} /></label>
+        <label style={{ fontSize: 12 }}>Quién recibe en {tr.sede_destino}<br />
+          {personal == null ? <span style={{ color: 'var(--muted)' }}>Cargando personal…</span>
+            : conLista ? <select value={sel} onChange={e => setSel(e.target.value)} style={{ width: '100%' }} aria-label="Quién recibe">
+                <option value="">— Elige a la persona de la sucursal —</option>
+                {personal.map(x => <option key={`${x.tipo}:${x.id}`} value={`${x.tipo}:${x.id}`}>{x.nombre}{x.puesto ? ` · ${x.puesto}` : ''}</option>)}
+              </select>
+            : <><input value={recibeTexto} onChange={e => setRecibeTexto(e.target.value)} placeholder="Nombre completo" style={{ width: '100%' }} /><span style={{ fontSize: 11, color: '#d97706' }}>Esta sucursal no tiene personal registrado: escribe el nombre.</span></>}
+        </label>
         <label style={{ fontSize: 12 }}>Quién entrega<br /><input value={entrega} onChange={e => setEntrega(e.target.value)} placeholder="Nombre de quien trae el paquete" style={{ width: '100%' }} /></label>
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
