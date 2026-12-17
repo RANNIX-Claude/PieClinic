@@ -440,6 +440,19 @@ Se **congela lo ya emitido**: tickets, CFDI timbrados, comisiones de periodos ce
 
 Se generan tres impresos con el diseño del papel y los datos ya llenos: consentimiento informado, antecedentes personales (con sede y N.º de expediente) y seguimiento clínico (diagnóstico sobre las 4 vistas del pie, tratamiento y tabla Fecha · Atendió · Servicio · Observaciones · Próx. visita, con páginas extra). Más «Imprimir historia completa» (PDF), formato en blanco e «Imprimir solo seguimiento». Cada impresión queda en bitácora (quién, cuándo, qué) y el PDF lleva la versión del expediente. Fuente: `docs/ANALISIS_HISTORIA_CLINICA_PIECLINIC.md` (C). Las fotos de `docs/formatos_reales` no se copian ni usan fuera del análisis ya escrito.
 
+## Kit Trace (control de kits por servicio, dic-2026)
+Todo lo de esta sección es **decidido por defecto, revisable**: lo fijó Claude al construir el módulo; el dueño lo confirma o lo cambia. Detalle en `docs/KIT_TRACE.md`.
+- **Un kit, un uso.** Cada kit tiene folio legible (`EXT-26-L014-0037`: tipo, año, lote, pieza) y un token aleatorio de 128 bits en el QR (`KT-<32 hex>`). El token nunca sale por la API; la etiqueta se reimprime solo mientras el kit sigue «armado». Estados: armado → enviado → recibido → usado → cobrado. Todo escaneo (aceptado o rechazado) queda en una bitácora que no se edita ni se borra.
+- **Un tipo de kit por servicio.** La receta es el consumo esperado del servicio (`ctl_consumo_esperado`): lo que se descuenta del almacén al armar y lo que el cuadre de insumos espera ver gastado. Los costos de la receta solo los ven administrador y supervisor; el costo del lote se congela al armarlo (el costo promedio de ese momento).
+- **Lote con insumo insuficiente:** no se arma y se avisa qué falta; solo el administrador puede forzarlo y el lote queda marcado.
+- **Quién hace qué:** armar y enviar, administrador/supervisor/encargado/operario; recibir, esos y el podólogo; usar en cubículo, administrador/encargado/podólogo; cobrar, administrador/encargado/operario; arqueo, tablero y alertas, administrador y supervisor; tipos y recetas, solo administrador.
+- **Segundo intento de uso o de cobro:** se rechaza, se registra con usuario y hora y emite la alerta crítica «folio repetido» al dueño.
+- **Caja:** el kit entra por QR solo si está usado, sin cobrar y en esa sucursal. El renglón lleva el servicio y el precio de catálogo (o el de la cita), cantidad 1, sin descuento (ni el global) y no se edita ni se cambia por otro servicio. Quitarlo del ticket o cancelar el ticket libera el kit. Sin internet no se cobran kits.
+- **Recepción:** al cerrar con firma, lo que no se escaneó queda «sin localizar» y abre un caso `diferencia_kits` en la sucursal que recibe, valuado a precio de servicio (precio de referencia del tipo si el servicio no tiene precio). Si el kit aparece después, se recibe y deja de estar sin localizar.
+- **Arqueo:** lo hace administrador o supervisor, por folio y con firma; esperados = recibidos y usados sin cobrar en esa sucursal; los faltantes abren el caso. La sucursal no ve el resultado.
+- **Alertas (catálogo de Auditoría; envíos simulados):** usado sin cobro tras `kit_sin_cobro_min` = 60 min (mínimo 15, tope 1,440) · folio repetido (al momento) · cobro de servicio con kit sin escanear (diario) · diferencia de arqueo (semanal).
+- **Valores de ejemplo en QA:** EXT (Extracción de uña, $800 de catálogo) y QRP (Quiropodia); receta de EXT: 4 gasas, 1 hoja de bisturí, 1 campo, 1 par de guantes (costo ejemplo $54 por kit). Centenario puede usar sus propios kits (entrada local). La lista de precios real que el dueño compartió (preventivo $390, espiculotomía $690, etc.) aún no está ligada a tipos de kit.
+
 ## Autoridad (resumen)
 
 | Acción | Quién | ¿Bitácora? |

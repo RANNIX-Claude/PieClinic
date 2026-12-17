@@ -194,3 +194,14 @@ Límite conocido: algunas funciones antiguas (conteos y servicios de auditoría)
 - En el código (`lib/permisos.js`) las matrices conservan el token histórico `R = 'recepcion'` y `rolBase()` traduce operario/encargado → `recepcion`; `esOperativo(rol)` identifica a la familia.
 - Menú del operario/encargado: **Caja primero**, el tablero (INICIO) al final y sin dashboard, tablero de inventario, líneas de producto, características, paquetes, recordatorios ni mantenimiento (`OCULTO_OPERATIVO` en `lib/registro.js`). Entran a `/caja` al abrir la app. Productos: solo consulta (`catalogo.editar` es del administrador); «Consulta de producto» dice qué hay en cada sucursal y en cuáles está un producto. Inventario móvil (`/inventario-movil`) y conteos habilitados. Costos ocultos (`inventario.ver_costos`: administrador y supervisor).
 - Registro de entrada y salida (`/mi-jornada`, `jornada.registrar`): lo registran podólogo, operario, encargado, supervisor e inventarista; los dueños (administrador) solo consultan.
+
+## Kit Trace (migraciones 490–493, decidido por defecto, revisable)
+| Acción | Admin | Supervisor | Encargado | Operario | Podólogo |
+|---|---|---|---|---|---|
+| Tipos de kit y recetas | ✔ | — | — | — | — |
+| Armar lote, etiquetas, remisión de envío | ✔ | ✔ | ✔ | ✔ | — |
+| Recibir kits y cerrar recepción con firma | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Usar kit en cubículo | ✔ | — | ✔ | — | ✔ |
+| Cobrar kit en Caja | ✔ | — | ✔ | ✔ | — |
+| Arqueo por folio, tablero, alertas, costos | ✔ | ✔ | — | — | — |
+| Forzar un lote con insumo insuficiente | ✔ | — | — | — | — |

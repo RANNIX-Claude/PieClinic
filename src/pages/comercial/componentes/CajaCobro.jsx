@@ -8,6 +8,7 @@ import { useApp } from '../../../context/AppContext'
 import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar, borrar, insertar, leer, leerUno, rpc } from '../../../lib/api'
+import { leerCodigoKit, textoRechazo } from '../../../lib/plataforma/kitTrace'
 import { fecha, moneda } from '../../../lib/formato'
 import FormField from '../../../components/ui/FormField'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
@@ -106,13 +107,14 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (v.error || !v.data) return toast.error('No se encontró el ticket')
     if (!['por_cobrar', 'cuenta_abierta'].includes(v.data.estado)) return toast.error(`El ticket está ${v.data.estado}`)
     const l = await leer('prp_venta_lineas', { sedeCol: false, filtros: { venta_id: id }, orden: { columna: 'orden' } })
-    const extra = await leer('venta_lineas', { sedeCol: false, filtros: { venta_id: id }, columnas: 'id,descuento_motivo_id', limite: 200 })
+    const extra = await leer('venta_lineas', { sedeCol: false, filtros: { venta_id: id }, columnas: 'id,descuento_motivo_id,kit_id', limite: 200 })
     const motivoDe = Object.fromEntries((extra.data ?? []).map(e => [e.id, e.descuento_motivo_id]))
+    const kitDe = Object.fromEntries((extra.data ?? []).map(e => [e.id, e.kit_id ?? null]))
     setVentaId(id); setRequiereFactura(v.data.requiere_factura); setPodologoId(v.data.podologo_id ?? '')
     if (v.data.paciente_id) { const p = await leerUno('prp_pacientes', { id: v.data.paciente_id }); setPaciente(p.data) }
     if (v.data.cita_id) { const c = await leerUno('prp_agenda', { id: v.data.cita_id }); setCita(c.data) }
     setLineas(l.data.map(x => ({ clave: nuevaClave(), tipo: x.tipo, servicio_id: x.servicio_id, producto_id: x.producto_id, oferta_id: x.oferta_id, plan_adquirido_id: x.plan_adquirido_id, promocion_id: x.promocion_id,
-      descripcion: x.descripcion, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, editable: false })))
+      descripcion: x.descripcion, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, kit_id: kitDe[x.id] ?? null, editable: false })))
   }
 
   // ── catálogo ─────────────────────────────────────────────────────────────────────────────────────
@@ -133,6 +135,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     e.preventDefault()
     const q = busca.trim().toLowerCase()
     if (!q) return
+    const kit = leerCodigoKit(busca)   // Kit Trace: un QR «KT-…» o un folio de kit entra como renglón amarrado (servicio y precio fijos)
+    if (kit) return agregarKit(kit.codigo)
     const eq = (...xs) => xs.some(x => x != null && String(x).trim().toLowerCase() === q)
     const s = servQ.filas.find(x => eq(x.folio, x.codigo_barras, x.codigo))
     if (s) return agregar({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })
@@ -140,6 +144,22 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (p) return agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })
     if (resultados.length === 1) return agregar(resultados[0])
     toast.error(resultados.length ? 'Hay varios resultados: elige uno de la lista.' : 'Ese código no existe en el catálogo.')
+  }
+
+  // KIT TRACE: el kit usado en el cubículo entra a Caja por su QR. La base valida que esté usado, sin cobrar y de esta sucursal, y fija servicio y precio:
+  // el renglón no se edita, no lleva descuento y no se puede cambiar por otro servicio (trigger t_0_kit, migración 492). Quitarlo del ticket libera el kit.
+  async function agregarKit(codigo) {
+    setBusca('')
+    if (!navigator.onLine) return toast.error('Sin internet no se cobran kits: el QR se valida en el servidor. Espera a tener conexión.')
+    if (!sedeActivaId) return toast.error('Elige la sucursal')
+    const { data: r, error } = await rpc('kit_para_caja', { p_sede: sedeActivaId, p_codigo: codigo, p_cita: cita?.id ?? null })
+    if (error) return toast.error(textoError(error))
+    if (r?.ok === false) return toast.error(textoRechazo(r), { duration: 6000 })
+    if (lineas.some(l => l.kit_id === r.kit_id)) return toast(`El kit ${r.folio} ya está en este ticket`, { icon: 'ℹ️' })
+    const sv = servQ.filas.find(x => x.id === r.servicio_id)
+    setLineas(ls => [...ls, { clave: nuevaClave(), tipo: 'servicio', servicio_id: r.servicio_id, descripcion: `${r.servicio} · kit ${r.folio}`, cantidad: 1, precio_unitario: Number(r.precio), tipo_precio: 'fijo',
+      descuento_pct: 0, descuento_motivo: '', descuento_motivo_id: null, aut: null, aut_precio: null, iva_tipo: sv?.iva_tipo ?? 'exento', editable: false, atendio_id: podologoId || perfil?.id, kit_id: r.kit_id, kit_folio: r.folio }])
+    toast.success(`Kit ${r.folio} · ${r.servicio}`)
   }
 
   async function agregar(r) {
@@ -243,7 +263,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     const filas = lineas.map((l, i) => ({ venta_id: id, orden: i, tipo: l.tipo, servicio_id: l.servicio_id ?? null, producto_id: l.producto_id ?? null, oferta_id: l.oferta_id ?? null, plan_adquirido_id: l.plan_adquirido_id ?? null,
       promocion_id: l.promocion_id ?? null, descripcion: l.descripcion, atendio_id: l.atendio_id ?? null, cantidad: Number(l.cantidad), precio_unitario: Number(l.precio_unitario) || 0, tipo_precio: l.tipo_precio,
       descuento_pct: Number(global.valor) > 0 ? 0 : Number(l.descuento_pct) || 0, descuento_motivo: Number(global.valor) > 0 ? null : l.descuento_motivo || null, autorizacion_descuento_id: Number(global.valor) > 0 ? null : l.aut ?? null,
-      descuento_motivo_id: Number(global.valor) > 0 ? null : l.descuento_motivo_id || null, autorizacion_precio_id: l.aut_precio ?? null }))
+      descuento_motivo_id: Number(global.valor) > 0 ? null : l.descuento_motivo_id || null, autorizacion_precio_id: l.aut_precio ?? null, kit_id: l.kit_id ?? null }))
     const r = await insertar('venta_lineas', filas)
     if (r.error) throw new Error(textoError(r.error))
     const conCar = []
@@ -271,6 +291,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (lineas.some(l => ['plan', 'paquete', 'gift_card', 'membresia'].includes(l.tipo) || l.oferta_id || l.plan_adquirido_id || l.promocion_id)) return toast.error('Sin internet no se venden paquetes, planes, promociones ni se usa saldo de planes. Quítalos o espera a tener conexión.')
     if (params.descuento_motivo_cerrado && lineas.some(l => Number(l.descuento_pct) > 0)) return toast.error('Sin internet no se aplican descuentos mientras el catálogo de motivos y la clave de supervisor estén activos. Quita el descuento o espera a tener conexión.')
     if (lineas.some(l => precioNecesitaClave({ linea: l, params, esAdmin }))) return toast.error('Sin internet no se cobra un precio cotizado que exige la clave de un supervisor. Espera a tener conexión.')
+    if (lineas.some(l => l.kit_id)) return toast.error('Sin internet no se cobran kits: el QR se valida en el servidor. Espera a tener conexión.')
     if (cita || ventaId || anticiposElegidos.length || Number(global.valor) > 0) return toast.error('Sin internet no se cobran citas, cuentas abiertas, anticipos ni descuentos globales. Espera a tener conexión.')
     if (pagos.some(p => !['efectivo', 'tarjeta', 'transferencia'].includes(p.metodo))) return toast.error('Sin internet solo se cobra con efectivo, tarjeta o transferencia.')
     setOcupado(true)
@@ -506,15 +527,15 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               return (
                 <div key={l.clave} className="cj-linea">
                   <div className="cj-linea-fila">
-                    <div className="cj-linea-desc">{l.descripcion}<span className="bd m" style={{ marginLeft: 6 }}>{l.tipo}</span>
+                    <div className="cj-linea-desc">{l.descripcion}<span className="bd m" style={{ marginLeft: 6 }}>{l.tipo}</span>{l.kit_id && <span className="bd v" style={{ marginLeft: 4 }} title="Renglón amarrado al kit: servicio y precio no se pueden cambiar">kit · fijo</span>}
                       {plan && <div><button type="button" className="btn o" style={{ padding: '1px 8px', fontSize: 11.5 }} onClick={() => usarPlan(l, plan)}>Usar saldo del plan {plan.folio} ({plan.sesiones_saldo} ses.)</button></div>}</div>
-                    <div className="cj-cant">
+                    {l.kit_id ? <div className="cj-cant" aria-label="Cantidad fija: un kit, un servicio"><b>1</b></div> : <div className="cj-cant">
                       <button type="button" aria-label="Menos" onClick={() => cambiarLinea(l.clave, -1)}><Minus size={16} /></button>
                       <input type="number" min="1" step="1" value={l.cantidad} aria-label="Cantidad" onChange={e => setL(l.clave, { cantidad: e.target.value })} />
                       <button type="button" aria-label="Más" onClick={() => cambiarLinea(l.clave, 1)}><Plus size={16} /></button>
-                    </div>
+                    </div>}
                     <div className="cj-imp"><b>{moneda(c.importe)}</b>{c.descuento > 0 && <div className="text-red" style={{ fontSize: 11 }}>−{moneda(c.descuento)}</div>}</div>
-                    <button type="button" className="cj-ico" title="Descuento / precio" onClick={() => alternarDesc(l.clave)}><Percent size={15} /></button>
+                    {!l.kit_id && <button type="button" className="cj-ico" title="Descuento / precio" onClick={() => alternarDesc(l.clave)}><Percent size={15} /></button>}
                     <button type="button" className="cj-ico" aria-label="Quitar" onClick={() => quitarL(l.clave)}><X size={16} /></button>
                   </div>
                   {(abiertas.has(l.clave) || l.editable || necesitaPin) && (

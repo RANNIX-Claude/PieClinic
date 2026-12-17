@@ -3,7 +3,7 @@
 // scripts/auditoria-alertas-programadas.mjs. Para que corra sola basta descomentar el bloque `config` de abajo (Netlify Scheduled Functions) y definir AUDITORIA_CRON_SECRET.
 // Las llaves viven SOLO en variables de entorno de Netlify: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY y AUDITORIA_CRON_SECRET. Los envíos Push/WhatsApp/correo siguen SIMULADOS:
 // la base solo registra lo que se habría enviado (ctl_alerta_envio).
-//   POST /.netlify/functions/auditoria-alertas-programadas   { "resumen": true|false, "ahora": "2026-11-26T22:30:00Z" (opcional, para pruebas) }
+//   POST /.netlify/functions/auditoria-alertas-programadas   { "resumen": true|false, "kit": "hora"|"dia"|"semana"|"todas" (Kit Trace, por omisión todas), "ahora": "2026-11-26T22:30:00Z" (opcional, para pruebas) }
 import { json, leerCuerpo, entorno, DB_SCHEMA } from './_lib/comun.js'
 
 // ── Planificador (descomentar para activarlo) ───────────────────────────────────────────────
@@ -35,10 +35,14 @@ export default async req => {
   const ctx = { url, service }
   const evaluacion = await rpcServicio(ctx, 'ctl_alertas_programadas', { p_org: null, p_ahora: ahora })
   if (!evaluacion.ok) return json(502, { error: evaluacion.error })
+  // Kit Trace (migración 493): usado sin cobro (hora), cobro sin kit (día) y diferencia de arqueo (semana). Cada hecho genera UNA alerta (se deduplica por referencia),
+  // así que evaluar 'todas' en cada pasada es seguro. Un fallo aquí no tira las alertas de Auditoría: se informa aparte.
+  const kitQue = ['hora', 'dia', 'semana', 'todas'].includes(b.kit) ? b.kit : 'todas'
+  const kit = await rpcServicio(ctx, 'kit_alertas_programadas', { p_org: null, p_ahora: ahora, p_que: kitQue })
   let resumen = null
   if (b.resumen === true) {
     const r = await rpcServicio(ctx, 'ctl_resumen_diario_generar', { p_org: null, p_fecha: null })
     resumen = r.ok ? r.data : { error: r.error }
   }
-  return json(200, { ok: true, simulado: true, evaluacion: evaluacion.data, resumen })
+  return json(200, { ok: true, simulado: true, evaluacion: evaluacion.data, kit: kit.ok ? kit.data : { error: kit.error }, resumen })
 }
