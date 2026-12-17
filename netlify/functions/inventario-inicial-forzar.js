@@ -26,7 +26,7 @@ export default async req => {
   }
   if (typeof b.sede_id !== 'string' || !UUID.test(b.sede_id)) return json(400, { error: 'Falta sede_id o sede (una sola sucursal)' })
 
-  const c = await rest(ctx, 'GET', `/rest/v1/conteos_fisicos?sede_id=eq.${b.sede_id}&tipo=eq.inicial&estado=in.(borrador,capturado)&select=id,folio,estado&order=creado_en.desc&limit=1`)
+  const c = await rest(ctx, 'GET', `/rest/v1/conteos_fisicos?sede_id=eq.${b.sede_id}&tipo=eq.inicial&estado=in.(borrador,capturado)&select=id,folio,estado&order=created_at.desc&limit=1`)
   const conteo = Array.isArray(c.data) ? c.data[0] : null
   if (!conteo) return json(404, { error: 'Esa sucursal no tiene un conteo inicial abierto' })
 
