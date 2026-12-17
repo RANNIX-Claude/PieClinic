@@ -25,6 +25,8 @@ import { useLectura, useProductos, useAccion, msgError, SelectorProducto, num, q
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
 import RespaldosTraspaso from './RespaldosTraspaso'
+import RecepcionTraspaso from './RecepcionTraspaso'
+import EvidenciaRecepcion from './EvidenciaRecepcion'
 import QRCode from 'qrcode'
 import { leer, leerUno } from '../../../lib/api'
 import { imprimirHtml } from '../../comercial/componentes/ticket'
@@ -42,7 +44,7 @@ function usePersonasTraspaso(id, version) {
       if (!t) return
       const ids = [...new Set([t.solicitado_por, t.solicito_id, t.enviado_por, t.responsable_envio_id, t.recibio_por, t.autorizado_por, t.empacado_por].filter(Boolean))]
       const { data } = ids.length ? await leer('perfiles', { sedeCol: false, filtros: { id: ids }, columnas: 'id,nombre,apellidos' }) : { data: [] }
-      if (vivo) setPersonas(personasTraspaso(t, Object.fromEntries(data.map(p => [p.id, p]))))
+      if (vivo) setPersonas({ ...personasTraspaso(t, Object.fromEntries(data.map(p => [p.id, p]))), evidencia: t })
     })()
     return () => { vivo = false }
   }, [id, version])
@@ -290,37 +292,13 @@ function Detalle({ id, sedes, onClose, onEditar }) {
           ...(tr.estado === 'recibido_con_diferencias' && puedeResolver ? [{ key: 'acc', label: '', render: x => (num(x.pendiente_diferencia) > 0 ? <button className="btn o sm" onClick={e => { e.stopPropagation(); setResolviendo(x) }}>Resolver</button> : null) }] : []),
           colCosto({ key: 'valor', label: 'Valor', align: 'right', render: x => moneda(x.valor) }),
         ], verCostos)} vacio={{ title: 'Sin partidas' }} />
-      {['enviado', 'recibido_completo', 'recibido_con_diferencias'].includes(tr.estado) && <RespaldosTraspaso tr={tr} puedeSubir={puedeOperar} />}
+      {personas.evidencia?.recibio_firma_path && <EvidenciaRecepcion t={personas.evidencia} lineas={l.filas} mapa={mapa} />}
+      {['enviado', 'recibido_completo', 'recibido_con_diferencias'].includes(tr.estado) && <RespaldosTraspaso tr={tr} puedeSubir={puedeOperar} firmadoDigital={!!personas.evidencia?.recibio_firma_path} />}
       {tr.estado === 'recibido_con_diferencias' && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>{num(tr.diferencias_abiertas) > 0 ? <>Quedan <b>{num(tr.diferencias_abiertas)}</b> partida(s) con diferencia por formalizar: «Resolver» → llegó después (entra al destino), regresa al origen (vuelve a quien envió) o pérdida (solo Administración).</> : 'Todas las diferencias están resueltas.'}</div>}
       {resolviendo && <ResolverDiferencia tr={tr} linea={resolviendo} producto={mapa[resolviendo.producto_id]} esAdmin={esAdmin} correr={correr} ocupado={ocupado} onClose={() => { setResolviendo(null); t.refrescar?.(); l.refrescar?.() }} />}
       <BitacoraTraspaso id={id} version={`${tr.estado}|${version}`} />
-      {recibiendo && <Recepcion tr={tr} lineas={l.filas} mapa={mapa} onClose={() => { setRecibiendo(false); refrescar() }} correr={correr} ocupado={ocupado} />}
+      {recibiendo && <RecepcionTraspaso tr={tr} lineas={l.filas} mapa={mapa} lleva={personas.lleva} onClose={ok => { setRecibiendo(false); if (ok) refrescar() }} />}
       {enviando && <EnviarTraspaso tr={tr} correr={correr} ocupado={ocupado} onClose={ok => { setEnviando(false); if (ok) refrescar() }} />}
-    </Modal>
-  )
-}
-
-function Recepcion({ tr, lineas, mapa, onClose, correr, ocupado }) {
-  const [v, setV] = useState(() => Object.fromEntries(lineas.map(l => [l.id, { cant: num(l.cantidad_enviada), motivo: '', ok: false }])))
-  const todasPalomeadas = lineas.every(l => v[l.id]?.ok)
-  const hayDif = lineas.some(l => num(v[l.id]?.cant) < num(l.cantidad_enviada))
-  const invalido = lineas.some(l => num(v[l.id]?.cant) > num(l.cantidad_enviada) || num(v[l.id]?.cant) < 0 || (num(v[l.id]?.cant) < num(l.cantidad_enviada) && !v[l.id]?.motivo?.trim()))
-  const confirmar = async () => {
-    const ok = await correr(() => rpc('traspaso_recibir', { p_traspaso: tr.id, p_lineas: lineas.map(l => ({ linea_id: l.id, cantidad_recibida: num(v[l.id].cant), motivo: v[l.id].motivo || null })) }),
-      hayDif ? 'Recepción registrada con diferencias' : 'Recepción completa registrada')
-    if (ok) onClose()
-  }
-  return (
-    <Modal open onClose={onClose} title={`Recepción en destino · ${tr.folio}`} size="wide"
-      footer={<><button className="btn o" onClick={onClose}>Cancelar</button><button className="btn" disabled={ocupado || invalido || !todasPalomeadas} onClick={confirmar}>{hayDif ? 'Confirmar y reportar diferencia' : 'Confirmar recepción'}</button></>}>
-      <div className="tabla-wrap"><table>
-        <thead><tr><th title="Palomea cada partida cuando la tengas en la mano"><input type="checkbox" aria-label="Palomear todas" checked={todasPalomeadas} onChange={e => setV(x => Object.fromEntries(Object.entries(x).map(([k, y]) => [k, { ...y, ok: e.target.checked }])))} /></th><th>Producto</th><th style={{ textAlign: 'right' }}>Enviado</th><th style={{ textAlign: 'right' }}>Recibido</th><th style={{ textAlign: 'right' }}>Diferencia</th><th>Motivo (faltante, dañado…)</th></tr></thead>
-        <tbody>{lineas.map(l => { const d = num(v[l.id]?.cant) - num(l.cantidad_enviada); return (
-          <tr key={l.id}><td><input type="checkbox" aria-label={`Palomear ${mapa[l.producto_id]?.nombre ?? ''}`} checked={!!v[l.id]?.ok} onChange={e => setV(x => ({ ...x, [l.id]: { ...x[l.id], ok: e.target.checked } }))} /></td><td>{mapa[l.producto_id]?.nombre}</td><td style={{ textAlign: 'right' }}>{qty(l.cantidad_enviada)}</td>
-            <td style={{ textAlign: 'right' }}><input type="number" min="0" max={l.cantidad_enviada} step="any" style={{ width: 90 }} value={v[l.id].cant} onChange={e => setV(x => ({ ...x, [l.id]: { ...x[l.id], cant: e.target.value } }))} /></td>
-            <td style={{ textAlign: 'right', color: d < 0 ? 'var(--red)' : undefined, fontWeight: 700 }}>{d ? qty(d) : '0'}</td>
-            <td><input disabled={d >= 0} value={v[l.id].motivo} onChange={e => setV(x => ({ ...x, [l.id]: { ...x[l.id], motivo: e.target.value } }))} placeholder={d < 0 ? 'Obligatorio' : ''} /></td></tr>) })}</tbody></table></div>
-      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Palomea cada partida (con lo que SÍ tienes en la mano) para poder confirmar. No se puede recibir más de lo enviado: si llegó menos, escribe el motivo y la diferencia queda formal; después se resuelve en el detalle (llegó después, regresa al origen o pérdida).</div>
     </Modal>
   )
 }
