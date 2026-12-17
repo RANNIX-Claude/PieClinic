@@ -1,5 +1,5 @@
 // Traspasos · buscador de artículos: reglas puras (sin pantalla) para texto de búsqueda, teclado y partidas.
-// La búsqueda en sí vive en el servidor (RPC traspaso_buscar_articulos, migración 455); aquí solo lo que se prueba sin base.
+// La búsqueda en sí vive en el servidor (RPC traspaso_buscar_articulos, migración 485); aquí solo lo que se prueba sin base.
 
 export const MIN_CARACTERES = 2
 export const DEBOUNCE_MS = 300

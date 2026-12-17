@@ -1,4 +1,4 @@
--- 455 · Traspasos: buscador incremental de artículos (reemplaza el combo con todo el catálogo).
+-- 485 · Traspasos: buscador incremental de artículos (reemplaza el combo con todo el catálogo).
 -- RPC de SOLO LECTURA: devuelve los artículos de una sucursal (la de origen) con existencia mayor a cero cuyo código, modelo o nombre contengan
 -- el texto (en cualquier parte, sin mayúsculas ni acentos; varias palabras = todas deben aparecer). La existencia y el precio son los de ESA sucursal:
 -- existencia de inventario_sede y precio_vigente('producto', id, sede) (el precio propio de la sede si lo hay; si no, el de lista).

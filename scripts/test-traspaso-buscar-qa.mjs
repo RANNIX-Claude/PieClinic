@@ -1,4 +1,4 @@
-// Prueba de la RPC traspaso_buscar_articulos (migración 455) contra QA. Todo corre en UNA transacción que se deshace (no deja datos).
+// Prueba de la RPC traspaso_buscar_articulos (migración 485) contra QA. Todo corre en UNA transacción que se deshace (no deja datos).
 //   node scripts/test-traspaso-buscar-qa.mjs
 // Comprueba: mínimo 2 caracteres, sin mayúsculas ni acentos, coincidencia parcial en código/modelo/nombre, varias palabras,
 // solo existencia > 0 en la sucursal de origen, existencia y precio DE LA SUCURSAL (precio propio de sede gana al de lista),

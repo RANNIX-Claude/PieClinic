@@ -1,5 +1,5 @@
 // Buscador incremental de artículos de la sucursal de origen (Traspasos › Nuevo traspaso). Reemplaza el combo con todo el catálogo.
-// Busca en el servidor (RPC traspaso_buscar_articulos, migración 455) mientras se escribe: 300 ms de pausa, mínimo 2 caracteres, código/modelo/nombre,
+// Busca en el servidor (RPC traspaso_buscar_articulos, migración 485) mientras se escribe: 300 ms de pausa, mínimo 2 caracteres, código/modelo/nombre,
 // sin mayúsculas ni acentos, SOLO con existencia en la sucursal de origen; existencia y precio son los de esa sucursal. Mouse o flechas + Enter.
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
