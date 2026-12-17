@@ -12,7 +12,7 @@ import { useLectura, useAccion } from './comun'
 
 const MOMENTO = { envio: 'Al entregar', recepcion: 'Al recibir' }
 
-export default function RespaldosTraspaso({ tr, puedeSubir }) {
+export default function RespaldosTraspaso({ tr, puedeSubir, firmadoDigital = false }) {
   const { organizacion } = useApp()
   const { correr } = useAccion()
   const r = useLectura('tr-resp', 'traspaso_respaldos', { sedeCol: false, filtros: { traspaso_id: tr.id }, orden: { columna: 'created_at', asc: false } })
@@ -45,7 +45,7 @@ export default function RespaldosTraspaso({ tr, puedeSubir }) {
           <button className="btn o sm" disabled={subiendo} onClick={() => input.current?.click()}><Paperclip size={13} /> {subiendo ? 'Subiendo…' : 'Subir foto o PDF'}</button>
         </div>}
       </div>
-      {r.filas.length === 0 && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>Aún no hay vale firmado. Imprime el vale, fírmalo con quien recibe y sube la foto aquí.</div>}
+      {r.filas.length === 0 && <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>{firmadoDigital ? 'La recepción ya quedó firmada en el sistema (arriba). Subir el vale en papel es opcional.' : 'Aún no hay vale firmado. Imprime el vale, fírmalo con quien recibe y sube la foto aquí.'}</div>}
       {r.filas.map(x => <div key={x.id} style={{ fontSize: 13, marginTop: 6 }}><b>{MOMENTO[x.momento]}</b> · {fechaHora(x.created_at)} · <button type="button" className="btn o sm" onClick={() => abrir(x.archivo_path)}>Ver archivo</button></div>)}
     </div>
   )
