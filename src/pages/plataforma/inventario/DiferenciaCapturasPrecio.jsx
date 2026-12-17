@@ -144,7 +144,10 @@ function Renglon({ x, esAdmin, catalogos, onVer, onGuardado }) {
             {catalogos.proveedores.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Línea"><input list="dc-lineas" value={f.categoria} onChange={set('categoria')} disabled={!esAdmin} /></Campo>
+        <Campo etiqueta="Línea"><select value={f.categoria ?? ''} onChange={set('categoria')} disabled={!esAdmin}>
+          <option value="">— sin línea —</option>
+          {[...new Set([...(f.categoria ? [f.categoria] : []), ...catalogos.lineas])].map(v => <option key={v} value={v}>{v}</option>)}
+        </select></Campo>
         <Campo etiqueta="Tipo">
           <select value={f.tipo_producto_id} onChange={set('tipo_producto_id')} disabled={!esAdmin}>
             <option value="">Sin tipo</option>
@@ -184,7 +187,8 @@ export default function DiferenciaCapturasPrecio({ sedes = [], esAdmin, onVer, o
   const filas = useMemo(() => filtrarDiferencias(todas, { sede, tipo, q }).filter(x => !ocultar || !x.palomeada), [todas, sede, tipo, q, ocultar])
   useEffect(() => { onFilas?.(filas) }, [filas, onFilas])
   const distintos = campo => [...new Set(prods.map(p => p[campo]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'es'))
-  const catalogos = useMemo(() => ({ proveedores, tipos }), [proveedores, tipos])
+  const lineas = useMemo(() => [...new Set(prods.map(p => p.categoria).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'es')), [prods])
+  const catalogos = useMemo(() => ({ proveedores, tipos, lineas }), [proveedores, tipos, lineas])
   const cuenta = t => todas.filter(x => !x.palomeada && (!sede || x.sede_id === sede) && x.tipos.has(t)).length
   const pendientes = todas.filter(x => !x.palomeada && (!sede || x.sede_id === sede)).length
   const nombreProveedor = id => proveedores.find(p => p.id === id)?.nombre
@@ -221,7 +225,6 @@ export default function DiferenciaCapturasPrecio({ sedes = [], esAdmin, onVer, o
         {filas.map(x => <Renglon key={x.id} x={x} esAdmin={esAdmin} catalogos={catalogos} onVer={onVer} onGuardado={guardado} />)}
       </div>)}
     <datalist id="dc-marcas">{distintos('marca').map(v => <option key={v} value={v} />)}</datalist>
-    <datalist id="dc-lineas">{distintos('categoria').map(v => <option key={v} value={v} />)}</datalist>
     <datalist id="dc-tallas">{opcionesFrecuentes(prods.map(p => p.talla)).map(v => <option key={v} value={v} />)}</datalist>
     <datalist id="dc-colores">{opcionesFrecuentes(prods.map(p => p.color)).map(v => <option key={v} value={v} />)}</datalist>
   </>)
