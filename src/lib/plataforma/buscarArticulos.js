@@ -19,6 +19,14 @@ export function textoConteo(total, mostrados = total) {
   return n > mostrados ? `${base} · mostrando los primeros ${mostrados}` : base
 }
 
+/** Texto de la lista sin escribir nada (modo explorar): cuántos hay con existencia y cómo filtrar. */
+export function textoExplorar(total, mostrados = total) {
+  const n = Number(total) || 0
+  if (n === 0) return ''
+  const base = `${n.toLocaleString('es-MX')} ${n === 1 ? 'artículo con existencia' : 'artículos con existencia'}`
+  return n > mostrados ? `${base} · escribe para buscar` : base
+}
+
 /** Siguiente posición resaltada con flechas (da la vuelta). dir: 1 abajo, -1 arriba. Sin resultados = -1. */
 export function moverResaltado(actual, total, dir) {
   if (!total) return -1

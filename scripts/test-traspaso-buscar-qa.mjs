@@ -11,12 +11,12 @@ const prueba = (nombre, cond, extra = "") => { if (cond) { ok++; console.log(`  
 const q = async (sql, args = []) => (await c.query(sql, args)).rows;
 const ids = Object.fromEntries((await q("select email, id from piefirme.perfiles where email in ('m@g.com','p@g.com')")).map(r => [r.email, r.id]));
 
-async function buscar(correo, sede, texto, limite = 20) {
+async function buscar(correo, sede, texto, limite = 20, explorar = false) {
   await c.query("savepoint sp");
   await c.query("select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)", [JSON.stringify({ sub: ids[correo], role: "authenticated", email: correo }), ids[correo]]);
   await c.query("set local role authenticated");
   try {
-    const r = (await c.query("select piefirme.traspaso_buscar_articulos($1, $2, $3) as r", [sede, texto, limite])).rows[0].r;
+    const r = (await c.query("select piefirme.traspaso_buscar_articulos($1, $2, $3, $4) as r", [sede, texto, limite, explorar])).rows[0].r;
     await c.query("reset role"); await c.query("release savepoint sp");
     return r;
   } catch (e) { await c.query("rollback to savepoint sp"); await c.query("reset role"); return { error: e.message, total: 0, filas: [] }; }
@@ -53,6 +53,16 @@ try {
   prueba("varias palabras: deben aparecer todas", (await buscar("m@g.com", sede.id, `${w2} ${w1}`)).filas.some(f => f.producto_id === p.id));
   prueba("palabra inexistente = 0 resultados", (await buscar("m@g.com", sede.id, `${w1} zzqxjk`)).total === 0);
 
+  console.log("Explorar (caja vacía, 488)");
+  const ex = await buscar("m@g.com", sede.id, "", 20, true);
+  const [{ n: nTodos }] = await q("select count(*)::int n from piefirme.inventario_sede i join piefirme.productos p on p.id = i.producto_id where i.sede_id = $1 and i.existencia > 0 and p.estado <> 'pausado'", [sede.id]);
+  prueba("explorar con texto vacío lista artículos con existencia", ex.filas.length > 0 && ex.filas.length <= 20, JSON.stringify(ex).slice(0, 80));
+  prueba("explorar: el total es todo lo disponible en la sucursal", ex.total === nTodos, `${ex.total} vs ${nTodos}`);
+  prueba("explorar: todos con existencia > 0 y con precio y unidad", ex.filas.every(f => f.existencia > 0 && f.unidad && "precio" in f));
+  prueba("explorar con 1 carácter también explora", (await buscar("m@g.com", sede.id, "a", 20, true)).total === nTodos);
+  prueba("sin explorar, vacío sigue sin devolver nada", (await buscar("m@g.com", sede.id, "", 20, false)).total === 0);
+  prueba("explorar con texto de 2+ letras filtra igual que buscar", (await buscar("m@g.com", sede.id, mitad, 20, true)).total === r1.total);
+
   console.log("Existencia de la sucursal");
   const rs = await buscar("m@g.com", sede.id, sin.nombre.slice(0, 12));
   prueba("un artículo sin existencia en el origen NO aparece", !rs.filas.some(f => f.producto_id === sin.id));
@@ -84,7 +94,7 @@ try {
   prueba("«%%» y «__» se buscan literales (no devuelven todo)", (await buscar("m@g.com", sede.id, "%%")).total < 5 && (await buscar("m@g.com", sede.id, "__")).total < 5);
   const ajena = (await q("select id from piefirme.sedes where organizacion_id <> $1 limit 1", [sede.organizacion_id]))[0];
   if (ajena) prueba("sede de otra organización: nada", (await buscar("m@g.com", ajena.id, "pi")).total === 0);
-  const anon = await q("select has_function_privilege('anon', 'piefirme.traspaso_buscar_articulos(uuid,text,int)', 'execute') x");
+  const anon = await q("select has_function_privilege('anon', 'piefirme.traspaso_buscar_articulos(uuid,text,int,boolean)', 'execute') x");
   prueba("anon no puede ejecutarla", anon[0].x === false);
 } catch (e) { mal++; console.log("  ✗ ERROR", e.message); }
 await c.query("rollback"); await c.end();

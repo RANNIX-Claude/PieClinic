@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizarBusqueda, puedeBuscar, textoConteo, moverResaltado, enPartidas, restante, agregarPartida, topePartida } from './buscarArticulos.js'
+import { normalizarBusqueda, puedeBuscar, textoConteo, textoExplorar, moverResaltado, enPartidas, restante, agregarPartida, topePartida } from './buscarArticulos.js'
 
 test('normaliza minúsculas, acentos y ñ', () => {
   assert.equal(normalizarBusqueda('  Férula ORTOPÉDICA Niño '), 'ferula ortopedica nino')
@@ -60,4 +60,11 @@ test('tope de una partida considera las otras del mismo producto', () => {
   assert.equal(topePartida(l, 0, 5), 4)
   assert.equal(topePartida(l, 1, 5), 3)
   assert.equal(topePartida(l, 2, 7), 7)
+})
+
+test('texto de la lista sin escribir (explorar)', () => {
+  assert.equal(textoExplorar(0), '')
+  assert.equal(textoExplorar(1), '1 artículo con existencia')
+  assert.equal(textoExplorar(417, 20), '417 artículos con existencia · escribe para buscar')
+  assert.equal(textoExplorar(8, 8), '8 artículos con existencia')
 })
