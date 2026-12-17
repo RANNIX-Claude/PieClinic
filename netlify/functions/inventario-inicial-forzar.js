@@ -17,7 +17,14 @@ export default async req => {
   const { perfil, ctx, user } = quien
   if (!perfil?.activo || perfil.rol !== 'administrador') return json(403, { error: 'Solo el Administrador autoriza el inventario inicial' })
   const b = await leerCuerpo(req)
-  if (!b || typeof b.sede_id !== 'string' || !UUID.test(b.sede_id)) return json(400, { error: 'Falta sede_id (una sola sucursal)' })
+  if (!b) return json(400, { error: 'JSON inválido' })
+  if (typeof b.sede_id !== 'string' && typeof b.sede === 'string' && b.sede.trim().length >= 3) {   // por nombre: debe coincidir con UNA sola sucursal
+    const q = encodeURIComponent(`*${b.sede.trim().replace(/[*,()]/g, '')}*`)
+    const s = await rest(ctx, 'GET', `/rest/v1/sedes?nombre=ilike.${q}&select=id,nombre`)
+    if (!Array.isArray(s.data) || s.data.length !== 1) return json(409, { error: `«${b.sede}» coincide con ${Array.isArray(s.data) ? s.data.length : 0} sucursales: ${(s.data || []).map(x => x.nombre).join(', ')}` })
+    b.sede_id = s.data[0].id
+  }
+  if (typeof b.sede_id !== 'string' || !UUID.test(b.sede_id)) return json(400, { error: 'Falta sede_id o sede (una sola sucursal)' })
 
   const c = await rest(ctx, 'GET', `/rest/v1/conteos_fisicos?sede_id=eq.${b.sede_id}&tipo=eq.inicial&estado=in.(borrador,capturado)&select=id,folio,estado&order=creado_en.desc&limit=1`)
   const conteo = Array.isArray(c.data) ? c.data[0] : null
