@@ -67,6 +67,11 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
             : sinCoincidencias ? 'Sin coincidencias' : buscando ? conteo : texto ? 'Escribe al menos 2 caracteres' : ''}
         </div>
       </div>
+      {abierto && !buscando && sedeId && !disabled && (
+        <div role="note" onMouseDown={e => e.preventDefault()}
+          style={{ position: 'absolute', zIndex: 30, left: 0, width: 'min(520px, calc(100vw - 64px))', top: '100%', marginTop: 2, padding: 12, fontSize: 13, background: 'var(--card, #fff)', border: '1px solid var(--border, #ccc)', borderRadius: 6, boxShadow: '0 6px 18px rgba(0,0,0,.15)' }}>
+          Escribe <b>al menos 2 letras</b> del código, modelo o descripción y aparecen aquí los artículos que tienen existencia{sedeNombre ? ` en ${sedeNombre}` : ' en el origen'}.
+        </div>)}
       {abierto && buscando && (estado.filas.length > 0 || sinCoincidencias) && (
         <div ref={lista} id={idLista} role="listbox" onMouseDown={e => e.preventDefault()}
           style={{ position: 'absolute', zIndex: 30, left: 0, width: 'min(780px, calc(100vw - 64px))', top: '100%', marginTop: 2, maxHeight: 320, overflowY: 'auto', background: 'var(--card, #fff)', border: '1px solid var(--border, #ccc)', borderRadius: 6, boxShadow: '0 6px 18px rgba(0,0,0,.15)' }}>
