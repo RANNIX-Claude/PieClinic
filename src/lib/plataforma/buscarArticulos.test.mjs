@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { normalizarBusqueda, puedeBuscar, textoConteo, moverResaltado, enPartidas, restante, agregarPartida, topePartida } from './buscarArticulos.js'
+
+test('normaliza minúsculas, acentos y ñ', () => {
+  assert.equal(normalizarBusqueda('  Férula ORTOPÉDICA Niño '), 'ferula ortopedica nino')
+  assert.equal(normalizarBusqueda(null), '')
+})
+
+test('mínimo 2 caracteres', () => {
+  assert.equal(puedeBuscar(''), false)
+  assert.equal(puedeBuscar(' a '), false)
+  assert.equal(puedeBuscar('ab'), true)
+})
+
+test('texto del conteo', () => {
+  assert.equal(textoConteo(0), '')
+  assert.equal(textoConteo(1), '1 artículo encontrado')
+  assert.equal(textoConteo(2), '2 artículos encontrados')
+  assert.equal(textoConteo(85, 20), '85 artículos encontrados · mostrando los primeros 20')
+})
+
+test('flechas dan la vuelta y sin resultados no hay selección', () => {
+  assert.equal(moverResaltado(-1, 0, 1), -1)
+  assert.equal(moverResaltado(-1, 3, 1), 0)
+  assert.equal(moverResaltado(-1, 3, -1), 2)
+  assert.equal(moverResaltado(2, 3, 1), 0)
+  assert.equal(moverResaltado(0, 3, -1), 2)
+})
+
+test('agregar suma si ya está (mismo producto y lote) y no duplica', () => {
+  let l = []
+  let r = agregarPartida(l, { producto_id: 'A', lote_id: '', cantidad: 1 }, 5); assert.equal(r.error, null); l = r.lineas
+  r = agregarPartida(l, { producto_id: 'A', lote_id: null, cantidad: 2 }, 5); l = r.lineas
+  assert.equal(l.length, 1); assert.equal(l[0].cantidad, 3)
+  r = agregarPartida(l, { producto_id: 'B', lote_id: '', cantidad: 1 }, 2); l = r.lineas
+  assert.deepEqual(l.map(x => x.producto_id), ['A', 'B'])
+})
+
+test('lotes distintos son partidas distintas, pero la existencia es del producto', () => {
+  let l = agregarPartida([], { producto_id: 'A', lote_id: 'L1', cantidad: 2 }, 3).lineas
+  l = agregarPartida(l, { producto_id: 'A', lote_id: 'L2', cantidad: 1 }, 3).lineas
+  assert.equal(l.length, 2); assert.equal(enPartidas(l, 'A'), 3)
+  const r = agregarPartida(l, { producto_id: 'A', lote_id: 'L1', cantidad: 1 }, 3)
+  assert.ok(r.error); assert.equal(r.lineas, l)
+})
+
+test('no deja pasar de la existencia del origen', () => {
+  const l = [{ producto_id: 'A', lote_id: '', cantidad: 2 }]
+  const r = agregarPartida(l, { producto_id: 'A', lote_id: '', cantidad: 1 }, 2)
+  assert.match(r.error, /todas las piezas/); assert.equal(r.lineas, l)
+  const r2 = agregarPartida(l, { producto_id: 'A', lote_id: '', cantidad: 5 }, 4)
+  assert.match(r2.error, /Solo quedan 2/)
+  assert.ok(agregarPartida([], { producto_id: 'A', lote_id: '', cantidad: 0 }, 4).error)
+  assert.equal(restante(4, l, 'A'), 2)
+})
+
+test('tope de una partida considera las otras del mismo producto', () => {
+  const l = [{ producto_id: 'A', lote_id: 'L1', cantidad: 2 }, { producto_id: 'A', lote_id: 'L2', cantidad: 1 }, { producto_id: 'B', lote_id: '', cantidad: 9 }]
+  assert.equal(topePartida(l, 0, 5), 4)
+  assert.equal(topePartida(l, 1, 5), 3)
+  assert.equal(topePartida(l, 2, 7), 7)
+})

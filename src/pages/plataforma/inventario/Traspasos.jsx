@@ -2,7 +2,7 @@
 // Solicitud → AUTORIZA la supervisora o un propietario → la sucursal que surte EMPACA (imprime la nota) → ENVÍA (queda quién lo lleva) → la que pidió RECIBE.
 // Traspaso directo: borrador → enviado → recibido. Las transiciones solo ocurren por RPC; cada paso queda en la bitácora (traspaso_eventos).
 // Podólogo y operario ven aquí SOLO las solicitudes que ellos hicieron, con su bitácora.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff, Receipt, ShieldCheck, Search } from 'lucide-react'
@@ -21,7 +21,9 @@ import ImprimirHoja from '../../../components/ui/ImprimirHoja'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { colCosto, columnasVisibles } from '../../../lib/plataforma/visibilidadCostos'
-import { useLectura, useProductos, useAccion, msgError, SelectorProducto, num, qty } from './comun'
+import { useLectura, useProductos, useAccion, msgError, num, qty } from './comun'
+import BuscadorArticulos from './BuscadorArticulos'
+import { agregarPartida, enPartidas, topePartida } from '../../../lib/plataforma/buscarArticulos'
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
 import RespaldosTraspaso from './RespaldosTraspaso'
@@ -129,14 +131,15 @@ export default function Traspasos() {
 function Editor({ id, sedes, onClose, onVer }) {
   const verCostos = usePermiso('inventario.ver_costos')
   const { sedeActivaId } = useApp()
-  const { productos, mapa } = useProductos()
+  const { mapa } = useProductos()
   const { correr, ocupado } = useAccion()
   const inv = useLectura('tr-inv', 'prp_inventario', { sedeId: null })
   const lotes = useLectura('tr-lotes', 'prp_lotes', { sedeId: null })
   const existente = useLectura('tr-uno', 'prp_traspasos', { sedeCol: false, filtros: { id: id ?? '00000000-0000-0000-0000-000000000000' } }, !!id)
   const lineasEx = useLectura('tr-lineas-ed', 'prp_traspaso_lineas', { sedeCol: false, filtros: { traspaso_id: id ?? '00000000-0000-0000-0000-000000000000' } }, !!id)
   const [f, setF] = useState(null)
-  const [nuevo, setNuevo] = useState({ producto_id: '', lote_id: '', cantidad: '' })
+  const [cantNueva, setCantNueva] = useState('1')   // piezas que se agregan al elegir un artículo en el buscador
+  const buscador = useRef(null)
 
   // Estado inicial (nuevo o cargado desde el borrador)
   if (!f && (!id || (existente.filas[0] && !lineasEx.cargando))) {
@@ -148,15 +151,30 @@ function Editor({ id, sedes, onClose, onVer }) {
   }
   if (!f) return <Modal open onClose={onClose} title="Traspaso"><LoadingSpinner /></Modal>
 
-  const exOrigen = pid => num(inv.filas.find(i => i.sede_id === f.origen && i.producto_id === pid)?.existencia)
+  // existencia en el origen: la que trajo el buscador (del servidor, exacta) o, en borradores cargados, la de la lectura de inventario
+  const exOrigen = pid => { const l = f.lineas.find(x => x.producto_id === pid && x.existencia != null); return l ? num(l.existencia) : num(inv.filas.find(i => i.sede_id === f.origen && i.producto_id === pid)?.existencia) }
   const filaDest = pid => inv.filas.find(i => i.sede_id === f.destino && i.producto_id === pid)
-  const idsOrigen = new Set(inv.filas.filter(i => i.sede_id === f.origen && num(i.existencia) > 0).map(i => i.producto_id))
   const lotesDe = pid => lotes.filas.filter(l => l.sede_id === f.origen && l.producto_id === pid && num(l.existencia) > 0 && l.estado === 'vigente')
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
-  const agregar = () => {
-    if (!nuevo.producto_id || !(num(nuevo.cantidad) > 0)) return
-    setF(x => ({ ...x, lineas: [...x.lineas.filter(l => !(l.producto_id === nuevo.producto_id && (l.lote_id || '') === (nuevo.lote_id || ''))), { ...nuevo, cantidad: num(nuevo.cantidad) }] }))
-    setNuevo({ producto_id: '', lote_id: '', cantidad: '' })
+  // Elegir un artículo en el buscador lo agrega a las partidas (si ya estaba, suma la cantidad) sin pasarse de la existencia del origen
+  const agregarArticulo = art => {
+    const cant = num(cantNueva) > 0 ? num(cantNueva) : 1
+    const r = agregarPartida(f.lineas, { producto_id: art.producto_id, lote_id: '', cantidad: cant, sku: art.sku, nombre: art.nombre, existencia: art.existencia }, art.existencia)
+    if (r.error) { toast.error(r.error); return }
+    setF(x => ({ ...x, lineas: r.lineas }))
+  }
+  const enLista = Object.fromEntries(f.lineas.map(l => [l.producto_id, enPartidas(f.lineas, l.producto_id)]))
+  // Cambiar el lote de una partida; si ya hay otra del mismo producto y lote, se juntan (no se duplica)
+  const cambiarLote = (i, lote) => setF(x => {
+    const ls = x.lineas.map((y, j) => (j === i ? { ...y, lote_id: lote } : y))
+    const k = ls[i]; const otra = ls.findIndex((y, j) => j !== i && y.producto_id === k.producto_id && (y.lote_id || '') === (k.lote_id || ''))
+    if (otra < 0) return { ...x, lineas: ls }
+    return { ...x, lineas: ls.map((y, j) => (j === otra ? { ...y, cantidad: num(y.cantidad) + num(k.cantidad) } : y)).filter((_, j) => j !== i) }
+  })
+  const cambiarCantidad = (i, v) => {
+    const tope = topePartida(f.lineas, i, exOrigen(f.lineas[i].producto_id))
+    if (v !== '' && num(v) > tope) { toast.error(`Solo hay ${qty(tope)} disponible(s) en el origen para este artículo`); v = String(tope) }
+    setF(x => ({ ...x, lineas: x.lineas.map((y, j) => (j === i ? { ...y, cantidad: v } : y)) }))
   }
   const sugerir = () => {
     const dest = inv.filas.filter(i => i.sede_id === f.destino)
@@ -168,7 +186,7 @@ function Editor({ id, sedes, onClose, onVer }) {
   if (!f.origen || !f.destino) errores.push('Elige sucursal de origen y de destino')
   if (f.origen && f.origen === f.destino) errores.push('El origen y el destino deben ser distintos')
   if (!f.lineas.length) errores.push('Agrega al menos un producto')
-  f.lineas.forEach(l => { if (num(l.cantidad) > exOrigen(l.producto_id)) errores.push(`${mapa[l.producto_id]?.nombre ?? 'Producto'}: pides más de lo que hay en el origen (${qty(exOrigen(l.producto_id))})`) })
+  ;[...new Set(f.lineas.map(l => l.producto_id))].forEach(pid => { if (enPartidas(f.lineas, pid) > exOrigen(pid)) errores.push(`${mapa[pid]?.nombre ?? f.lineas.find(l => l.producto_id === pid)?.nombre ?? 'Producto'}: pides más de lo que hay en el origen (${qty(exOrigen(pid))})`) })
   const costo = f.lineas.reduce((s, l) => s + num(l.cantidad) * num(mapa[l.producto_id]?.costo_promedio), 0)
 
   const guardar = async enviar => {
@@ -202,13 +220,8 @@ function Editor({ id, sedes, onClose, onVer }) {
       </div>
       <FormField label="Comentarios" as="textarea" value={f.comentarios} onChange={e => set('comentarios', e.target.value)} />
       <div className="toolbar" style={{ alignItems: 'flex-end' }}>
-        <div style={{ minWidth: 260, flex: 1 }}><SelectorProducto productos={productos} ids={idsOrigen} value={nuevo.producto_id} onChange={v => setNuevo({ ...nuevo, producto_id: v, lote_id: '' })} placeholder="Agregar producto con existencia en el origen…" /></div>
-        {nuevo.producto_id && lotesDe(nuevo.producto_id).length > 0 && (
-          <select value={nuevo.lote_id} onChange={e => setNuevo({ ...nuevo, lote_id: e.target.value })}>
-            <option value="">Lote (opcional)</option>{lotesDe(nuevo.producto_id).map(l => <option key={l.id} value={l.id}>{l.numero_lote ?? 'sin núm.'} · {qty(l.existencia)} · {l.caducidad ? fecha(l.caducidad) : 's/c'}</option>)}
-          </select>)}
-        <input type="number" min="0" step="any" placeholder="Cantidad" value={nuevo.cantidad} onChange={e => setNuevo({ ...nuevo, cantidad: e.target.value })} style={{ width: 100 }} />
-        <button className="btn o" onClick={agregar} disabled={!nuevo.producto_id || !(num(nuevo.cantidad) > 0)}>+ Agregar</button>
+        <div style={{ minWidth: 320, flex: 1 }}><BuscadorArticulos ref={buscador} sedeId={f.origen || null} sedeNombre={sedes.find(s => s.id === f.origen)?.nombre} disabled={!f.origen} enLista={enLista} onSeleccionar={agregarArticulo} /></div>
+        <label style={{ fontSize: 12 }} title="Piezas que se agregan al elegir un artículo; después se ajustan en la tabla">Piezas al agregar <input type="number" min="1" step="any" value={cantNueva} onChange={e => setCantNueva(e.target.value)} style={{ width: 80 }} aria-label="Piezas al agregar" /></label>
         <button className="btn o" onClick={sugerir} disabled={!f.origen || !f.destino || f.origen === f.destino} title="Productos del destino por debajo del mínimo que el origen puede surtir">Sugerir según mínimos del destino</button>
       </div>
       <div className="tabla-wrap"><table>
@@ -216,10 +229,12 @@ function Editor({ id, sedes, onClose, onVer }) {
         <tbody>
           {f.lineas.length === 0 && <tr><td colSpan={8} style={{ color: 'var(--muted)', textAlign: 'center', padding: 14 }}>Sin partidas</td></tr>}
           {f.lineas.map((l, i) => { const d = filaDest(l.producto_id); return (
-            <tr key={i}><td>{mapa[l.producto_id]?.sku}</td><td>{mapa[l.producto_id]?.nombre}</td>
-              <td>{l.lote_id ? lotes.filas.find(x => x.id === l.lote_id)?.numero_lote ?? '—' : '—'}</td>
+            <tr key={i}><td>{mapa[l.producto_id]?.sku ?? l.sku}</td><td>{mapa[l.producto_id]?.nombre ?? l.nombre}</td>
+              <td>{lotesDe(l.producto_id).length > 0
+                ? <select value={l.lote_id || ''} onChange={e => cambiarLote(i, e.target.value)} aria-label="Lote"><option value="">Sin lote</option>{lotesDe(l.producto_id).map(x => <option key={x.id} value={x.id}>{x.numero_lote ?? 'sin núm.'} · {qty(x.existencia)} · {x.caducidad ? fecha(x.caducidad) : 's/c'}</option>)}</select>
+                : l.lote_id ? lotes.filas.find(x => x.id === l.lote_id)?.numero_lote ?? '—' : '—'}</td>
               <td style={{ textAlign: 'right' }}>{qty(exOrigen(l.producto_id))}</td><td style={{ textAlign: 'right' }}>{d ? qty(d.existencia) : '—'}</td><td style={{ textAlign: 'right' }}>{d ? qty(d.minimo) : '—'}</td>
-              <td style={{ textAlign: 'right' }}><input type="number" min="0" step="any" value={l.cantidad} style={{ width: 90 }} onChange={e => setF(x => ({ ...x, lineas: x.lineas.map((y, j) => (j === i ? { ...y, cantidad: e.target.value } : y)) }))} /></td>
+              <td style={{ textAlign: 'right' }}><input type="number" min="0" max={topePartida(f.lineas, i, exOrigen(l.producto_id))} step="any" value={l.cantidad} style={{ width: 90 }} onChange={e => cambiarCantidad(i, e.target.value)} /></td>
               <td><button className="btn o sm" onClick={() => setF(x => ({ ...x, lineas: x.lineas.filter((_, j) => j !== i) }))}>✕</button></td></tr>) })}
         </tbody></table></div>
       <div style={{ marginTop: 8, fontSize: 13 }}><b>Partidas {f.lineas.length}</b> · Unidades {qty(f.lineas.reduce((s, l) => s + num(l.cantidad), 0))}{verCostos && <> · Costo del traspaso (a costo promedio) <b>{moneda(costo)}</b></>}</div>
