@@ -15,8 +15,10 @@ import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { msgError } from './comun'
 import FichaCapturaMovil from './FichaCapturaMovil'
+import DiferenciaCapturasPrecio from './DiferenciaCapturasPrecio'
+import { diferenciasDeCaptura } from '../../../lib/plataforma/diferenciaCapturas'
 
-const PESTAÑAS = [['avance', 'Avance'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['precios', 'Precios'], ['ventas', 'Ventas']]
+const PESTAÑAS = [['avance', 'Avance'], ['personas', 'Personas'], ['ligas', 'Ligas'], ['levantamiento', 'Levantamiento'], ['difprecio', 'Diferencia de capturas'], ['precios', 'Precios'], ['ventas', 'Ventas']]
 const fechaCorta = v => (v ? new Date(v).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 
 function Barra({ pct, color = 'var(--primary, #1B3F7A)' }) {
@@ -69,6 +71,8 @@ export default function InventarioMovilAdmin() {
   const verFoto = async path => { const u = await urlFirmada(BUCKETS.invMovil, path, 300); if (u) window.open(u, '_blank', 'noopener'); else toast.error('No se pudo abrir la foto') }
   const levFiltrado = useMemo(() => filtrarLevantamiento(lev, { sede: levSede, q: levQ, revisar: levRevisar }), [lev, levSede, levQ, levRevisar])
   const levPorRevisar = useMemo(() => lev.filter(tieneInconsistencia).length, [lev])
+  const levDifPrecio = useMemo(() => diferenciasDeCaptura(lev.filter(x => !x.autorizado)).length, [lev])
+  const [difFilas, setDifFilas] = useState([])
   const exportarLev = () => {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`
     const filas = [['Hora', 'Sucursal', 'Persona', 'Producto', 'SKU', 'Código', 'Piezas', 'Precio visto', 'Importe', 'Nuevo', 'Existencia sistema', 'No cuadra con la etiqueta'], ...levFiltrado.map(x => [x.hora, x.sede, x.persona, x.producto, x.sku, x.codigo, x.cantidad, x.precio_observado, x.importe, x.nuevo ? 'sí' : 'no', x.existencia_sistema, inconsistenciasDe(x.inconsistencias).map(i => i.mensaje || i.etiqueta).join(' | ')])]
@@ -86,7 +90,7 @@ export default function InventarioMovilAdmin() {
       <PageHeader titulo="Inventario móvil · revisión" subtitulo={`${tot.pctGeneral}% contado en las sucursales abiertas · ${tot.aprobadas}/${tot.sucursales} aprobadas · ${tot.preciosPendientes} precios por aprobar · ${tot.personasPendientes} personas por aprobar`}
         acciones={<Link className="btn ghost" to="/conteo-inicial">Aprobar conteo (inventario)</Link>} />
       <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        {PESTAÑAS.map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? '' : 'ghost'}`} onClick={() => setTab(k)}>{t}{k === 'personas' && tot.personasPendientes ? ` (${tot.personasPendientes})` : ''}{k === 'precios' && precios.length ? ` (${precios.length})` : ''}{k === 'ventas' && ventas.some(v => v.estado === 'por_revisar') ? ' •' : ''}{k === 'levantamiento' && levPorRevisar ? ` (${levPorRevisar} por revisar)` : ''}</button>)}
+        {PESTAÑAS.map(([k, t]) => <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? '' : 'ghost'}`} onClick={() => setTab(k)}>{t}{k === 'personas' && tot.personasPendientes ? ` (${tot.personasPendientes})` : ''}{k === 'precios' && precios.length ? ` (${precios.length})` : ''}{k === 'ventas' && ventas.some(v => v.estado === 'por_revisar') ? ' •' : ''}{k === 'levantamiento' && levPorRevisar ? ` (${levPorRevisar} por revisar)` : ''}{k === 'difprecio' && levDifPrecio ? ` (${levDifPrecio})` : ''}</button>)}
       </div>
 
       {tab === 'avance' && (<>
@@ -213,6 +217,8 @@ export default function InventarioMovilAdmin() {
           </div>)}
       </>)}
 
+      {tab === 'difprecio' && <DiferenciaCapturasPrecio sedes={avance} esAdmin={esAdmin} onVer={setFicha} onFilas={setDifFilas} onCambio={cargar} />}
+
       {tab === 'ventas' && (
         <div style={{ display: 'grid', gap: 8 }}>
           {ventas.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -234,7 +240,7 @@ export default function InventarioMovilAdmin() {
             </div>))}
         </div>
       )}
-      {ficha && <FichaCapturaMovil captura={ficha} lista={levFiltrado} onCambiar={setFicha} onClose={() => setFicha(null)} />}
+      {ficha && <FichaCapturaMovil captura={ficha} lista={tab === 'difprecio' ? difFilas : levFiltrado} onCambiar={setFicha} onClose={() => setFicha(null)} />}
       {dialogo}
     </div>
   )
