@@ -71,3 +71,10 @@ test('medidaTexto', () => {
   assert.equal(medidaTexto({ medida_ancho: '12' }), '12 cm')
   assert.equal(medidaTexto({}), null)
 })
+
+test('opcionesFrecuentes: solo valores repetidos y sin basura de la foto, del más usado al menos usado', async () => {
+  const { opcionesFrecuentes } = await import('./diferenciaCapturas.js')
+  const v = ['CH', 'CH', 'CH', 'G', 'G', 'G', 'G', 'XG', 'XG', 'color) ROJO (4)', 'color) ROJO (4)', 'color) ROJO (4)', 'ESTE PRECIO', 'ESTE PRECIO', 'ESTE PRECIO', 'por pz', 'por pz', 'por pz', null, '']
+  assert.deepEqual(opcionesFrecuentes(v), ['G', 'CH'])
+  assert.deepEqual(opcionesFrecuentes(v, 2), ['G', 'CH', 'XG'])
+})

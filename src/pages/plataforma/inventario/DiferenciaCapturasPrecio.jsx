@@ -10,7 +10,7 @@ import { Save, ImageOff, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { rpc } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import { urlFirmada, BUCKETS } from '../../../lib/urlFirmada'
-import { diferenciasDeCaptura, filtrarDiferencias, precioValido, medidaTexto, QUE_REVISAR } from '../../../lib/plataforma/diferenciaCapturas'
+import { diferenciasDeCaptura, filtrarDiferencias, precioValido, medidaTexto, QUE_REVISAR, opcionesFrecuentes } from '../../../lib/plataforma/diferenciaCapturas'
 import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import { msgError, useLectura, useProveedores } from './comun'
@@ -222,7 +222,7 @@ export default function DiferenciaCapturasPrecio({ sedes = [], esAdmin, onVer, o
       </div>)}
     <datalist id="dc-marcas">{distintos('marca').map(v => <option key={v} value={v} />)}</datalist>
     <datalist id="dc-lineas">{distintos('categoria').map(v => <option key={v} value={v} />)}</datalist>
-    <datalist id="dc-tallas">{distintos('talla').map(v => <option key={v} value={v} />)}</datalist>
-    <datalist id="dc-colores">{distintos('color').map(v => <option key={v} value={v} />)}</datalist>
+    <datalist id="dc-tallas">{opcionesFrecuentes(prods.map(p => p.talla)).map(v => <option key={v} value={v} />)}</datalist>
+    <datalist id="dc-colores">{opcionesFrecuentes(prods.map(p => p.color)).map(v => <option key={v} value={v} />)}</datalist>
   </>)
 }

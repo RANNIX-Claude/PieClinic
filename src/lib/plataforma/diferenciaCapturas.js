@@ -84,3 +84,15 @@ export function quitarDiferenciaPrecio(lista, productoId, precio) {
     return { ...x, precio_observado: precio, inconsistencias: incs, con_inconsistencia: incs.length > 0 }
   })
 }
+
+/** Opciones limpias para un combo (talla, color…): solo valores que se repiten al menos `min` veces en el catálogo y no traen basura
+ *  de la foto (paréntesis, «·», «precio», «pieza»), ordenados del más usado al menos usado. El valor actual siempre se puede escribir a mano. */
+export function opcionesFrecuentes(valores, min = 3) {
+  const cuenta = new Map()
+  for (const v of valores ?? []) {
+    const t = String(v ?? '').trim()
+    if (!t || /[()·*]|precio|pieza|\bpz\b/i.test(t)) continue
+    cuenta.set(t, (cuenta.get(t) ?? 0) + 1)
+  }
+  return [...cuenta].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([v]) => v)
+}
