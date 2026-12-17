@@ -111,6 +111,7 @@ function Renglon({ x, esAdmin, catalogos, onVer, onGuardado }) {
       </div>
 
       <div style={{ minWidth: 0 }}>
+        <div style={{ display: 'inline-block', background: 'var(--primary, #1B3F7A)', color: '#fff', borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700, marginBottom: 4 }} title="Sucursal donde se capturó">{x.sede ?? 'Sin sucursal'}</div>
         <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{x.producto}{x.nuevo && <b style={{ color: 'var(--bd-a-fg)', marginLeft: 6, fontSize: 10 }}>NUEVO</b>}</div>
         <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>{x.sku || x.codigo || '—'} · {x.cantidad} pieza(s)</div>
         <Dato etiqueta="Precio" valor={x.precio_observado != null ? moneda(x.precio_observado) : ''} difs={precioDif} />
