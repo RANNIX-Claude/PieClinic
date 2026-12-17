@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Plus, Truck, FileEdit, AlertTriangle, Boxes, Inbox, ScanLine, CameraOff, Receipt, ShieldCheck, Search } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
-import { usePermiso, esSuperadmin } from '../../../lib/permisos'
+import { usePermiso } from '../../../lib/permisos'
 import { insertar, actualizar, borrar, rpc } from '../../../lib/api'
 import { moneda, fecha, fechaHora } from '../../../lib/formato'
 import { sugerirTraspaso } from '../../../lib/plataforma/compras'
@@ -270,11 +270,11 @@ function Detalle({ id, sedes, onClose, onEditar, onEliminado }) {
   const cancelar = async () => { const m = await confirmar({ titulo: rechazo ? (tr.es_mia && !autoriza && !puedeOperar ? 'Retirar mi solicitud' : 'Rechazar solicitud') : 'Cancelar traspaso', mensaje: tr.estado === 'enviado' ? 'El stock regresará al origen (solo Administración).' : rechazo ? 'La solicitud quedará rechazada y quien la pidió verá el motivo.' : 'El traspaso empacado quedará cancelado.', pedirMotivo: true, peligro: true, textoConfirmar: rechazo ? 'Rechazar' : 'Cancelar traspaso' })
     if (m && await correr(() => rpc('traspaso_cancelar', { p_traspaso: id, p_motivo: m }), rechazo ? 'Solicitud rechazada' : 'Traspaso cancelado')) refrescar() }
   const recibido = ['recibido_completo', 'recibido_con_diferencias'].includes(tr.estado)
-  // Eliminar: Administración (solicitado, autorizado, empacado o cancelado); en tránsito se cancela primero; ya recibido solo el Superadministrador (el inventario no se revierte).
-  const puedeEliminar = rol === 'administrador' && tr.estado !== 'enviado' && (!recibido || esSuperadmin())
+  // Eliminar: Administración en cualquier estado menos en tránsito (ese se cancela primero). Un traspaso ya recibido también se elimina (487), pero el inventario NO se revierte.
+  const puedeEliminar = rol === 'administrador' && tr.estado !== 'enviado'
   const eliminar = async () => {
     const m = await confirmar({ titulo: `Eliminar traspaso ${tr.folio}`, peligro: true, pedirMotivo: true, textoConfirmar: 'Eliminar',
-      mensaje: recibido ? 'Este traspaso YA movió inventario al destino. Se borra el registro, sus partidas y su historial, pero las existencias NO se revierten (los movimientos de kardex conservan el folio). Úsalo para limpiar pruebas. No se puede deshacer.'
+      mensaje: recibido ? 'Este traspaso YA movió inventario al destino. Se borra el registro, sus partidas y su historial, pero las existencias NO se revierten: lo que ya llegó al destino se queda allí (los movimientos de kardex conservan el folio). Si necesitas corregir existencias, usa un ajuste o el conteo inicial. Queda en bitácora. No se puede deshacer.'
         : tr.estado === 'cancelado' ? 'Se borra el registro, sus partidas y su historial. No se puede deshacer.'
         : 'Se borra el registro, sus partidas y su historial. No ha movido inventario. No se puede deshacer.' })
     if (m && await correr(() => rpc('traspaso_eliminar', { p_traspaso: id, p_motivo: m }), 'Traspaso eliminado')) { onEliminado?.(); onClose() } }

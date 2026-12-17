@@ -1,4 +1,4 @@
-// Prueba (PGlite) de la migración 482: eliminar traspasos.
+// Prueba (PGlite) de la migraciones 482 y 487: eliminar traspasos.
 //   node scripts/test-traspaso-eliminar-local.mjs
 import fs from "fs";
 import path from "path";
@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { ROOT } from "./lib/env.mjs";
 
 const dir = path.join(ROOT, "migraciones");
-const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => { const n = parseInt(f, 10); return n <= 337 || [350, 351, 352, 353, 354, 355, 356, 357, 362, 363, 364, 380, 396, 482].includes(n); });
+const archivos = fs.readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().filter((f) => { const n = parseInt(f, 10); return n <= 337 || [350, 351, 352, 353, 354, 355, 356, 357, 362, 363, 364, 380, 396, 482, 487].includes(n); });
 const db = new PGlite();
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -63,12 +63,17 @@ await falla(U.adm, del(id), "cancélalo primero", "en tránsito: hay que cancela
 await falla(U.sa, del(id), "cancélalo primero", "en tránsito: ni el superadministrador salta la cancelación");
 for (const e of ["recibido_completo", "recibido_con_diferencias"]) {
   id = await nuevo(e);
-  await falla(U.adm, del(id), "Superadministrador", `administrador común no elimina uno «${e}»`);
+  await falla(U.pod, del(id), "solo Administración", `podólogo no elimina uno «${e}»`);
+  await como(U.adm, del(id));
+  ok(!(await existe(id)), `el administrador elimina uno «${e}» (487)`);
+  id = await nuevo(e);
   await como(U.sa, del(id));
-  ok(!(await existe(id)), `el Superadministrador sí elimina uno «${e}»`);
+  ok(!(await existe(id)), `el Superadministrador también elimina uno «${e}»`);
 }
 await db.exec(`reset role`);
 const b = (await db.query(`select count(*)::int n from piefirme.bitacora where entidad = 'traspasos' and accion = 'eliminar'`)).rows[0].n;
-ok(b === 6, `quedó en bitácora cada eliminación (${b})`);
+const marcadas = (await db.query(`select count(*)::int n from piefirme.bitacora where entidad = 'traspasos' and accion = 'eliminar' and (detalle->>'recibido')::boolean`)).rows[0].n;
+ok(marcadas === 4, `los recibidos quedan marcados «recibido» en la bitácora (${marcadas})`);
+ok(b === 8, `quedó en bitácora cada eliminación (${b})`);
 console.log(fallos ? `\n${fallos} fallo(s)` : "\nTodo en verde");
 process.exit(fallos ? 1 : 0);
