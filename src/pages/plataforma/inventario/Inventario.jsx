@@ -16,6 +16,7 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 import { colCosto, columnasVisibles, kpiValorInventario } from '../../../lib/plataforma/visibilidadCostos'
+import InventarioConFoto from './InventarioConFoto'
 import { useLectura, useProductos, useAccion, msgError, BadgeExist, etiquetaEstadoExist, PRIORIDAD_EXIST, TIPO_MOV, ACCION_LOTE, ESTADO_LOTE, SelectorProducto, num, qty } from './comun'
 
 export default function Inventario() {
@@ -63,12 +64,13 @@ export default function Inventario() {
           ayuda={kpis.alCosto ? 'Existencia × costo promedio vigente (P-083). La existencia negativa se muestra y se alerta, pero resta al valor.' : 'Existencia × precio de lista vigente. La existencia negativa se muestra y se alerta, pero resta al valor.'} />
       </div>
       <Tabs value={tab} onChange={t => setSp({ tab: t })} items={[
-        { id: 'existencias', label: 'Existencias' }, { id: 'matriz', label: '¿Qué hay en cada tienda?' },
+        { id: 'existencias', label: 'Existencias' }, ...(puedeMinimos ? [{ id: 'fotos', label: 'Con foto' }] : []), { id: 'matriz', label: '¿Qué hay en cada tienda?' },
         { id: 'lotes', label: 'Lotes y caducidad', badge: kpis.caducan || null }, { id: 'kardex', label: 'Kardex' },
       ]} />
       {tab === 'existencias' && <Existencias {...{ productos, inv, sedesVista, nav, puedeMinimos, setEditar, error, cargando: inv.cargando || cp, verCostos }} />}
       {tab === 'matriz' && <Matriz {...{ productos, inv, sedesVista, nav }} />}
       {tab === 'lotes' && <Lotes {...{ lotes, mapa, puedeOperar: puedeMinimos, nav }} />}
+      {tab === 'fotos' && puedeMinimos && <InventarioConFoto {...{ productos, inv, sedesVista, nav, cargando: inv.cargando || cp }} />}
       {tab === 'kardex' && <Kardex {...{ mapa, productos, verCostos }} />}
       {editar && <ModalMinimos productoId={editar} producto={mapa[editar]} inv={inv.filas} sedes={sedes} onClose={() => setEditar(null)} />}
       {asignar && <ModalAsignar productos={productos} sedes={sedes} inv={inv.filas} onClose={() => setAsignar(false)} />}
