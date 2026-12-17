@@ -1,7 +1,7 @@
-// Asistente operativo de inventario (lenguaje natural con confirmación; migración 440). Propietarios, supervisión y encargados de sucursal:
-// cada operación la vuelve a validar la base (asistente_* revisa rol y sucursal).
+// Asistente operativo (lenguaje natural con confirmación; migraciones 440 y 480). Por ahora SOLO el Superadministrador (rol 'rannix');
+// cada operación la vuelve a validar la base (asistente_* revisa rol y sucursal; sa_* exige es_rannix()).
 import { lazy } from 'react'
 
 export default [
-  { path: '/asistente-operativo', element: lazy(() => import('../pages/plataforma/asistente/AsistenteOperativo.jsx')), roles: ['administrador', 'supervisor', 'encargado'], titulo: 'Asistente operativo' },
+  { path: '/asistente-operativo', element: lazy(() => import('../pages/plataforma/asistente/AsistenteOperativo.jsx')), roles: ['rannix'], titulo: 'Asistente operativo' },
 ]

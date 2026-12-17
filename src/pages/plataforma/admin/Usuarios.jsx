@@ -1,11 +1,13 @@
-// 44 · Usuarios y roles. Clon de IRP Usuarios.jsx adaptado: alta SOLO por invitación de un solo uso (P-119, el administrador no teclea
-// contraseñas ajenas), permisos por sede, parámetros de seguridad visibles y matriz de capacidades (solo lectura). Migración 056.
+// 44 · Usuarios y roles. Clon de IRP Usuarios.jsx adaptado: alta por invitación de un solo uso (P-119), permisos por sede,
+// parámetros de seguridad visibles y matriz de capacidades (solo lectura). Migración 056.
+// SUPERADMINISTRADOR (rannix_staff): además da de alta usuarios DIRECTO (con contraseña, sin correo ni invitación), edita sus datos
+// personales y puede eliminarlos (función de servidor usuarios-admin, acciones crear / editar_datos / eliminar). Migración 480 deja el rastro.
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQueryClient } from '@tanstack/react-query'
-import { UserPlus, ShieldCheck, Copy, Mail } from 'lucide-react'
+import { UserPlus, UserCheck, ShieldCheck, Copy, Mail, Trash2, Wand2 } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
-import { usePermiso, CAPACIDADES, ROLES, ROLES_ASIGNABLES, FUNCIONES, CAPS_SUPERVISOR } from '../../../lib/permisos'
+import { usePermiso, esSuperadmin, CAPACIDADES, ROLES, ROLES_ASIGNABLES, FUNCIONES, CAPS_SUPERVISOR } from '../../../lib/permisos'
 import { leer, rpc } from '../../../lib/api'
 import { fechaHora, fecha } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
@@ -17,6 +19,9 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { useDatos, errMsg, invocar, EstadoConsulta } from './comun'
 
+const FORM_VACIO = { email: '', nombre: '', apellidos: '', telefono: '', clave: '', rol: 'operario', sedes: [], funciones: [] }
+/** Contraseña temporal legible (sin 0/O/1/l/I). */
+const generarClave = () => { const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const v = crypto.getRandomValues(new Uint32Array(12)); return Array.from(v, n => a[n % a.length]).join('') }
 const ROL_COLOR = { administrador: 'm', podologo: 'b', operario: 'v', encargado: 'v', inventarista: 'a' }
 const ROLES_INVITABLES = [...ROLES_ASIGNABLES, 'inventarista']   // «inventarista» = solo cuenta inventario en UNA sucursal (app /inv/)
 
@@ -47,8 +52,10 @@ export default function Usuarios() {
   const qc = useQueryClient()
   const { confirmar, dialogo } = useConfirmacion()
   const [tab, setTab] = useState('usuarios')
-  const [modal, setModal] = useState(null) // 'invitar' | { editar: perfil }
-  const [form, setForm] = useState({ email: '', nombre: '', rol: 'recepcion', sedes: [] })
+  const [modal, setModal] = useState(null) // 'invitar' | 'crear' | { editar: perfil }
+  const [form, setForm] = useState(FORM_VACIO)
+  const [creado, setCreado] = useState(null)   // { email, clave } tras el alta directa: se muestra una sola vez
+  const superadmin = esSuperadmin()
   const [ocupado, setOcupado] = useState(false)
   const [enlace, setEnlace] = useState(null)
 
@@ -69,7 +76,23 @@ export default function Usuarios() {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) return toast.error('Correo inválido')
     if (form.rol === 'inventarista' && form.sedes.length !== 1) return toast.error('El inventarista necesita exactamente una sucursal.')
     const d = await accion('invitar', { email: form.email.trim().toLowerCase(), nombre: form.nombre.trim() || null, rol: form.rol, sedes: form.sedes }, 'Invitación creada')
-    if (d) { setEnlace(d.enlace ?? null); if (!d.enlace) { setModal(null) } setForm({ email: '', nombre: '', rol: 'recepcion', sedes: [] }) }
+    if (d) { setEnlace(d.enlace ?? null); if (!d.enlace) { setModal(null) } setForm(FORM_VACIO) }
+  }
+  async function crearDirecto() {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) return toast.error('Correo inválido')
+    if (!form.nombre.trim()) return toast.error('Falta el nombre')
+    if (form.rol === 'inventarista' && form.sedes.length !== 1) return toast.error('El inventarista necesita exactamente una sucursal.')
+    if (form.clave && form.clave.length < 6) return toast.error('La contraseña debe tener al menos 6 caracteres')
+    const d = await accion('crear', { email: form.email.trim().toLowerCase(), nombre: form.nombre.trim(), apellidos: form.apellidos.trim() || null, telefono: form.telefono.trim() || null, rol: form.rol, sedes: form.sedes, funciones: form.funciones ?? [], clave: form.clave || undefined }, 'Usuario creado')
+    if (d) { setCreado({ email: d.email, nombre: d.nombre, clave: d.clave ?? form.clave }); setForm(FORM_VACIO) }
+  }
+  async function guardarDatos(p) {
+    const d = await accion('editar_datos', { usuario_id: p.id, nombre: form.nombre, apellidos: form.apellidos ?? '', telefono: form.telefono ?? '', cedula: form.cedula ?? '', email: form.email }, 'Datos actualizados')
+    if (d) setModal({ editar: { ...p, ...d } })
+  }
+  async function eliminar(p) {
+    if (!(await confirmar({ titulo: 'Eliminar usuario', mensaje: `Se borrará la cuenta de ${p.nombre} (${p.email}) y ya no podrá entrar. Si ya tiene historial (ventas, bitácora…) la base no lo permitirá y habrá que desactivarlo. Esto no se puede deshacer.`, peligro: true, textoConfirmar: 'Eliminar para siempre' }))) return
+    await accion('eliminar', { usuario_id: p.id }, 'Usuario eliminado')
   }
   async function cambiar(p) {
     const d = await accion('cambiar_rol', { usuario_id: p.id, rol: form.rol }, 'Rol actualizado')
@@ -100,8 +123,11 @@ export default function Usuarios() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Usuarios y roles" subtitulo="Alta solo por invitación de un solo uso: la persona crea su propia contraseña. Una cuenta pertenece a una sola clínica."
-        acciones={<button className="btn" disabled={!puedeGestionar} onClick={() => { setForm({ email: '', nombre: '', rol: 'recepcion', sedes: [] }); setEnlace(null); setModal('invitar') }}><UserPlus size={14} style={{ verticalAlign: -2 }} /> Invitar usuario</button>} />
+      <PageHeader titulo="Usuarios y roles" subtitulo={superadmin ? 'Crea usuarios directo (con contraseña, sin correo) o por invitación; edita sus datos, rol, sedes y funciones; desactiva o elimina. Una cuenta pertenece a una sola clínica.' : 'Alta por invitación de un solo uso: la persona crea su propia contraseña. Una cuenta pertenece a una sola clínica.'}
+        acciones={<>
+          {superadmin && <button className="btn" disabled={!puedeGestionar} onClick={() => { setForm({ ...FORM_VACIO, clave: generarClave() }); setCreado(null); setModal('crear') }}><UserCheck size={14} style={{ verticalAlign: -2 }} /> Crear usuario</button>}
+          <button className={superadmin ? 'btn o' : 'btn'} disabled={!puedeGestionar} onClick={() => { setForm(FORM_VACIO); setEnlace(null); setModal('invitar') }}><UserPlus size={14} style={{ verticalAlign: -2 }} /> Invitar por enlace</button>
+        </>} />
       <Tabs value={tab} onChange={setTab} items={[
         { id: 'usuarios', label: 'Usuarios', badge: perfiles.data?.data?.length },
         { id: 'invitaciones', label: 'Invitaciones', badge: (invitaciones.data?.data ?? []).filter(i => i.estado === 'pendiente').length || undefined },
@@ -123,8 +149,9 @@ export default function Usuarios() {
                 { key: 'created_at', label: 'Alta', valor: p => p.created_at, render: p => fecha(p.created_at) },
                 { key: 'acc', label: '', sortable: false, exportar: false, render: p => (
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <button className="btn o sm" disabled={!puedeGestionar} onClick={() => { setForm({ email: p.email, nombre: p.nombre, rol: p.rol, sedes: p.sedes ?? [], funciones: p.funciones ?? [] }); setModal({ editar: p }) }}>Editar</button>
+                    <button className="btn o sm" disabled={!puedeGestionar} onClick={() => { setForm({ email: p.email ?? '', nombre: p.nombre ?? '', apellidos: p.apellidos ?? '', telefono: p.telefono ?? '', cedula: p.cedula ?? '', rol: p.rol, sedes: p.sedes ?? [], funciones: p.funciones ?? [] }); setModal({ editar: p }) }}>Editar</button>
                     {p.id !== perfil?.id && <button className={`btn sm ${p.activo ? 'red' : 'o'}`} disabled={!puedeGestionar || ocupado} onClick={() => alternar(p)}>{p.activo ? 'Desactivar' : 'Activar'}</button>}
+                    {superadmin && p.id !== perfil?.id && <button className="btn red sm" title="Eliminar usuario" disabled={!puedeGestionar || ocupado} onClick={() => eliminar(p)}><Trash2 size={12} style={{ verticalAlign: -2 }} /></button>}
                   </div>) },
               ]} />
           )}
@@ -181,6 +208,45 @@ export default function Usuarios() {
         )}
       </div>
 
+      <Modal open={modal === 'crear'} onClose={() => { setModal(null); setCreado(null) }} title={creado ? 'Usuario creado' : 'Crear usuario'} size="sm"
+        footer={creado ? <button className="btn" onClick={() => { setModal(null); setCreado(null) }}>Listo</button> : <><button className="btn o" onClick={() => setModal(null)}>Cancelar</button><button className="btn" disabled={ocupado} onClick={crearDirecto}>{ocupado ? 'Creando…' : 'Crear usuario'}</button></>}>
+        {creado ? (
+          <div>
+            <p style={{ fontSize: 13 }}><b>{creado.nombre}</b> ya puede entrar. Pásale estos datos por un medio seguro: la contraseña <b>no se vuelve a mostrar</b>.</p>
+            <div className="card" style={{ padding: 10, fontSize: 13, lineHeight: 1.7 }}>
+              Correo: <b>{creado.email}</b><br />Contraseña: <b style={{ fontFamily: 'monospace', fontSize: 15 }}>{creado.clave}</b>
+            </div>
+            <button className="btn o sm" style={{ marginTop: 8 }} onClick={() => { navigator.clipboard?.writeText(`Correo: ${creado.email}\nContraseña: ${creado.clave}`); toast.success('Datos copiados') }}><Copy size={12} style={{ verticalAlign: -2 }} /> Copiar datos de acceso</button>
+          </div>
+        ) : (
+          <>
+            <FormField label="Nombre" required value={form.nombre} onChange={e => setForm({ ...form, nombre: e.target.value })} />
+            <FormField label="Apellidos" value={form.apellidos} onChange={e => setForm({ ...form, apellidos: e.target.value })} />
+            <FormField label="Correo (será su usuario)" required type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+            <FormField label="Teléfono" value={form.telefono} onChange={e => setForm({ ...form, telefono: e.target.value })} />
+            <FormField label="Rol" as="select" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })} options={ROLES_INVITABLES.map(r => ({ value: r, label: ROLES[r] }))} />
+            <SelSedes rol={form.rol} sedes={sedes ?? []} valor={form.sedes} onChange={s => setForm({ ...form, sedes: s })} />
+            <div className="field">
+              <label>Funciones habilitadas</label>
+              {Object.entries(FUNCIONES).map(([k, etiqueta]) => (
+                <label key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', textAlign: 'left', gap: 8, fontSize: 13, fontWeight: 400 }}>
+                  <input type="checkbox" style={{ width: 18, height: 18, flex: 'none', margin: 0 }} checked={(form.funciones ?? []).includes(k)}
+                    onChange={e => setForm({ ...form, funciones: e.target.checked ? [...(form.funciones ?? []), k] : (form.funciones ?? []).filter(x => x !== k) })} /> {etiqueta}
+                </label>
+              ))}
+            </div>
+            <div className="field">
+              <label>Contraseña inicial</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input style={{ flex: 1, fontFamily: 'monospace' }} value={form.clave} onChange={e => setForm({ ...form, clave: e.target.value })} autoComplete="off" />
+                <button type="button" className="btn o sm" onClick={() => setForm({ ...form, clave: generarClave() })}><Wand2 size={12} style={{ verticalAlign: -2 }} /> Generar</button>
+              </div>
+              <span className="hint">Mínimo 6 caracteres. Si la dejas vacía se genera una. No se envía por correo: se te muestra al crear.</span>
+            </div>
+          </>
+        )}
+      </Modal>
+
       <Modal open={modal === 'invitar'} onClose={() => setModal(null)} title="Invitar usuario" size="sm"
         footer={enlace ? <button className="btn" onClick={() => setModal(null)}>Listo</button> : <><button className="btn o" onClick={() => setModal(null)}>Cancelar</button><button className="btn" disabled={ocupado} onClick={invitar}>{ocupado ? 'Enviando…' : 'Crear invitación'}</button></>}>
         {enlace ? (
@@ -201,6 +267,17 @@ export default function Usuarios() {
 
       <Modal open={!!modal?.editar} onClose={() => setModal(null)} title={`Editar · ${modal?.editar?.nombre ?? ''}`} size="sm"
         footer={<><button className="btn o" onClick={() => setModal(null)}>Cancelar</button><button className="btn" disabled={ocupado} onClick={() => cambiar(modal.editar)}>Guardar</button></>}>
+        {superadmin && (
+          <div className="field" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 12 }}>
+            <label>Datos personales</label>
+            <FormField label="Nombre" required value={form.nombre ?? ''} onChange={e => setForm({ ...form, nombre: e.target.value })} />
+            <FormField label="Apellidos" value={form.apellidos ?? ''} onChange={e => setForm({ ...form, apellidos: e.target.value })} />
+            <FormField label="Correo (usuario de acceso)" type="email" value={form.email ?? ''} onChange={e => setForm({ ...form, email: e.target.value })} />
+            <FormField label="Teléfono" value={form.telefono ?? ''} onChange={e => setForm({ ...form, telefono: e.target.value })} />
+            <FormField label="Cédula profesional" value={form.cedula ?? ''} onChange={e => setForm({ ...form, cedula: e.target.value })} />
+            <button type="button" className="btn o" disabled={ocupado} onClick={() => guardarDatos(modal.editar)}>Guardar datos personales</button>
+          </div>
+        )}
         <FormField label="Rol" as="select" value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })} options={ROLES_INVITABLES.map(r => ({ value: r, label: ROLES[r] }))} />
         <SelSedes rol={form.rol} sedes={sedes ?? []} valor={form.sedes} onChange={s => setForm({ ...form, sedes: s })} />
         <div className="field">

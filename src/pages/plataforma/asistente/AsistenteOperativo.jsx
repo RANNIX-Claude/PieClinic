@@ -1,5 +1,6 @@
-// Asistente operativo de inventario: operar con lenguaje natural («cambia el precio de la faja a 450», «pon 12 piezas de FA1 en Chalco»,
-// «da de alta el producto … en Sendero», «¿cuántas rodilleras hay en Centenario?»).
+// Asistente operativo (SOLO Superadministrador, por ahora): opera con lenguaje natural el inventario («cambia el precio de la faja a 450»,
+// «pon 12 piezas de FA1 en Chalco», «da de alta el producto … en Sendero»), los registros («cambia el teléfono del cliente Ana a …»,
+// «agrega el cliente …», «ponle esta nota al ticket …», «cambia el nombre del proveedor …») y los usuarios («da de alta al usuario … como operario»).
 // Flujo: frase → intención (Claude con llave; intérprete local sin ella) → resolver producto y sucursal (pregunta si hay duda)
 // → pedir lo que falte → tarjeta «antes → después» → Confirmar → RPC asistente_* (migración 440, valida rol y sucursal, deja bitácora).
 // Las consultas responden al momento con la sesión del usuario (RLS).
@@ -7,9 +8,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Send, Sparkles, Check, X, Cpu, History, HelpCircle, Eraser } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
-import { usePermiso } from '../../../lib/permisos'
+import { usePermiso, esSuperadmin } from '../../../lib/permisos'
 import { esAccion, faltante, completarConRespuesta, interpretarLocal, PREGUNTA_FALTANTE, AYUDA } from '../../../lib/plataforma/asistenteOperativo'
-import { cargarSedes, interpretar, resolverProducto, etiquetaProducto, previsualizar, ejecutar, consultar } from '../../../lib/plataforma/asistenteOperativoDatos'
+import { ENTIDADES } from '../../../lib/plataforma/superadminRegistros'
+import { cargarSedes, interpretar, resolverProducto, etiquetaProducto, resolverRegistro, etiquetaRegistro, resolverUsuario, etiquetaUsuario, previsualizar, ejecutar, consultar } from '../../../lib/plataforma/asistenteOperativoDatos'
 import PageHeader from '../../../components/ui/PageHeader'
 
 const NECESITA_SEDE = ['fijar_existencia', 'fijar_minmax', 'alta_producto']
@@ -20,6 +22,9 @@ const SUGERENCIAS = [
   'Existencia de la faja dorsolumbar en todas las sucursales',
   'Cambia el precio de la faja dorsolumbar a 450',
   'Agrega 5 piezas de faja dorsolumbar en Centenario',
+  'Busca al cliente Ana López',
+  'Cambia el teléfono del cliente Ana López a 5512345678',
+  'Da de alta al usuario Laura Ríos, correo laura@clinica.com, como operario en Sendero',
   '¿Qué cambios hiciste?',
 ]
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()))
@@ -84,13 +89,34 @@ export default function AsistenteOperativo() {
       if (r.producto) estado.producto = r.producto
       else if (r.opciones?.length) return preguntar(estado, 'producto', `¿De cuál producto quieres los movimientos?`, r.opciones.map(o => ({ valor: o, texto: etiquetaProducto(o) })))
     }
+    // 2b) registro (cliente, proveedor, ticket) o usuario sobre el que se opera
+    if (p.campo_desconocido) {
+      const campos = Object.values(ENTIDADES[p.entidad]?.campos ?? {}).map(c => c.etiqueta.toLowerCase()).join(', ')
+      decir({ texto: `No puedo cambiar «${p.campo_desconocido}» de un ${ENTIDADES[p.entidad]?.etiqueta ?? 'registro'}${p.entidad === 'ticket' ? ' (el total, el estado y los pagos de un ticket no se tocan)' : ''}. Puedo cambiar: ${campos}.`, error: true })
+      return siguiente(estado)
+    }
+    if (intento.intencion === 'editar_registro' && !estado.registro) {
+      if (!p.entidad) return preguntar(estado, 'entidad', PREGUNTA_FALTANTE.entidad)
+      if (!p.registro) return preguntar(estado, 'registro', PREGUNTA_FALTANTE.registro)
+      const r = await resolverRegistro(p.entidad, p.registro)
+      if (r.registro) estado.registro = r.registro
+      else if (r.opciones?.length) return preguntar(estado, 'registro', `Encontré ${r.opciones.length}${r.opciones.length === 12 ? ' o más' : ''} ${ENTIDADES[p.entidad].etiqueta}(s) para «${p.registro}». ¿Cuál?`, r.opciones.map(o => ({ valor: o, texto: etiquetaRegistro(o) })))
+      else return preguntar(estado, 'registro', `No encontré ${ENTIDADES[p.entidad].etiqueta} «${p.registro}». Escribe otro nombre, teléfono o folio.`)
+    }
+    if (intento.intencion === 'cambiar_usuario' && !estado.usuario) {
+      if (!p.usuario) return preguntar(estado, 'usuario', PREGUNTA_FALTANTE.usuario)
+      const r = await resolverUsuario(p.usuario)
+      if (r.usuario) estado.usuario = r.usuario
+      else if (r.opciones?.length) return preguntar(estado, 'usuario', `Encontré ${r.opciones.length} usuarios para «${p.usuario}». ¿Cuál?`, r.opciones.map(o => ({ valor: o, texto: etiquetaUsuario(o) })))
+      else return preguntar(estado, 'usuario', `No encontré a un usuario «${p.usuario}». Escribe su nombre o correo.`)
+    }
     // 3) datos que faltan
-    const falta = faltante({ intencion: intento.intencion, params: { ...p, producto_id: estado.producto?.id, sede_id: estado.sede?.id } })
+    const falta = faltante({ intencion: intento.intencion, params: { ...p, producto_id: estado.producto?.id, sede_id: estado.sede?.id, registro_id: estado.registro?.id, usuario_id: estado.usuario?.id } })
     if (falta && falta !== 'producto' && falta !== 'sucursal') return preguntar(estado, falta, PREGUNTA_FALTANTE[falta])
     // 4) acción → propuesta · consulta → respuesta
     if (esAccion(intento.intencion)) {
       try {
-        const prev = await previsualizar(intento, { producto: estado.producto, sede: estado.sede })
+        const prev = await previsualizar(intento, { producto: estado.producto, sede: estado.sede, registro: estado.registro, usuario: estado.usuario, sedes })
         decir({ propuesta: { ...prev, estado: 'pendiente' }, accion: { ...estado } })
       } catch (e) {
         if (e.falta) return preguntar(estado, e.falta, PREGUNTA_FALTANTE[e.falta])
@@ -119,7 +145,8 @@ export default function AsistenteOperativo() {
     pendiente.current = null
     setMsgs(x => [...x, { id: nuevoId(), rol: 'usuario', texto: op.texto }])
     setOcupado(true)
-    try { await procesar({ ...pen, ...(pen.espera === 'sucursal' ? { sede: op.valor } : { producto: op.valor }), espera: undefined, opciones: undefined }) }
+    const eleccion = pen.espera === 'sucursal' ? { sede: op.valor } : pen.espera === 'registro' ? { registro: op.valor } : pen.espera === 'usuario' ? { usuario: op.valor } : { producto: op.valor }
+    try { await procesar({ ...pen, ...eleccion, espera: undefined, opciones: undefined }) }
     finally { setOcupado(false) }
   }
 
@@ -137,6 +164,8 @@ export default function AsistenteOperativo() {
         const nueva = interpretarLocal(f, sedes)
         const pareceNueva = nueva.intencion !== 'desconocida' && f.split(/\s+/).length >= 4
         if (!pareceNueva) {
+          if (pen.espera === 'registro') return await procesar({ ...pen, registro: null, intento: { ...pen.intento, params: { ...pen.intento.params, registro: f } } })
+          if (pen.espera === 'usuario') return await procesar({ ...pen, usuario: null, intento: { ...pen.intento, params: { ...pen.intento.params, usuario: f } } })
           if (pen.espera === 'producto') return await procesar({ ...pen, producto: null, intento: { ...pen.intento, params: { ...pen.intento.params, producto: f, nombre: pen.intento.intencion === 'alta_producto' ? f : pen.intento.params.nombre } } })
           const c = completarConRespuesta(pen.intento, pen.espera, f, sedes)
           if (c?.sedesCandidatas?.length > 1) return preguntar(pen, 'sucursal', '¿Cuál de estas?', c.sedesCandidatas.map(s => ({ valor: s, texto: s.nombre })))
@@ -160,7 +189,7 @@ export default function AsistenteOperativo() {
     setOcupado(true)
     marcar(m.id, { propuesta: { ...m.propuesta, estado: 'aplicando' } })
     try {
-      const res = await ejecutar(m.accion.intento, { producto: m.accion.producto, sede: m.accion.sede, frase: m.accion.frase, ctx: m.propuesta.ctx })
+      const res = await ejecutar(m.accion.intento, { producto: m.accion.producto, sede: m.accion.sede, frase: m.accion.frase, ctx: { ...m.propuesta.ctx, registro: m.accion.registro, usuario: m.accion.usuario } })
       marcar(m.id, { propuesta: { ...m.propuesta, estado: 'hecho' } })
       decir({ texto: res, ok: true })
     } catch (e) {
@@ -171,9 +200,12 @@ export default function AsistenteOperativo() {
   const cancelar = m => { marcar(m.id, { propuesta: { ...m.propuesta, estado: 'cancelado' } }); decir({ texto: 'Cancelado; no cambié nada.' }) }
   const limpiar = () => { pendiente.current = null; setMsgs([]) }
 
+  if (!esSuperadmin()) return (
+    <div className="pagina"><PageHeader titulo="Asistente operativo" subtitulo="Por ahora solo lo usa el Superadministrador." /></div>
+  )
   return (
     <div className="pagina">
-      <PageHeader titulo="Asistente operativo" subtitulo="Opera el inventario escribiendo como hablas: precios, existencias por sucursal, altas de productos y consultas. Siempre te muestro el cambio antes de guardarlo."
+      <PageHeader titulo="Asistente operativo" subtitulo="Escribe como hablas: precios y existencias, clientes, proveedores, notas de ticket y usuarios (altas, roles, sucursales, contraseñas). Siempre te muestro el cambio antes de guardarlo."
         acciones={<>
           <button className="btn o" onClick={() => enviar('¿Qué cambios hiciste?')} disabled={ocupado}><History size={14} style={{ verticalAlign: -2 }} /> Cambios hechos</button>
           <button className="btn ghost" onClick={limpiar} disabled={ocupado}><Eraser size={14} style={{ verticalAlign: -2 }} /> Limpiar</button>
@@ -189,7 +221,7 @@ export default function AsistenteOperativo() {
           {msgs.length === 0 && (
             <div style={{ textAlign: 'center', padding: '28px 10px', color: 'var(--muted)' }}>
               <Sparkles size={28} style={{ color: 'var(--accent)' }} />
-              <div style={{ fontWeight: 700, color: 'var(--text)', margin: '8px 0 4px' }}>¿Qué hacemos con el inventario?</div>
+              <div style={{ fontWeight: 700, color: 'var(--text)', margin: '8px 0 4px' }}>¿Qué hacemos?</div>
               <div style={{ fontSize: 13, marginBottom: 12 }}>Ejemplos (toca uno para probar):</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
                 {SUGERENCIAS.map(s => <button key={s} className="btn o sm" onClick={() => enviar(s)} disabled={ocupado}>{s}</button>)}
@@ -232,11 +264,11 @@ export default function AsistenteOperativo() {
           <div ref={fin} />
         </div>
         <form onSubmit={e => { e.preventDefault(); enviar() }} style={{ display: 'flex', gap: 8, paddingTop: 8, borderTop: '1px solid var(--row-line)' }}>
-          <input style={{ flex: 1 }} autoFocus placeholder="Ej.: pon 12 piezas de faja dorsolumbar en Centenario" value={texto} onChange={e => setTexto(e.target.value)} disabled={ocupado} aria-label="Instrucción para el asistente" />
+          <input style={{ flex: 1 }} autoFocus placeholder="Ej.: cambia el teléfono del cliente Ana López a 5512345678" value={texto} onChange={e => setTexto(e.target.value)} disabled={ocupado} aria-label="Instrucción para el asistente" />
           <button className="btn" type="submit" disabled={ocupado || !texto.trim()}><Send size={14} style={{ verticalAlign: -2 }} /> Enviar</button>
         </form>
         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>
-          Cada cambio queda en el kardex o en el histórico de precios, en la bitácora y en «Cambios hechos», con tu nombre y la frase que escribiste. Precios y fichas: solo propietarios. Existencias y mínimos: propietarios y supervisión. Altas: propietarios y encargados. <Link to="/inventario/movimientos">Ver movimientos</Link>
+          Cada cambio queda en la bitácora y en «Cambios hechos», con tu nombre y la frase que escribiste (inventario además en el kardex o el histórico de precios). Del ticket solo se cambia la nota: total, estado y pagos no se tocan. Los usuarios se eliminan desde Usuarios, no desde aquí. <Link to="/inventario/movimientos">Ver movimientos</Link> · <Link to="/usuarios">Usuarios</Link>
         </div>
       </div>
     </div>

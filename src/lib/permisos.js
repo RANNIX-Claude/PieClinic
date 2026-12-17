@@ -107,6 +107,7 @@ export const CAPACIDADES = {
   'dashboard.finanzas':       cap([A]),
   'reportes.ver':             cap([A, P]),
   'asistente.usar':           cap([A, P]),
+  'asistente.operativo':      cap([X]),                    // Asistente operativo (precios, existencias, clientes, proveedores, notas de ticket, usuarios): por ahora SOLO el Superadministrador; para abrirlo a administradores añade A aquí, en el menú/ruta y en piefirme_app.sa_exigir() (480)
   'utilerias.usar':           cap([X]),                    // Utilerías (cálculos, validación, catálogos, consulta a BD, entrega): solo el Superadministrador RANNIX; el administrador de la clínica ya no ve el grupo
   // RH, comisiones, mantenimiento (4.5)
   'rh.ver':                   cap([A]),

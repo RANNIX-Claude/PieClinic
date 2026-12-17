@@ -4,11 +4,14 @@
 //   · este intérprete local, determinista, que funciona siempre (sin llave, sin red) y es el respaldo si la IA falla.
 // Nada aquí toca la base: resolver productos/sucursales, previsualizar y ejecutar vive en asistenteOperativoDatos.js.
 // Lógica pura (con pruebas en asistenteOperativo.test.mjs).
+// Para el Superadministrador además: crear/editar registros (clientes, proveedores, notas de ticket) y dar de alta o cambiar usuarios
+// (superadminRegistros.js; migración 480 y función usuarios-admin).
+import { ENTIDADES, interpretarRegistros, partirNombre, rolDe, entidadDe, campoDe, normalizarValor } from './superadminRegistros.js'
 
 /** Intenciones que escriben en la base (siempre piden confirmación) y las que solo consultan. */
-export const ACCIONES = ['cambiar_precio', 'fijar_existencia', 'alta_producto', 'fijar_minmax', 'editar_producto']
+export const ACCIONES = ['cambiar_precio', 'fijar_existencia', 'alta_producto', 'fijar_minmax', 'editar_producto', 'editar_registro', 'crear_registro', 'crear_usuario', 'cambiar_usuario']
 export const CONSULTAS = ['consultar_existencia', 'consultar_precio', 'ficha_producto', 'contar', 'listar_inventario', 'ver_movimientos',
-  'quien_modifico', 'responsable_sucursal', 'valor_inventario', 'historial_asistente', 'ayuda']
+  'quien_modifico', 'responsable_sucursal', 'valor_inventario', 'historial_asistente', 'buscar_registro', 'ayuda']
 export const esAccion = i => ACCIONES.includes(i)
 
 /** Minúsculas, sin acentos (ñ → n, igual que productos.nombre_normalizado), solo letras, números y espacios. */
@@ -152,6 +155,10 @@ export function interpretarLocal(fraseOriginal, sedes = []) {
   if (/^(ayuda|help|que puedes hacer|que sabes hacer|como te uso|que haces|instrucciones)\b/.test(n)) return { intencion: 'ayuda', params: {} }
   if (/\b(que (has|hiciste|se ha|se han) (cambiado|hecho|modificado)|historial del asistente|operaciones del asistente|ultimos cambios|que cambios (hiciste|se hicieron))\b/.test(n)) return conSucursal('historial_asistente', {})
 
+  // ── registros (clientes, proveedores, tickets) y usuarios: antes que el alta de producto, que también dice «da de alta»
+  const reg = interpretarRegistros(frase, suc)
+  if (reg) return { ...reg, sucursal: suc }
+
   // ── alta de producto / habilitar en sucursal
   const reAlta = /\b(?:da(?:r)?(?:le)?\s+de\s+alta|d[eé]\s+de\s+alta|alta\s+(?:de|del|al)|registra(?:r)?\s+(?:el\s+|un\s+)?(?:nuevo\s+)?producto|agrega(?:r)?\s+(?:el\s+|un\s+)?(?:nuevo\s+)?producto|crea(?:r)?\s+(?:el\s+|un\s+)?(?:nuevo\s+)?producto|nuevo\s+producto|habilita(?:r)?|incorpora(?:r)?)\b/i
   if (reAlta.test(f)) {
@@ -281,6 +288,11 @@ export function faltante({ intencion, params = {} }) {
     case 'fijar_minmax': return !p.producto_id && !p.producto ? 'producto' : (p.minimo == null && p.maximo == null ? 'minimo' : (!p.sede_id ? 'sucursal' : null))
     case 'alta_producto': return !p.producto_id && !p.nombre ? 'nombre' : (!p.sede_id ? 'sucursal' : null)
     case 'editar_producto': return !p.producto_id && !p.producto ? 'producto' : (!p.cambios || !Object.keys(p.cambios).length ? 'cambios' : null)
+    case 'editar_registro': return !p.entidad ? 'entidad' : (!p.registro_id && !p.registro ? 'registro' : (!p.cambios || !Object.keys(p.cambios).length ? 'cambios' : null))
+    case 'crear_registro': return !p.entidad ? 'entidad' : (!p.valores?.nombre ? 'nombre' : null)
+    case 'crear_usuario': return !p.nombre ? 'nombre' : (!p.email ? 'email' : (!p.rol ? 'rol' : null))
+    case 'cambiar_usuario': return !p.usuario_id && !p.usuario ? 'usuario' : (!p.cambios || !Object.keys(p.cambios).length ? 'cambios' : null)
+    case 'buscar_registro': return !p.entidad ? 'entidad' : (!p.texto ? 'registro' : null)
     case 'consultar_existencia': case 'consultar_precio': case 'ficha_producto': case 'quien_modifico': return !p.producto_id && !p.producto ? 'producto' : null
     default: return null
   }
@@ -295,6 +307,11 @@ export const PREGUNTA_FALTANTE = {
   nombre: '¿Cómo se llama el producto nuevo?',
   cambios: '¿Qué dato de la ficha cambio y a qué valor?',
   categoria: '¿En qué línea o categoría va el producto nuevo?',
+  entidad: '¿De qué tipo de registro hablas: cliente, proveedor o ticket?',
+  registro: '¿Cuál? Escribe el nombre, el teléfono o el folio.',
+  email: '¿Cuál es su correo? Será su usuario de acceso.',
+  rol: '¿Qué rol tendrá: administrador, podólogo, operario, encargado, supervisor o inventarista?',
+  usuario: '¿De qué usuario hablas? Escribe su nombre o correo.',
 }
 
 /** Completa una intención pendiente con la respuesta del usuario a la pregunta del dato faltante. */
@@ -313,6 +330,16 @@ export function completarConRespuesta(intento, dato, respuesta, sedes = []) {
     if (s.sedes.length !== 1) return { intento: { ...intento, params: p }, sedesCandidatas: s.sedes }
     p.sede_id = s.sedes[0].id; p.sucursal = s.sedes[0].nombre
   } else if (dato === 'producto') { p.producto = limpiarProducto(r); delete p.producto_id }
+  else if (dato === 'nombre' && intento.intencion === 'crear_registro') p.valores = { ...p.valores, ...(p.entidad === 'paciente' ? partirNombre(r) : { nombre: r }) }
+  else if (dato === 'nombre' && intento.intencion === 'crear_usuario') p.nombre = r
+  else if (dato === 'email') { const c = r.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/); if (!c) return null; p.email = c[0].toLowerCase() }
+  else if (dato === 'rol') { const x = rolDe(r); if (!x) return null; p.rol = x }
+  else if (dato === 'entidad') { const x = entidadDe(r); if (!x) return null; p.entidad = x }
+  else if (dato === 'cambios' && intento.intencion === 'editar_registro') {
+    const mm = r.match(/^(.+?)\s*(?:\ba\b|=|:|\bpor\b|\bcomo\b)\s+(.+)$/i); const col = mm && campoDe(p.entidad, mm[1])
+    if (!col) return null
+    p.cambios = { [col]: normalizarValor(col, mm[2]) }; delete p.campo_desconocido
+  }
   else if (dato === 'nombre') p.nombre = limpiarProducto(r)
   else if (dato === 'categoria') p.categoria = r
   else return null
@@ -341,6 +368,29 @@ export function describirPropuesta({ intencion, params: p }, ctx = {}) {
       ? { titulo: 'Dar de alta en sucursal', lineas: [`Producto existente: ${etiqueta}`, `Sucursal: ${suc}${ctx.yaEnSucursal ? ' (ya estaba; solo se actualiza)' : ''}`, `Existencia inicial: ${pzas(p.existencia ?? 0)}${ctx.yaEnSucursal && p.existencia ? ' (se suma a la actual)' : ''}`, p.minimo != null ? `Mínimo: ${p.minimo}` : null, p.maximo != null ? `Máximo: ${p.maximo}` : null].filter(Boolean) }
       : { titulo: 'Producto nuevo', lineas: [`Nombre: ${p.nombre}`, `Línea / categoría: ${p.categoria ?? '— (falta)'}`, `Precio de venta: ${dinero(p.precio)}`, p.costo != null ? `Costo: ${dinero(p.costo)}` : null, p.marca ? `Marca: ${p.marca}` : null, [p.modelo && `Modelo: ${p.modelo}`, p.color && `Color: ${p.color}`, p.talla && `Talla: ${p.talla}`].filter(Boolean).join(' · ') || null, `Código: ${p.codigo ?? 'se genera uno interno (EAN-13)'}`, `Sucursal: ${suc} · existencia inicial ${pzas(p.existencia ?? 0)}`].filter(Boolean) }
     case 'editar_producto': return { titulo: 'Editar ficha del producto', lineas: [`Producto: ${etiqueta}`, ...Object.entries(p.cambios ?? {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${ctx.producto?.[k] ?? '—'} → ${v}`)] }
+    case 'editar_registro': {
+      const ent = ENTIDADES[p.entidad]
+      return { titulo: `Cambiar datos del ${ent?.etiqueta ?? 'registro'}`, lineas: [`${ent?.etiqueta ? ent.etiqueta[0].toUpperCase() + ent.etiqueta.slice(1) : 'Registro'}: ${ctx.registro?.etiqueta ?? p.registro}`,
+        ...Object.entries(p.cambios ?? {}).map(([k, v]) => `${ent?.campos?.[k]?.etiqueta ?? k}: ${ctx.registro?.datos?.[k] ?? '—'} → ${v === '' || v == null ? '(vacío)' : v}`),
+        p.entidad === 'ticket' ? 'Solo la nota: el total, el estado y los pagos de un ticket no se cambian.' : null].filter(Boolean) }
+    }
+    case 'crear_registro': {
+      const ent = ENTIDADES[p.entidad]
+      return { titulo: `Crear ${ent?.etiqueta ?? 'registro'}`, lineas: [...Object.entries(p.valores ?? {}).filter(([, v]) => v).map(([k, v]) => `${ent?.campos?.[k]?.etiqueta ?? k}: ${v}`),
+        p.entidad === 'paciente' ? `Sucursal de registro: ${ctx.sede?.nombre ?? 'la primera a tu alcance'}` : null,
+        p.entidad === 'paciente' && !(p.valores?.apellido_paterno && p.valores?.telefono_celular && p.valores?.fecha_nacimiento) ? 'Queda como alta rápida: faltarán datos para la primera consulta.' : null].filter(Boolean) }
+    }
+    case 'crear_usuario': return { titulo: 'Crear usuario', lineas: [`Nombre: ${[p.nombre, p.apellidos].filter(Boolean).join(' ')}`, `Correo (su usuario): ${p.email}`, `Rol: ${p.rol}`,
+      `Sucursales: ${ctx.sedesTexto ?? 'todas'}`, p.telefono ? `Teléfono: ${p.telefono}` : null, 'Se crea con una contraseña temporal que te muestro al terminar (no se envía por correo).'].filter(Boolean) }
+    case 'cambiar_usuario': {
+      const c = p.cambios ?? {}; const u = ctx.usuario ?? {}
+      return { titulo: 'Cambiar usuario', lineas: [`Usuario: ${[u.nombre, u.apellidos].filter(Boolean).join(' ') || p.usuario}${u.email ? ` (${u.email})` : ''}`,
+        c.rol != null ? `Rol: ${u.rol ?? '—'} → ${c.rol}` : null, c.activo != null ? `Estado: ${u.activo === false ? 'inactivo' : 'activo'} → ${c.activo ? 'activo' : 'inactivo'}` : null,
+        c.nombre != null ? `Nombre: ${u.nombre ?? '—'} → ${c.nombre}` : null, c.apellidos != null ? `Apellidos: ${u.apellidos ?? '—'} → ${c.apellidos}` : null,
+        c.telefono != null ? `Teléfono: ${u.telefono ?? '—'} → ${c.telefono}` : null, c.email != null ? `Correo de acceso: ${u.email ?? '—'} → ${c.email}` : null,
+        ctx.sedesTexto != null ? `Sucursales: ${ctx.sedesAntes ?? '—'} → ${ctx.sedesTexto}` : null,
+        c.restablecer_clave ? 'Se genera una contraseña nueva y se muestra al terminar; la anterior deja de servir.' : null].filter(Boolean) }
+    }
     default: return { titulo: intencion, lineas: [] }
   }
 }
@@ -351,4 +401,6 @@ export const AYUDA = `Puedo operar el inventario con frases como estas (siempre 
 • Alta: «da de alta el producto Plantilla gel, talla 26, línea Ortopedia, marca Medipar, precio 320, 5 piezas en Sendero» · «habilita FA1 en Chalco con 3 piezas»
 • Mínimos: «pon mínimo 3 y máximo 10 a la faja dorsolumbar en Centenario»
 • Ficha: «cambia la marca de FA1 a Tynor» · «pausa el producto FA1»
+• Clientes, proveedores y tickets (Superadministrador): «cambia el teléfono del cliente Ana López a 5512345678» · «agrega el cliente Juan Pérez, celular 5511223344, correo juan@correo.com» · «agrega el proveedor Calzado Sano» · «ponle esta nota al ticket CEN-TKT-000123: pidió factura» · «busca al cliente Ana»
+• Usuarios (Superadministrador): «da de alta al usuario Laura Ríos, correo laura@clinica.com, como operario en Sendero» · «cambia el rol de Laura Ríos a supervisor» · «desactiva al usuario Laura Ríos» · «restablece la contraseña de Laura Ríos»
 • Consultas: «¿cuántas fajas dorsolumbar hay en Chalco?» · «existencia de FA1 en todas las sucursales» · «¿cuánto cuesta la faja dorsolumbar?» · «¿cuántos productos hay en Centenario?» · «productos sin existencia en Chalco» · «¿qué está bajo el mínimo?» · «movimientos de FA1» · «¿quién cambió el precio de FA1?» · «¿quién es el responsable de Sendero?» · «valor del inventario» · «¿qué cambios hiciste?»`

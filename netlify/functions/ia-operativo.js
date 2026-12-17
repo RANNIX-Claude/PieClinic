@@ -2,17 +2,21 @@
 // La función NO lee ni escribe la base: solo interpreta. El navegador resuelve productos y sucursales con la sesión del usuario (RLS),
 // muestra «antes → después» y, al confirmar, ejecuta las RPC asistente_* (migración 440), que vuelven a validar rol y sucursal.
 // SIN LLAVE responde { modo: 'no_configurado' } y el navegador usa su intérprete local (src/lib/plataforma/asistenteOperativo.js).
+// POR AHORA SOLO EL SUPERADMINISTRADOR (rannix_staff): además del inventario, crea/edita registros (clientes, proveedores, nota de ticket) y usuarios.
 // Variables (solo servidor, panel de Netlify): ANTHROPIC_API_KEY · opcional IA_MODELO_OPERATIVO (por omisión claude-opus-5-5).
 import Anthropic from '@anthropic-ai/sdk'
 import { json, identificar, leerCuerpo } from './_lib/comun.js'
 
 const MODELO = process.env.IA_MODELO_OPERATIVO || 'claude-opus-5-5'
-const ROLES = ['administrador', 'supervisor', 'encargado']
 
 const txt = d => ({ type: 'string', description: d })
 const numero = d => ({ type: 'number', description: d })
 const PRODUCTO = txt('El producto tal como lo dijo el usuario: nombre, SKU o código de barras. No lo inventes ni lo corrijas.')
 const SUCURSAL = txt('Nombre EXACTO de una de las sucursales de la lista. Omítelo si el usuario no mencionó sucursal.')
+const ENTIDAD = { type: 'string', enum: ['paciente', 'proveedor', 'ticket'], description: 'Tipo de registro: paciente = cliente (usa «paciente» para clientes), proveedor, ticket (venta).' }
+const REGISTRO = txt('El registro tal como lo dijo el usuario: nombre completo, teléfono, expediente o folio del ticket. No lo inventes.')
+const CAMPOS_REGISTRO = Object.fromEntries(['nombre', 'apellido_paterno', 'apellido_materno', 'telefono_celular', 'telefono_fijo', 'telefono', 'email', 'curp', 'ocupacion', 'sexo', 'fecha_nacimiento', 'calle', 'num_exterior', 'colonia', 'municipio', 'codigo_postal',
+  'alergias_resumen', 'razon_social', 'rfc', 'contacto', 'condiciones_pago', 'categoria', 'activo', 'nota'].map(k => [k, txt(k === 'fecha_nacimiento' ? 'AAAA-MM-DD' : k === 'nota' ? 'Solo para tickets.' : k)]))
 const herramienta = (name, description, properties, required = []) => ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
 
 const HERRAMIENTAS = [
@@ -39,11 +43,25 @@ const HERRAMIENTAS = [
   herramienta('quien_modifico', 'Quién cambió por última vez el precio o la existencia de un producto.', { producto: PRODUCTO }, ['producto']),
   herramienta('responsable_sucursal', 'Quién es el responsable de una sucursal (o de todas).', { sucursal: SUCURSAL }),
   herramienta('valor_inventario', 'Valor del inventario a costo, total o de una sucursal.', { sucursal: SUCURSAL }),
+  herramienta('editar_registro', 'Cambia datos de un CLIENTE (paciente), un PROVEEDOR o la NOTA de un ticket. Teléfono de cliente = telefono_celular; de proveedor = telefono. De un ticket solo se puede cambiar la nota (nunca total, estado ni pagos).',
+    { entidad: ENTIDAD, registro: REGISTRO, cambios: { type: 'object', additionalProperties: false, properties: CAMPOS_REGISTRO } }, ['entidad', 'registro', 'cambios']),
+  herramienta('crear_registro', 'Da de alta un CLIENTE (paciente) o un PROVEEDOR nuevo. Para un cliente separa nombre y apellidos. No crea tickets.',
+    { entidad: { type: 'string', enum: ['paciente', 'proveedor'] }, valores: { type: 'object', additionalProperties: false, properties: CAMPOS_REGISTRO }, sucursal: SUCURSAL }, ['entidad', 'valores']),
+  herramienta('buscar_registro', 'Busca clientes, proveedores o tickets por nombre, teléfono, expediente o folio y muestra sus datos.', { entidad: ENTIDAD, texto: txt('Lo que se busca.') }, ['entidad', 'texto']),
+  herramienta('crear_usuario', 'Da de alta un USUARIO del sistema con su correo y rol. La aplicación genera la contraseña temporal; nunca pidas ni inventes una. Sin sucursales = todas.',
+    { nombre: txt('Nombre(s).'), apellidos: txt('Apellidos.'), email: txt('Correo (será su usuario).'), telefono: txt('Teléfono.'),
+      rol: { type: 'string', enum: ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista'], description: 'recepción = operario.' },
+      sucursales: { type: 'array', items: SUCURSAL, description: 'Sucursales a las que tendrá acceso (nombres exactos de la lista).' } }, ['nombre', 'email', 'rol']),
+  herramienta('cambiar_usuario', 'Cambia un USUARIO existente: rol, activar/desactivar, datos personales, sucursales o restablecer su contraseña (la aplicación genera la nueva). No elimina usuarios.',
+    { usuario: txt('El usuario tal como lo dijo la persona: nombre o correo.'), cambios: { type: 'object', additionalProperties: false, properties: {
+      rol: { type: 'string', enum: ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista'] }, activo: { type: 'boolean', description: 'false = desactivar, true = activar.' },
+      nombre: txt('Nombre(s).'), apellidos: txt('Apellidos.'), telefono: txt('Teléfono.'), email: txt('Correo de acceso.'),
+      sucursales: { type: 'array', items: SUCURSAL }, todas: { type: 'boolean', description: 'true = acceso a todas las sucursales.' }, restablecer_clave: { type: 'boolean' } } } }, ['usuario', 'cambios']),
   herramienta('historial_asistente', 'Últimos cambios hechos con este asistente.', {}),
   herramienta('ayuda', 'Explica qué puede hacer el asistente.', {}),
 ]
 
-const SISTEMA = `Eres el asistente operativo de inventario de una cadena de clínicas de podología en México. Conviertes lo que pide el usuario en llamadas a tus herramientas; la aplicación busca el producto, muestra el cambio y pide confirmación antes de guardar, así que tú nunca confirmas ni afirmas que algo ya se hizo.
+const SISTEMA = `Eres el asistente operativo del Superadministrador de una cadena de clínicas de podología en México. Operas el inventario, los clientes, los proveedores, las notas de los tickets y los usuarios del sistema. Conviertes lo que pide el usuario en llamadas a tus herramientas; la aplicación busca el producto, muestra el cambio y pide confirmación antes de guardar, así que tú nunca confirmas ni afirmas que algo ya se hizo.
 Reglas:
 - Usa siempre una herramienta cuando la petición encaje. Si pide varias cosas, haz varias llamadas (en el orden en que las pidió).
 - Copia el producto como lo escribió el usuario; no adivines SKU ni corrijas nombres.
@@ -51,13 +69,15 @@ Reglas:
 - Montos en pesos mexicanos con IVA incluido; cantidades en piezas. Convierte números escritos con palabras.
 - «entraron / llegaron / agrega N» es sumar; «salieron / quita / resta N» es restar; «pon / deja / hay N» es fijar.
 - Si falta un dato indispensable que no puedes deducir, igual llama a la herramienta con lo que tengas: la aplicación preguntará lo que falte.
-- Si la petición no tiene que ver con productos, precios, existencias o sucursales, contesta en una frase breve en español, sin herramientas.`
+- «Cliente» y «paciente» son lo mismo (entidad paciente). De un ticket solo se cambia la nota. Nunca elimines nada: no existe esa herramienta.
+- Para usuarios nunca pidas ni escribas contraseñas: la aplicación genera una temporal y la muestra. «Recepción» es el rol operario.
+- Si la petición no tiene que ver con productos, precios, existencias, sucursales, clientes, proveedores, tickets o usuarios, contesta en una frase breve en español, sin herramientas.`
 
 export default async req => {
   if (req.method !== 'POST') return json(405, { error: 'Método no permitido' })
   const quien = await identificar(req)
   if (quien.error) return json(quien.status, { error: quien.error })
-  if (!quien.perfil?.activo || !ROLES.includes(quien.perfil.rol)) return json(403, { error: 'Sin permiso para usar el asistente operativo' })
+  if (!quien.perfil?.activo || !quien.rannix) return json(403, { error: 'El asistente operativo es, por ahora, solo del Superadministrador' })
   if (!process.env.ANTHROPIC_API_KEY) return json(200, { modo: 'no_configurado', proveedor: null })
 
   const b = await leerCuerpo(req)

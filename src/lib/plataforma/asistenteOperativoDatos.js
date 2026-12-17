@@ -4,7 +4,8 @@
 // Todo se lee con la sesión del usuario: el RLS decide qué ve cada rol (costos solo dueños y supervisor).
 import { supabase } from '../supabase'
 import { leer, rpc, llamarFuncion } from '../api'
-import { interpretarLocal, normalizar, describirPropuesta, formato, AYUDA, ACCIONES, CONSULTAS } from './asistenteOperativo'
+import { interpretarLocal, normalizar, describirPropuesta, formato, detectarSucursal, AYUDA, ACCIONES, CONSULTAS } from './asistenteOperativo'
+import { ENTIDADES, entidadDe, normalizarValor, rolDe } from './superadminRegistros'
 
 const { dinero, pzas } = formato
 const errTxt = e => (typeof e === 'string' ? e : e?.message ?? 'Error desconocido').replace(/^.*?ERROR:\s*/, '')
@@ -38,6 +39,12 @@ export async function interpretar(frase, { sedes = [], historial = [] } = {}) {
 /** La IA devuelve la sucursal por NOMBRE; aquí se convierte a id (exacta o por el detector local). */
 function conSedeResuelta({ intencion, params = {} }, sedes) {
   const p = { ...params }
+  // registros y usuarios: la IA manda valores «como los dijo la persona»; aquí quedan en la forma que espera la base
+  if (p.entidad) p.entidad = entidadDe(p.entidad) ?? p.entidad
+  if (intencion === 'editar_registro' && p.cambios) p.cambios = Object.fromEntries(Object.entries(p.cambios).map(([k, v]) => [k, normalizarValor(k, v)]))
+  if (intencion === 'crear_registro' && p.valores) p.valores = Object.fromEntries(Object.entries(p.valores).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, normalizarValor(k, v)]))
+  if (intencion === 'crear_usuario') { if (p.email) p.email = String(p.email).trim().toLowerCase(); if (p.rol) p.rol = rolDe(p.rol) ?? p.rol }
+  if (intencion === 'cambiar_usuario' && p.cambios?.rol) p.cambios = { ...p.cambios, rol: rolDe(p.cambios.rol) ?? p.cambios.rol }
   if (p.sucursal && !p.sede_id) {
     const exacta = sedes.filter(s => normalizar(s.nombre) === normalizar(p.sucursal))
     const cand = exacta.length ? exacta : interpretarLocal(`en ${p.sucursal}`, sedes).sucursal?.sedes ?? []
@@ -97,11 +104,62 @@ async function filaInventario(productoId, sedeId) {
   return r.data[0] ?? null
 }
 
+// ───────────────────────────── registros y usuarios (Superadministrador; migración 480 y función usuarios-admin) ─────────────────────────────
+/** Busca un registro (cliente, proveedor, ticket) por palabras. Devuelve { registro } si es inequívoco o { opciones }. */
+export async function resolverRegistro(entidad, texto) {
+  const t = String(texto ?? '').trim()
+  if (!t) return { opciones: [] }
+  const r = await rpc('sa_registro_buscar', { p_entidad: entidad, p_texto: t, p_limite: 12 })
+  if (r.error) throw new Error(errTxt(r.error))
+  const filas = r.data ?? []
+  if (filas.length === 1) return { registro: filas[0] }
+  const exactos = filas.filter(f => normalizar(f.etiqueta).split(' · ')[0].replace(/\s*\(.*\)$/, '') === normalizar(t))   // nombre completo o folio exacto
+  return exactos.length === 1 ? { registro: exactos[0] } : { opciones: filas }
+}
+export const etiquetaRegistro = r => r.etiqueta
+
+/** Busca un usuario de la clínica por nombre o correo (con la sesión del Superadministrador). */
+export async function resolverUsuario(texto) {
+  const t = normalizar(texto)
+  if (!t) return { opciones: [] }
+  const { data, error } = await supabase.from('perfiles').select('id,nombre,apellidos,email,rol,activo,sedes,telefono').limit(500)
+  if (error) throw new Error(errTxt(error))
+  const completo = u => normalizar(`${u.nombre ?? ''} ${u.apellidos ?? ''} ${u.email ?? ''}`)
+  const exacto = (data ?? []).filter(u => normalizar(u.email ?? '') === t || normalizar(`${u.nombre ?? ''} ${u.apellidos ?? ''}`) === t)
+  if (exacto.length === 1) return { usuario: exacto[0] }
+  const palabras = t.split(' ').filter(Boolean)
+  const filas = (data ?? []).filter(u => palabras.every(w => completo(u).includes(w)))
+  return filas.length === 1 ? { usuario: filas[0] } : { opciones: filas.slice(0, 12) }
+}
+export const etiquetaUsuario = u => `${[u.nombre, u.apellidos].filter(Boolean).join(' ')} — ${u.email ?? 'sin correo'} · ${u.rol}${u.activo === false ? ' · inactivo' : ''}`
+
+/** Nombres de sucursal (de la IA o de la frase) → ids. Lanza si alguno no se reconoce. */
+function sedesPorNombres(nombres, sedes) {
+  const ids = []
+  for (const n of nombres) {
+    const c = detectarSucursal(` ${n} `, sedes).sedes
+    if (c.length !== 1) throw new Error(`No ubiqué la sucursal «${n}»${c.length > 1 ? ' (coincide con varias)' : ''}.`)
+    ids.push(c[0].id)
+  }
+  return [...new Set(ids)]
+}
+const textoSedes = (ids, sedes) => (ids?.length ? ids.map(i => sedes.find(s => s.id === i)?.nombre ?? '—').join(', ') : 'todas')
+
+async function usuariosAdmin(cuerpo) {
+  const r = await llamarFuncion('usuarios-admin', cuerpo)
+  const t = await r.text()
+  let j = null
+  try { j = JSON.parse(t) } catch { /* no JSON */ }
+  if (!r.ok || j?.error) throw new Error(j?.error || (r.status === 404 ? 'La función de servidor «usuarios-admin» no está disponible en este entorno.' : `Error ${r.status} de la función de usuarios.`))
+  return j?.data ?? j
+}
+const claveNueva = () => { const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from(crypto.getRandomValues(new Uint32Array(12)), n => a[n % a.length]).join('') }
+
 // ───────────────────────────── previsualización (antes → después) ─────────────────────────────
 /** Lee lo actual y arma la tarjeta de confirmación. Lanza Error con texto claro si algo impide la operación. */
-export async function previsualizar(intento, { producto, sede }) {
+export async function previsualizar(intento, { producto, sede, registro, usuario, sedes = [] }) {
   const p = intento.params
-  const ctx = { producto, sede }
+  const ctx = { producto, sede, registro, usuario }
   switch (intento.intencion) {
     case 'cambiar_precio': {
       ctx.precioAntes = await precioVigente(producto.id, sede?.id ?? null)
@@ -127,6 +185,29 @@ export async function previsualizar(intento, { producto, sede }) {
       }
       break
     }
+    case 'editar_registro': {
+      const campos = ENTIDADES[p.entidad]?.campos ?? {}
+      if (p.campo_desconocido) throw new Error(`No puedo cambiar «${p.campo_desconocido}» de un ${ENTIDADES[p.entidad]?.etiqueta ?? 'registro'}. Puedo cambiar: ${Object.values(campos).map(c => c.etiqueta.toLowerCase()).join(', ')}.`)
+      const malos = Object.keys(p.cambios ?? {}).filter(k => !campos[k])
+      if (malos.length) throw new Error(`No puedo cambiar «${malos.join(', ')}» de un ${ENTIDADES[p.entidad]?.etiqueta ?? 'registro'}. Puedo cambiar: ${Object.values(campos).map(c => c.etiqueta.toLowerCase()).join(', ')}.`)
+      break
+    }
+    case 'crear_registro': break
+    case 'crear_usuario': {
+      ctx.sedeIds = p.sede_ids ?? (p.sucursales?.length ? sedesPorNombres(p.sucursales, sedes) : [])
+      if (p.rol === 'inventarista' && ctx.sedeIds.length !== 1) throw new Error('El inventarista necesita exactamente una sucursal.')
+      ctx.sedesTexto = textoSedes(ctx.sedeIds, sedes)
+      break
+    }
+    case 'cambiar_usuario': {
+      const c = p.cambios ?? {}
+      if (c.sucursales != null || c.todas) {
+        ctx.sedeIds = c.todas || c.sucursales === 'todas' ? [] : sedesPorNombres([].concat(c.sucursales), sedes)
+        ctx.sedesTexto = textoSedes(ctx.sedeIds, sedes); ctx.sedesAntes = textoSedes(usuario?.sedes, sedes)
+      }
+      if (usuario?.rol === 'administrador' && (c.rol && c.rol !== 'administrador' || c.activo === false)) ctx.aviso = 'Es administrador: la clínica debe conservar al menos uno activo.'
+      break
+    }
     default: break
   }
   return { ...describirPropuesta(intento, ctx), ctx }
@@ -137,6 +218,32 @@ export async function ejecutar(intento, { producto, sede, frase, ctx = {} }) {
   const p = intento.params
   let r
   switch (intento.intencion) {
+    case 'editar_registro': {
+      r = await rpc('sa_registro_editar', { p_entidad: p.entidad, p_id: ctx.registro.id, p_cambios: p.cambios, p_frase: frase })
+      if (r.error) throw new Error(errTxt(r.error))
+      const campos = ENTIDADES[p.entidad]?.campos ?? {}
+      return `Listo: actualicé ${r.data.etiqueta} (${Object.keys(p.cambios).map(k => `${campos[k]?.etiqueta ?? k}: ${r.data.antes?.[k] ?? '—'} → ${r.data.despues?.[k] ?? '—'}`).join('; ')}).`
+    }
+    case 'crear_registro': {
+      const valores = { ...p.valores, ...(p.entidad === 'paciente' && sede ? { sede_registro_id: sede.id } : {}) }
+      r = await rpc('sa_registro_crear', { p_entidad: p.entidad, p_valores: valores, p_frase: frase })
+      if (r.error) throw new Error(errTxt(r.error))
+      return `Listo: creé ${ENTIDADES[p.entidad]?.etiqueta ?? 'el registro'} ${r.data.etiqueta}.`
+    }
+    case 'crear_usuario': {
+      const d = await usuariosAdmin({ accion: 'crear', email: p.email, nombre: p.nombre, apellidos: p.apellidos ?? null, telefono: p.telefono ?? null, rol: p.rol, sedes: ctx.sedeIds ?? [], funciones: [], frase: 'Asistente: ' + String(frase ?? '').replace(/\S+@\S+/g, '(correo)').slice(0, 200) })
+      return `Listo: creé al usuario ${d.nombre} (${d.email}, ${d.rol}).\nContraseña temporal: ${d.clave}\nPásasela por un medio seguro: no se vuelve a mostrar y debería cambiarla al entrar.`
+    }
+    case 'cambiar_usuario': {
+      const c = p.cambios ?? {}; const u = ctx.usuario; const hechos = []; let clave = null
+      const datos = Object.fromEntries(['nombre', 'apellidos', 'telefono', 'email'].filter(k => c[k] != null).map(k => [k, c[k]]))
+      if (Object.keys(datos).length) { await usuariosAdmin({ accion: 'editar_datos', usuario_id: u.id, ...datos, frase }); hechos.push('datos personales') }
+      if (c.rol) { await usuariosAdmin({ accion: 'cambiar_rol', usuario_id: u.id, rol: c.rol }); hechos.push(`rol → ${c.rol}`) }
+      if (ctx.sedeIds) { await usuariosAdmin({ accion: 'cambiar_sedes', usuario_id: u.id, sedes: ctx.sedeIds }); hechos.push(`sucursales → ${ctx.sedesTexto}`) }
+      if (c.activo != null) { await usuariosAdmin({ accion: c.activo ? 'activar' : 'desactivar', usuario_id: u.id }); hechos.push(c.activo ? 'activado' : 'desactivado') }
+      if (c.restablecer_clave) { clave = claveNueva(); await usuariosAdmin({ accion: 'restablecer_clave', usuario_id: u.id, clave }); hechos.push('contraseña nueva') }
+      return `Listo: ${u.nombre} — ${hechos.join(', ')}.${clave ? `\nContraseña nueva: ${clave}\nPásasela por un medio seguro: no se vuelve a mostrar.` : ''}`
+    }
     case 'cambiar_precio':
       r = await rpc('asistente_precio', { p_producto: producto.id, p_precio: ctx.precioNuevo ?? p.precio, p_sede: sede?.id ?? null, p_desde: null, p_frase: frase })
       if (r.error) throw new Error(errTxt(r.error))
@@ -292,10 +399,25 @@ export async function consultar(intento, { producto, sede, sedes = [], verCostos
       return { texto: `Valor del inventario a costo promedio${sede ? ` en ${sede.nombre}` : ''}: ${dinero(total)}.`, tabla: tabla(['Sucursal', 'Piezas', 'Valor'], [...porSede].sort((a, b) => b[1].v - a[1].v).map(([s, x]) => [s, x.p, dinero(x.v)])) }
     }
     case 'historial_asistente': {
-      const { data, error } = await supabase.from('prp_asistente_operaciones').select('created_at,usuario_nombre,intencion,frase,producto_nombre,sede_nombre,antes,despues').order('created_at', { ascending: false }).limit(30)
-      if (error) throw new Error(errTxt(error))
-      return { texto: data.length ? `Últimas ${data.length} operaciones hechas con el asistente:` : 'Todavía no hay operaciones hechas con el asistente.',
-        tabla: data.length ? tabla(['Cuándo', 'Quién', 'Qué', 'Producto', 'Sucursal', 'Antes → después'], data.map(o => [new Date(o.created_at).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }), o.usuario_nombre || '—', o.frase ?? o.intencion, o.producto_nombre ?? '—', o.sede_nombre ?? 'Todas', `${resumenJson(o.antes)} → ${resumenJson(o.despues)}`])) : null }
+      const [inv, sa] = await Promise.all([
+        supabase.from('prp_asistente_operaciones').select('created_at,usuario_nombre,intencion,frase,producto_nombre,sede_nombre,antes,despues').order('created_at', { ascending: false }).limit(30),
+        supabase.from('prp_sa_operaciones').select('created_at,usuario_nombre,entidad,accion,etiqueta,frase,antes,despues').order('created_at', { ascending: false }).limit(30),
+      ])
+      if (inv.error) throw new Error(errTxt(inv.error))
+      const filas = [
+        ...inv.data.map(o => ({ t: o.created_at, fila: [o.usuario_nombre || '—', o.frase ?? o.intencion, o.producto_nombre ?? '—', o.sede_nombre ?? 'Todas', `${resumenJson(o.antes)} → ${resumenJson(o.despues)}`] })),
+        ...(sa.data ?? []).map(o => ({ t: o.created_at, fila: [o.usuario_nombre || '—', o.frase ?? `${o.accion.replace(/_/g, ' ')} ${o.entidad}`, o.etiqueta ?? '—', '—', `${resumenJson(o.antes)} → ${resumenJson(o.despues)}`] })),
+      ].sort((a, b) => new Date(b.t) - new Date(a.t)).slice(0, 30)
+      return { texto: filas.length ? `Últimas ${filas.length} operaciones hechas con el asistente:` : 'Todavía no hay operaciones hechas con el asistente.',
+        tabla: filas.length ? tabla(['Cuándo', 'Quién', 'Qué', 'Registro', 'Sucursal', 'Antes → después'], filas.map(({ t, fila }) => [new Date(t).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }), ...fila])) : null }
+    }
+    case 'buscar_registro': {
+      const r = await rpc('sa_registro_buscar', { p_entidad: p.entidad, p_texto: p.texto, p_limite: 25 })
+      if (r.error) throw new Error(errTxt(r.error))
+      const campos = ENTIDADES[p.entidad]?.campos ?? {}
+      const filas = r.data ?? []
+      return { texto: filas.length ? `Encontré ${filas.length}${filas.length === 25 ? ' o más' : ''} ${ENTIDADES[p.entidad]?.etiqueta ?? 'registro'}(s) con «${p.texto}»:` : `No encontré ${ENTIDADES[p.entidad]?.etiqueta ?? 'registros'} con «${p.texto}».`,
+        tabla: filas.length ? tabla(['Registro', 'Datos'], filas.map(f => [f.etiqueta, Object.entries(f.datos ?? {}).filter(([k, v]) => v != null && v !== '' && k !== 'nombre' && !/^apellido/.test(k)).slice(0, 4).map(([k, v]) => `${campos[k]?.etiqueta ?? k}: ${v}`).join(' · ') || '—'])) : null }
     }
     default: return { texto: 'No sé responder esa consulta todavía.' }
   }
