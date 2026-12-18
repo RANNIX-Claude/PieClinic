@@ -35,13 +35,13 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
     `<div class="c sm">${esc(fechaHora(venta.cobrada_en ?? venta.created_at))}</div>`,
     `<div class="sm">Cajero: ${esc(venta.cajero_nombre ?? '')}</div>`,
     `<div class="sm">Cliente: ${esc(venta.paciente_nombre ?? "Cliente general")}</div>`,
-    venta.podologo_nombre ? `<div class="sm">Atendió: ${esc(venta.podologo_nombre)}</div>` : '',
+    venta.podologo_nombre && !lineas.some(l => l.atendio_nombre) ? `<div class="sm">Atendió: ${esc(venta.podologo_nombre)}</div>` : '',
     copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
     venta?.historica ? `<div class="copia">HISTÓRICO · nota del ${esc(String(venta.fecha_nota ?? '').split('-').reverse().join('/'))}</div>` : '',   // migración 430
     '<hr>',
     ...lineas.map(l => {
       const cant = Number(l.cantidad)
-      return `${fila(l.descripcion ?? '', moneda(l.importe_bruto).replace('$', ''))}${cant !== 1 ? `<div class="det">${cant} × ${moneda(l.precio_unitario).replace('$', '')}</div>` : ''}${Number(l.descuento) > 0 ? fila('  descuento', '-' + moneda(l.descuento).replace('$', '')) : ''}`
+      return `${fila(l.descripcion ?? '', moneda(l.importe_bruto).replace('$', ''))}${cant !== 1 ? `<div class="det">${cant} × ${moneda(l.precio_unitario).replace('$', '')}</div>` : ''}${l.atendio_nombre && l.tipo === 'servicio' ? `<div class="det">Atendió: ${esc(l.atendio_nombre)}</div>` : ''}${Number(l.descuento) > 0 ? fila('  descuento', '-' + moneda(l.descuento).replace('$', '')) : ''}`
     }),
     '<hr>',
     fila('Subtotal', moneda(venta.subtotal)),
@@ -78,11 +78,11 @@ export function comprobanteAbonoHtml({ org, sede, pedido, lineas = [], abono, ca
     sede?.telefono ? `<div class="c sm">Tel. ${esc(sede.telefono)}</div>` : '',
     '<hr>',
     `<div class="folio">ABONO ${esc(abono.folio ?? '')}</div>`,
-    '<div class="c sm b">PEDIDO ESPECIAL</div>',
+    `<div class="c sm b">${esc(pedido.tipo_etiqueta ?? 'PEDIDO ESPECIAL')}</div>`,
     `<div class="c sm">${esc(fechaHora(abono.pagado_en ?? new Date()))}</div>`,
     `<div class="sm">Cajero: ${esc(cajero ?? '')}</div>`,
     `<div class="sm">Cliente: ${esc(pedido.paciente_nombre ?? '')}</div>`,
-    `<div class="sm b">Pedido: ${esc(pedido.folio ?? '')}</div>`,
+    `<div class="sm b">${pedido.tipo_etiqueta ? 'Ticket' : 'Pedido'}: ${esc(pedido.folio ?? '')}</div>`,
     copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
     '<hr>',
     ...lineas.map(l => `${fila(`${Number(l.cantidad)} × ${l.descripcion ?? ''}`, moneda(l.importe).replace('$', ''))}${parametros(l) ? `<div class="det">${esc(parametros(l))}</div>` : ''}`),
@@ -92,8 +92,8 @@ export function comprobanteAbonoHtml({ org, sede, pedido, lineas = [], abono, ca
     fila('Total abonado', moneda(pedido.abonado ?? pedido.anticipo_monto)),
     `<div class="f tot"><span>PENDIENTE</span><span>${moneda(pedido.pendiente ?? pedido.saldo)}</span></div>`,
     '<hr>',
-    pedido.fecha_prometida ? `<div class="c sm">Entrega prometida: ${esc(String(pedido.fecha_prometida).slice(0, 10).split('-').reverse().join('/'))}</div>` : '',
-    '<div class="c sm">El saldo se paga al recoger su pedido.</div>',
+    pedido.fecha_prometida ? `<div class="c sm">${esc(pedido.etiqueta_fecha ?? 'Entrega prometida')}: ${esc(String(pedido.fecha_prometida).slice(0, 10).split('-').reverse().join('/'))}</div>` : '',
+    `<div class="c sm">${esc(pedido.saldo_texto ?? 'El saldo se paga al recoger su pedido.')}</div>`,
     '<div class="c sm">Este comprobante no es una factura.</div>',
     '<div class="c b" style="margin-top:4px">¡Gracias por su preferencia!</div>',
     ...Array.from({ length: espacioCorte(sede) }, () => '<div>&nbsp;</div>'),

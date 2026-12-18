@@ -2,7 +2,7 @@
 // anticipos aplicados, pago dividido, ticket. Escribe ventas / venta_lineas / pagos y cierra con la RPC cobrar_venta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent, PenLine, FileImage } from 'lucide-react'
+import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent, PenLine, FileImage, PackagePlus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
 import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
@@ -28,11 +28,13 @@ import ConceptoAbiertoCaja from './ConceptoAbiertoCaja'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil } from './comun'
 import { ticketHtml, imprimirHtml } from './ticket'
+import ModalAnticipo from './ModalAnticipo'
+import { imprimirComprobanteAnticipo } from './anticipoComprobante'
 import { encolarTicket, nuevoUuid, folioProvisional } from '../../../lib/offline/cola'
 import { guardarSnapshot, leerSnapshot } from '../../../lib/offline/almacen'
 
 const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['monedero', 'Monedero del cliente'], ['cortesia', 'Cortesía (sin cobro)']]
-const MOTIVOS = ['Cortesía', 'Promoción', 'Cliente frecuente', 'Otro']
+const MOTIVOS = ['Cortesía', 'Promoción', 'Cliente frecuente', 'Adulto mayor (INAPAM)', 'Otro']
 let _k = 0
 const nuevaClave = () => `l${++_k}`
 
@@ -103,6 +105,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const prodQ = useLeerOffline('cat-productos', 'prp_productos', { sedeCol: false, filtros: { estado: ['activo', 'sin_existencia'], tipo: ['venta', 'por_encargo'] }, orden: { columna: 'nombre' }, limite: 5000 })
   const ofQ = useLeerOffline('cat-ofertas', 'prp_ofertas', { sedeCol: false, filtros: { estado_efectivo: 'activa' }, orden: { columna: 'nombre' }, limite: 300 })
   const antQ = useLeer('anticipos-paciente', 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'pagado', aplicable_en_caja: true }, limite: 20 }, !!paciente?.id)
+  const antCuentaQ = useLeer('anticipos-cuenta', 'prp_anticipos', { sedeCol: false, filtros: { venta_cuenta_id: ventaId, estado: 'pagado' }, limite: 20 }, !!ventaId)
   const monQ = useLeer('monedero-paciente', 'prp_monedero_saldos', { sedeCol: false, filtros: { paciente_id: paciente?.id }, limite: 1 }, !!paciente?.id && navigator.onLine)
   const saldoMonedero = paciente?.id ? Number(monQ.filas[0]?.saldo ?? 0) : 0
   const folioMonedero = paciente?.id ? monQ.filas[0]?.folio ?? null : null
@@ -216,7 +219,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
 
   // ── cálculo ──────────────────────────────────────────────────────────────────────────────────────
   const lineasConGlobal = useMemo(() => (Number(global.valor) > 0 ? repartirDescuentoGlobal(lineas, global.tipo, Number(global.valor)) : lineas), [lineas, global.tipo, global.valor])
-  const anticiposElegidos = antQ.filas.filter(a => anticiposSel.includes(a.id))
+  const anticiposDisp = [...antQ.filas, ...antCuentaQ.filas.filter(a => !antQ.filas.some(x => x.id === a.id))]   // los de este ticket (anticipo dejado antes) y los del cliente
+  const anticiposElegidos = anticiposDisp.filter(a => anticiposSel.includes(a.id))
   const sumaAnticipos = suma(anticiposElegidos.map(a => a.monto))
   const pagosNoAnticipo = pagos.map(p => ({ ...p, monto: Number(p.monto) || 0 }))
   const tot = totalesVenta(lineasConGlobal, { anticipo: sumaAnticipos, pagos: pagosNoAnticipo })
@@ -297,6 +301,31 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     return id
   }
 
+  // los anticipos dejados sobre ESTE ticket se aplican solos al retomarlo para cobrar el saldo
+  useEffect(() => { const ids = antCuentaQ.filas.map(a => a.id); if (ids.length) setAnticiposSel(s => [...new Set([...s, ...ids])]) }, [antCuentaQ.filas.map(a => a.id).join(',')])   // eslint-disable-line react-hooks/exhaustive-deps
+  const [modalAnticipo, setModalAnticipo] = useState(false)
+  function abrirAnticipo() {
+    const e = validar(false); if (e) return toast.error(e)
+    if (!paciente) return toast.error('El anticipo se liga al cliente: elígelo arriba (no aplica a «Cliente general»)')
+    if (!turno) return toast.error('Abre tu turno de caja para cobrar el anticipo')
+    if (!navigator.onLine) return toast.error('Sin internet no se cobran anticipos: espera a tener conexión')
+    if (!(tot.total > 0)) return toast.error('El ticket no tiene importe')
+    setModalAnticipo(true)
+  }
+  async function dejarAnticipo(d) {
+    setOcupado(true)
+    try {
+      const id = await guardarTicket('cuenta_abierta')
+      const r = await rpc('anticipo_dejar_en_ticket', { p_venta: id, p_monto: d.monto, p_metodo: d.metodo, p_fecha_saldo: d.fecha_saldo, p_referencia: d.referencia, p_efectivo_recibido: d.efectivo_recibido })
+      if (r.error) { toast.error(`El ticket quedó guardado como cuenta abierta, pero el anticipo no se cobró: ${textoError(r.error)}`); setModalAnticipo(false); limpiar(); onListo?.(); setOcupado(false); return }
+      toast.success(`Anticipo ${r.data.folio} cobrado · pendiente ${moneda(r.data.pendiente)}`)
+      setModalAnticipo(false)
+      imprimirComprobanteAnticipo({ org: organizacion, sede: sedeActiva, cliente: paciente?.nombre_completo ?? paciente?.nombre, r: r.data, cajero: `${perfil?.nombre ?? ''} ${perfil?.apellidos ?? ''}`.trim(),
+        lineas: lineasConGlobal.map(l => { const c = calcularLinea(l); return { cantidad: l.cantidad, descripcion: l.descripcion, importe: c.importe, caracteristicas: (l.caracteristicas ?? []).map(x => ({ frase: x.tipo_valor === 'numero' ? String(x.frase).replace('{valor}', String(Number(x.valor))) : x.frase })) } }) })
+      limpiar(); onListo?.()
+    } catch (err) { toast.error(textoError(err)) }
+    setOcupado(false)
+  }
   async function cuentaAbierta() {
     const e = validar(false); if (e) return toast.error(e)
     setOcupado(true)
@@ -475,6 +504,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <button type="button" className="cj-tile" onClick={() => setConceptoAb(true)} data-testid="btn-concepto-abierto"><PenLine size={30} /><b>Concepto abierto</b><span>descripción y monto</span></button>
           <button type="button" className={`cj-tile ${panel === 'oferta' ? 'on' : ''}`} onClick={() => abrirCatalogo('oferta')}><Layers size={30} /><b>Paquete / plan</b><span>F5</span></button>
           <button type="button" className="cj-tile" disabled={ocupado} onClick={cuentaAbierta}><Save size={30} /><b>Cuenta abierta</b><span>F6 · cobrar después</span></button>
+          {puedeAltaProd && !bloqueo && <button type="button" className="cj-tile" disabled={ocupado || !navigator.onLine} onClick={() => setAltaProd({ inicial: '' })}><PackagePlus size={30} /><b>Agregar artículo</b><span>alta en esta sucursal</span></button>}
+          <button type="button" className="cj-tile" disabled={ocupado || bloqueo} onClick={abrirAnticipo}><Wallet size={30} /><b>Dejar anticipo</b><span>saldo por cobrar</span></button>
           <button type="button" className={`cj-tile ${panel === 'mas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'mas' ? null : 'mas'))}><Percent size={30} /><b>Atención · factura · descuento</b><span>más opciones</span></button>
         </div>
 
@@ -527,9 +558,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
                   {pinNecesarioGlobal ? <button type="button" className="btn red" style={{ marginLeft: 8 }} onClick={() => setPin({ tipo: 'global', pct: pctGlobalEfectivo, motivo: global.motivo })}>Pedir PIN</button> : global.aut ? <span className="bd v" style={{ marginLeft: 8 }}>Autorizado</span> : null}</div>}
                 <div className="text-muted" style={{ fontSize: 12 }}>{params.descuento_motivo_cerrado ? `Hasta ${maxPctEf} % sin clave; arriba pide la clave de un supervisor. El motivo sale del catálogo.` : `Recepción da hasta ${maxPct} % sin autorización; arriba pide PIN del Administrador. Todo descuento exige motivo.`}</div>
                 <h3 style={{ margin: '10px 0 6px' }}>Anticipo / pago previo aplicado</h3>
-                {!paciente ? <div className="text-muted" style={{ fontSize: 13 }}>Elige al paciente para ver sus anticipos.</div> : antQ.filas.length === 0 ? <div className="text-muted" style={{ fontSize: 13 }}>Sin anticipos pagados.</div> : (
+                {!paciente ? <div className="text-muted" style={{ fontSize: 13 }}>Elige al paciente para ver sus anticipos.</div> : anticiposDisp.length === 0 ? <div className="text-muted" style={{ fontSize: 13 }}>Sin anticipos pagados.</div> : (
                   <table><thead><tr><th>Folio</th><th>Fecha</th><th className="num">Monto</th><th>Aplicar</th></tr></thead>
-                    <tbody>{antQ.filas.map(a => <tr key={a.id}><td>{a.folio}</td><td>{fecha(a.pagado_en)}</td><td className="num">{moneda(a.monto)}</td>
+                    <tbody>{anticiposDisp.map(a => <tr key={a.id}><td>{a.folio}</td><td>{fecha(a.pagado_en)}</td><td className="num">{moneda(a.monto)}</td>
                       <td><input type="checkbox" checked={anticiposSel.includes(a.id)} onChange={e => setAnticiposSel(s => (e.target.checked ? [...s, a.id] : s.filter(x => x !== a.id)))} /></td></tr>)}</tbody></table>)}
                 {anticipoExcede && <div className="text-red" style={{ fontSize: 12.5 }}>El anticipo excede el total del ticket.</div>}
               </div>
@@ -560,6 +591,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
                 <div key={l.clave} className="cj-linea">
                   <div className="cj-linea-fila">
                     <div className="cj-linea-desc">{l.descripcion}<span className="bd m" style={{ marginLeft: 6 }}>{l.concepto_abierto ? `${l.concepto_abierto} especial` : l.tipo}</span>
+                      {l.tipo === 'servicio' && podQ.filas.length > 0 && <div><select aria-label={`Podólogo que atendió: ${l.descripcion}`} title="Podólogo que atendió este servicio" value={l.atendio_id ?? ''} onChange={e => setL(l.clave, { atendio_id: e.target.value || null })} style={{ fontSize: 12, padding: '1px 4px', maxWidth: 220 }}><option value="">Atendió…</option>{podQ.filas.map(pd => <option key={pd.id} value={pd.id}>{nombrePerfil(pd)}</option>)}</select></div>}
                       {plan && <div><button type="button" className="btn o" style={{ padding: '1px 8px', fontSize: 11.5 }} onClick={() => usarPlan(l, plan)}>Usar saldo del plan {plan.folio} ({plan.sesiones_saldo} ses.)</button></div>}</div>
                     <div className="cj-cant">
                       <button type="button" aria-label="Menos" onClick={() => cambiarLinea(l.clave, -1)}><Minus size={16} /></button>
@@ -656,13 +688,14 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         {bloqueo && <div className="text-red" role="alert" style={{ fontSize: 13, fontWeight: 600 }}>{bloqueo}</div>}
       </div>
 
+      {modalAnticipo && <ModalAnticipo cliente={paciente?.nombre_completo ?? paciente?.nombre} total={tot.total} abonado={suma(antCuentaQ.filas.map(x => x.monto))} fechaSaldo={antCuentaQ.filas[0]?.fecha_saldo} ocupado={ocupado} onConfirmar={dejarAnticipo} onClose={() => setModalAnticipo(false)} />}
       <PinModal open={!!pin && pin.tipo !== 'precio' && !params.descuento_motivo_cerrado} tipo="descuento" pctMax={pin?.pct ?? null} motivoInicial={pin?.motivo ?? ''} detalle={{ ticket: ventaId }} onClose={() => setPin(null)}
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success('Descuento autorizado (10 min)') }} />
       {/* clave de supervisor (Etapa 1): descuentos con catálogo cerrado y precio cotizado; deja al autorizador registrado en la línea */}
       <ClaveSupervisorModal open={!!pin && (pin.tipo === 'precio' || params.descuento_motivo_cerrado)} tipo={pin?.tipo === 'precio' ? 'precio' : 'descuento'} pct={pin?.pct ?? null} motivoInicial={pin?.motivo ?? ''}
         autorizadores={params.autorizadores} sedeId={sedeActivaId} onClose={() => setPin(null)}
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else if (pin.tipo === 'precio') setL(pin.clave, { aut_precio: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success(pin.tipo === 'precio' ? 'Precio autorizado (10 min)' : 'Descuento autorizado (10 min)') }} />
-      {altaProd && <AltaProductoCaja inicial={altaProd.inicial} lineas={[...new Set(prodQ.filas.map(x => x.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))}
+      {altaProd && <AltaProductoCaja inicial={altaProd.inicial} sedeId={sedeActivaId} sedeNombre={sedeActiva?.nombre} lineas={[...new Set(prodQ.filas.map(x => x.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))}
         onCerrar={() => setAltaProd(null)}
         onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); agregar({ t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
       {conceptoAb && <ConceptoAbiertoCaja conceptos={conceptos} onCerrar={() => setConceptoAb(false)} onAgregar={agregarConcepto} />}

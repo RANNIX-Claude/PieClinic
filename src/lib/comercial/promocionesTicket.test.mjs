@@ -36,7 +36,7 @@ test('URL del QR', () => {
 })
 
 test('espacio de corte', () => {
-  assert.equal(espacioCorte({}), 6); assert.equal(espacioCorte({ ticket_espacio_corte: 0 }), 0); assert.equal(espacioCorte({ ticket_espacio_corte: 12 }), 12); assert.equal(espacioCorte({ ticket_espacio_corte: 99 }), 6)
+  assert.equal(espacioCorte({}), 10); assert.equal(espacioCorte({ ticket_espacio_corte: 0 }), 0); assert.equal(espacioCorte({ ticket_espacio_corte: 12 }), 12); assert.equal(espacioCorte({ ticket_espacio_corte: 99 }), 10)
 })
 
 test('estado de la campaña', () => {

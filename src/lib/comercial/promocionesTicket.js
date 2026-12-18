@@ -1,6 +1,6 @@
 // Promociones al pie del ticket y destino del QR (migración 334). Lógica pura: se prueba con node --test.
 export const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-export const ESPACIO_CORTE_DEFECTO = 6
+export const ESPACIO_CORTE_DEFECTO = 10
 
 const hhmm = t => String(t ?? '').slice(0, 5)
 const aFecha = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
