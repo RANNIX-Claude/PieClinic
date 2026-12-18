@@ -7,16 +7,44 @@ import { rpc } from '../../../lib/api'
 import { fecha, moneda } from '../../../lib/formato'
 import { suma } from '../../../lib/comercial/dinero'
 import DataTable from '../../../components/ui/DataTable'
+import Modal from '../../../components/ui/Modal'
 import KPICard from '../../../components/ui/KPICard'
 import { useLeer, AvisoError, textoError } from './comun'
 import ModalAnticipo from './ModalAnticipo'
 import { reimprimirComprobanteCuenta } from './anticipoComprobante'
+
+const METODO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
+
+/** Detalle de abonos de una cuenta: cada pago con su folio, fecha, forma de pago y monto. */
+function DetalleAbonos({ fila, onClose }) {
+  const q = useLeer('abonos-cuenta', 'prp_anticipos', { filtros: { venta_cuenta_id: fila.venta_id, estado: 'pagado' }, orden: { columna: 'pagado_en', asc: true } })
+  const total = suma(q.filas.map(a => a.monto))
+  return (
+    <Modal open onClose={onClose} title={`Abonos · ${fila.folio}`}>
+      <div className="text-muted" style={{ marginBottom: 8 }}>{fila.paciente_nombre} · {fila.conceptos}</div>
+      <AvisoError error={q.error} titulo="No se pudieron cargar los abonos" />
+      <table className="tabla" style={{ width: '100%' }}>
+        <thead><tr><th>#</th><th>Fecha</th><th>Folio</th><th>Forma de pago</th><th style={{ textAlign: 'right' }}>Monto</th></tr></thead>
+        <tbody>
+          {q.cargando && <tr><td colSpan={5}>Cargando…</td></tr>}
+          {q.filas.map((a, i) => <tr key={a.id}><td>{i + 1}{i === 0 ? ' (anticipo)' : ''}</td><td>{fecha(a.pagado_en)}</td><td>{a.folio}</td><td>{METODO[a.metodo] ?? a.metodo}</td><td style={{ textAlign: 'right' }}>{moneda(a.monto)}</td></tr>)}
+        </tbody>
+        <tfoot>
+          <tr><td colSpan={4}><b>Total abonado</b></td><td style={{ textAlign: 'right' }}><b>{moneda(total)}</b></td></tr>
+          <tr><td colSpan={4}>Total del ticket</td><td style={{ textAlign: 'right' }}>{moneda(fila.total)}</td></tr>
+          <tr><td colSpan={4}><b>Pendiente</b></td><td style={{ textAlign: 'right' }}><b>{moneda(fila.saldo)}</b></td></tr>
+        </tfoot>
+      </table>
+    </Modal>
+  )
+}
 
 export default function CajaPorCobrar({ turno, onCobrar, onCambio }) {
   const { organizacion, perfil } = useApp()
   const qc = useQueryClient()
   const q = useLeer('por-cobrar', 'prp_por_cobrar', { orden: { columna: 'fecha_saldo', asc: true }, limite: 500 })
   const [abonar, setAbonar] = useState(null)
+  const [verAbonos, setVerAbonos] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const [soloVencidas, setSoloVencidas] = useState(false)
   const filas = soloVencidas ? q.filas.filter(f => f.vencida) : q.filas
@@ -44,6 +72,7 @@ export default function CajaPorCobrar({ turno, onCobrar, onCambio }) {
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         <button className="btn" disabled={!turno} title={turno ? '' : 'Abre tu turno de caja'} onClick={() => onCobrar(f.venta_id)}>Entregar y cobrar saldo</button>
         <button className="btn o" disabled={!turno} onClick={() => setAbonar(f)}>Abonar</button>
+        <button className="btn o" onClick={() => setVerAbonos(f)}>Ver abonos</button>
         <button className="btn o" onClick={() => reimprimirComprobanteCuenta({ org: organizacion, fila: f, cajero: nombreCajero })}>Comprobante</button>
       </div>) },
   ]
@@ -59,6 +88,7 @@ export default function CajaPorCobrar({ turno, onCobrar, onCambio }) {
       <div className="card" style={{ padding: 0 }}>
         <DataTable columnas={columnas} filas={filas} cargando={q.cargando} exportarNombre="por-cobrar" vacio={{ title: 'Nada por cobrar', description: 'Los tickets con anticipo y saldo pendiente aparecen aquí. Se crean con «Dejar anticipo» en Cobro.' }} />
       </div>
+      {verAbonos && <DetalleAbonos fila={verAbonos} onClose={() => setVerAbonos(null)} />}
       {abonar && <ModalAnticipo titulo={`Abonar · ${abonar.folio}`} cliente={abonar.paciente_nombre} total={abonar.total} abonado={abonar.abonado} fechaSaldo={abonar.fecha_saldo} ocupado={ocupado} onConfirmar={confirmarAbono} onClose={() => setAbonar(null)} />}
     </div>
   )
