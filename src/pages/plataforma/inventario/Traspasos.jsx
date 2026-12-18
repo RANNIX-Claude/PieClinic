@@ -23,7 +23,7 @@ import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { colCosto, columnasVisibles } from '../../../lib/plataforma/visibilidadCostos'
 import { useLectura, useProductos, useAccion, msgError, num, qty } from './comun'
 import BuscadorArticulos from './BuscadorArticulos'
-import { agregarPartida, enPartidas, topePartida } from '../../../lib/plataforma/buscarArticulos'
+import { agregarPartida, enPartidas, restante, topePartida } from '../../../lib/plataforma/buscarArticulos'
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
 import RespaldosTraspaso from './RespaldosTraspaso'
@@ -140,6 +140,13 @@ function Editor({ id, sedes, onClose, onVer }) {
   const [f, setF] = useState(null)
   const [cantNueva, setCantNueva] = useState('1')   // piezas que se agregan al elegir un artículo en el buscador
   const buscador = useRef(null)
+  const [ultimo, setUltimo] = useState(null)   // último artículo agregado al paquete: se resalta y se lleva a la vista
+  useEffect(() => {
+    if (!ultimo) return undefined
+    document.getElementById(`trp-l-${ultimo.id}`)?.scrollIntoView({ block: 'nearest' })
+    const t = setTimeout(() => setUltimo(null), 1300)
+    return () => clearTimeout(t)
+  }, [ultimo])
 
   // Estado inicial (nuevo o cargado desde el borrador)
   if (!f && (!id || (existente.filas[0] && !lineasEx.cargando))) {
@@ -162,7 +169,9 @@ function Editor({ id, sedes, onClose, onVer }) {
     const r = agregarPartida(f.lineas, { producto_id: art.producto_id, lote_id: '', cantidad: cant, sku: art.sku, nombre: art.nombre, existencia: art.existencia }, art.existencia)
     if (r.error) { toast.error(r.error); return }
     setF(x => ({ ...x, lineas: r.lineas }))
+    setUltimo({ id: art.producto_id, t: Date.now() })
   }
+  const restantes = art => restante(art.existencia, f.lineas, art.producto_id)
   const enLista = Object.fromEntries(f.lineas.map(l => [l.producto_id, enPartidas(f.lineas, l.producto_id)]))
   // Cambiar el lote de una partida; si ya hay otra del mismo producto y lote, se juntan (no se duplica)
   const cambiarLote = (i, lote) => setF(x => {
@@ -207,38 +216,59 @@ function Editor({ id, sedes, onClose, onVer }) {
     }, enviar ? 'Traspaso enviado: el stock salió del origen' : 'Borrador guardado')
     if (res) onVer(typeof res === 'string' ? res : id)
   }
+  const origenNombre = sedes.find(s => s.id === f.origen)?.nombre
+  const destinoNombre = sedes.find(s => s.id === f.destino)?.nombre
+  const piezas = f.lineas.reduce((s, l) => s + num(l.cantidad), 0)
+  const erroresVisibles = f.lineas.length ? errores : errores.filter(e => !e.startsWith('Agrega al menos'))
   return (
-    <Modal open onClose={onClose} title={id ? 'Editar borrador de traspaso' : 'Nuevo traspaso'} size="wide" cerrarAlClicFuera={false}
+    <Modal open onClose={onClose} title={id ? 'Editar borrador de traspaso' : 'Nuevo traspaso'} size="xl" cerrarAlClicFuera={false}
       footer={<><button className="btn o" onClick={onClose}>Cerrar</button>
         <button className="btn o" disabled={ocupado || errores.length > 0} onClick={() => guardar(false)}>Guardar borrador</button>
-        <button className="btn" disabled={ocupado || errores.length > 0} onClick={() => guardar(true)}>Enviar traspaso</button></>}>
-      <div className="grid2">
+        <button className="btn" disabled={ocupado || errores.length > 0} onClick={() => guardar(true)}>Enviar traspaso{f.lineas.length ? ` (${qty(piezas)} pzas)` : ''}</button></>}>
+      <div className="trp-cab">
         <FormField label="Sucursal origen" as="select" required value={f.origen} onChange={e => setF({ ...f, origen: e.target.value, lineas: [] })} options={sedes.map(s => ({ value: s.id, label: s.nombre }))} disabled={!!id} />
         <FormField label="Sucursal destino" as="select" required value={f.destino} onChange={e => set('destino', e.target.value)} options={sedes.filter(s => s.id !== f.origen).map(s => ({ value: s.id, label: s.nombre }))} disabled={!!id} />
         <FormField label="Fecha estimada de llegada" type="date" value={f.fecha_estimada} onChange={e => set('fecha_estimada', e.target.value)} />
         <FormField label="Transporte" value={f.transporte} onChange={e => set('transporte', e.target.value)} placeholder="Mensajería interna, podólogo itinerante…" />
       </div>
-      <FormField label="Comentarios" as="textarea" value={f.comentarios} onChange={e => set('comentarios', e.target.value)} />
-      <div className="toolbar" style={{ alignItems: 'flex-end' }}>
-        <div style={{ minWidth: 320, flex: 1 }}><BuscadorArticulos ref={buscador} sedeId={f.origen || null} sedeNombre={sedes.find(s => s.id === f.origen)?.nombre} disabled={!f.origen} enLista={enLista} onSeleccionar={agregarArticulo} /></div>
-        <label style={{ fontSize: 12 }} title="Piezas que se agregan al elegir un artículo; después se ajustan en la tabla">Piezas al agregar <input type="number" min="1" step="any" value={cantNueva} onChange={e => setCantNueva(e.target.value)} style={{ width: 80 }} aria-label="Piezas al agregar" /></label>
-        <button className="btn o" onClick={sugerir} disabled={!f.origen || !f.destino || f.origen === f.destino} title="Productos del destino por debajo del mínimo que el origen puede surtir">Sugerir según mínimos del destino</button>
+      <div className="trp-cols">
+        {/* IZQUIERDA: se elige lo que hay en el origen */}
+        <section className="trp-izq" aria-label="Artículos disponibles en el origen">
+          <div className="trp-tit">1 · Elige los artículos <small>{origenNombre ? `con existencia en ${origenNombre}` : 'del origen'} · clic o ↑↓ + Enter; cada clic suma piezas</small></div>
+          <div className="trp-herr">
+            <label title="Piezas que se suman al paquete en cada clic; después se ajustan a la derecha">Piezas por clic <input type="number" min="1" step="any" value={cantNueva} onChange={e => setCantNueva(e.target.value)} aria-label="Piezas al agregar" /></label>
+            <button className="btn o sm" onClick={sugerir} disabled={!f.origen || !f.destino || f.origen === f.destino} title="Productos del destino por debajo del mínimo que el origen puede surtir">Sugerir según mínimos del destino</button>
+          </div>
+          <BuscadorArticulos ref={buscador} modo="panel" sedeId={f.origen || null} sedeNombre={origenNombre} disabled={!f.origen} enLista={enLista} restantes={restantes} onSeleccionar={agregarArticulo} />
+        </section>
+        {/* DERECHA: el paquete que se va a enviar, como un ticket que se va llenando */}
+        <section className="trp-der" aria-label="Paquete a enviar">
+          <div className="trp-tit">2 · Paquete a enviar <small>{origenNombre && destinoNombre ? `${origenNombre} → ${destinoNombre}` : 'elige origen y destino'}</small></div>
+          <div className="trp-ticket" data-testid="paquete">
+            {f.lineas.length === 0 && <div className="trp-vacio">El paquete está vacío.<br />Elige artículos de la lista de la izquierda y se irán sumando aquí.</div>}
+            {f.lineas.map((l, i) => { const d = filaDest(l.producto_id); const tope = topePartida(f.lineas, i, exOrigen(l.producto_id)); const lts = lotesDe(l.producto_id); return (
+              <div key={`${l.producto_id}|${l.lote_id || ''}`} id={`trp-l-${l.producto_id}`} className={`trp-linea${ultimo?.id === l.producto_id ? ' nuevo' : ''}`}>
+                <div className="trp-n">{i + 1}</div>
+                <div className="trp-info">
+                  <div className="trp-nombre">{mapa[l.producto_id]?.nombre ?? l.nombre}</div>
+                  <div className="trp-sub">{mapa[l.producto_id]?.sku ?? l.sku} · Origen {qty(exOrigen(l.producto_id))}{d ? ` · Destino ${qty(d.existencia)} (mín. ${qty(d.minimo)})` : ''}</div>
+                  {lts.length > 0
+                    ? <select value={l.lote_id || ''} onChange={e => cambiarLote(i, e.target.value)} aria-label="Lote"><option value="">Sin lote</option>{lts.map(x => <option key={x.id} value={x.id}>{x.numero_lote ?? 'sin núm.'} · {qty(x.existencia)} · {x.caducidad ? fecha(x.caducidad) : 's/c'}</option>)}</select>
+                    : l.lote_id ? <div className="trp-sub">Lote {lotes.filas.find(x => x.id === l.lote_id)?.numero_lote ?? '—'}</div> : null}
+                </div>
+                <div className="trp-cant">
+                  <button type="button" className="btn o sm" aria-label="Una pieza menos" disabled={num(l.cantidad) <= 1} onClick={() => cambiarCantidad(i, String(num(l.cantidad) - 1))}>−</button>
+                  <input type="number" min="0" max={tope} step="any" value={l.cantidad} aria-label="Cantidad a enviar" onChange={e => cambiarCantidad(i, e.target.value)} />
+                  <button type="button" className="btn o sm" aria-label="Una pieza más" disabled={num(l.cantidad) >= tope} onClick={() => cambiarCantidad(i, String(num(l.cantidad) + 1))}>+</button>
+                </div>
+                <button type="button" className="btn o sm" aria-label="Quitar del paquete" onClick={() => setF(x => ({ ...x, lineas: x.lineas.filter((_, j) => j !== i) }))}>✕</button>
+              </div>) })}
+          </div>
+          <div className="trp-tot"><span><b>{f.lineas.length}</b> {f.lineas.length === 1 ? 'partida' : 'partidas'}</span><span><b>{qty(piezas)}</b> {piezas === 1 ? 'pieza' : 'piezas'}</span>{verCostos && <span>Costo (prom.) <b>{moneda(costo)}</b></span>}</div>
+          <input className="trp-coment" value={f.comentarios} onChange={e => set('comentarios', e.target.value)} placeholder="Comentarios (opcional)" aria-label="Comentarios" />
+          {erroresVisibles.length > 0 && <ul className="trp-err">{erroresVisibles.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+        </section>
       </div>
-      <div className="tabla-wrap"><table>
-        <thead><tr><th>SKU</th><th>Producto</th><th>Lote</th><th style={{ textAlign: 'right' }}>Origen</th><th style={{ textAlign: 'right' }}>Destino</th><th style={{ textAlign: 'right' }}>Mín. destino</th><th style={{ textAlign: 'right' }}>Cant. a enviar</th><th /></tr></thead>
-        <tbody>
-          {f.lineas.length === 0 && <tr><td colSpan={8} style={{ color: 'var(--muted)', textAlign: 'center', padding: 14 }}>Sin partidas</td></tr>}
-          {f.lineas.map((l, i) => { const d = filaDest(l.producto_id); return (
-            <tr key={i}><td>{mapa[l.producto_id]?.sku ?? l.sku}</td><td>{mapa[l.producto_id]?.nombre ?? l.nombre}</td>
-              <td>{lotesDe(l.producto_id).length > 0
-                ? <select value={l.lote_id || ''} onChange={e => cambiarLote(i, e.target.value)} aria-label="Lote"><option value="">Sin lote</option>{lotesDe(l.producto_id).map(x => <option key={x.id} value={x.id}>{x.numero_lote ?? 'sin núm.'} · {qty(x.existencia)} · {x.caducidad ? fecha(x.caducidad) : 's/c'}</option>)}</select>
-                : l.lote_id ? lotes.filas.find(x => x.id === l.lote_id)?.numero_lote ?? '—' : '—'}</td>
-              <td style={{ textAlign: 'right' }}>{qty(exOrigen(l.producto_id))}</td><td style={{ textAlign: 'right' }}>{d ? qty(d.existencia) : '—'}</td><td style={{ textAlign: 'right' }}>{d ? qty(d.minimo) : '—'}</td>
-              <td style={{ textAlign: 'right' }}><input type="number" min="0" max={topePartida(f.lineas, i, exOrigen(l.producto_id))} step="any" value={l.cantidad} style={{ width: 90 }} onChange={e => cambiarCantidad(i, e.target.value)} /></td>
-              <td><button className="btn o sm" onClick={() => setF(x => ({ ...x, lineas: x.lineas.filter((_, j) => j !== i) }))}>✕</button></td></tr>) })}
-        </tbody></table></div>
-      <div style={{ marginTop: 8, fontSize: 13 }}><b>Partidas {f.lineas.length}</b> · Unidades {qty(f.lineas.reduce((s, l) => s + num(l.cantidad), 0))}{verCostos && <> · Costo del traspaso (a costo promedio) <b>{moneda(costo)}</b></>}</div>
-      {errores.length > 0 && <ul style={{ color: 'var(--red)', fontSize: 12, margin: '6px 0 0 16px' }}>{errores.map((e, i) => <li key={i}>{e}</li>)}</ul>}
     </Modal>
   )
 }

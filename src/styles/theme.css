@@ -315,6 +315,45 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
   box-shadow: 0 20px 60px rgba(0,0,0,.3);
 }
 .modal-box.wide { max-width: 1000px; }
+/* xl: alto fijo, el cuerpo no se desplaza (lo hacen los paneles de adentro); en pantallas angostas vuelve a desplazarse completo */
+.modal-box.xl { max-width: min(1260px, 97vw); height: min(92vh, 880px); display: flex; flex-direction: column; overflow: hidden; }
+.modal-box.xl .modal-head { position: static; }
+.modal-box.xl .modal-body { flex: 1; min-height: 0; overflow: hidden; gap: 12px; padding-top: 14px; padding-bottom: 12px; }
+.modal-box.xl .modal-foot { flex: 0 0 auto; }
+
+/* Traspaso: a la izquierda se elige, a la derecha cae el paquete (como un ticket) */
+.trp-cab { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.trp-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+.trp-izq, .trp-der { min-height: 0; display: flex; flex-direction: column; }
+.trp-tit { font-weight: 800; font-size: 14px; margin-bottom: 8px; }
+.trp-tit small { font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 6px; }
+.trp-herr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; }
+.trp-herr input { width: 64px; }
+.trp-ticket { flex: 1; min-height: 0; overflow-y: auto; border: 1px dashed var(--border); border-radius: 8px; background: var(--white); }
+.trp-vacio { padding: 36px 16px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.trp-linea { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px dashed var(--border); }
+.trp-linea:last-child { border-bottom: 0; }
+.trp-linea.nuevo { animation: trpNuevo 1.3s ease-out; }
+@keyframes trpNuevo { from { background: #fff1b8; } to { background: transparent; } }
+.trp-n { flex: 0 0 22px; height: 22px; border-radius: 11px; background: var(--accent, #6b4fa0); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.trp-info { flex: 1; min-width: 0; }
+.trp-nombre { font-size: 13px; font-weight: 700; line-height: 1.25; }
+.trp-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.trp-info select { margin-top: 4px; max-width: 100%; font-size: 12px; }
+.trp-cant { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.trp-cant input { width: 58px; text-align: center; }
+.trp-tot { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; padding: 10px 4px 6px; font-size: 14px; }
+.trp-tot b { font-size: 18px; }
+.trp-coment { width: 100%; margin-top: 2px; }
+.trp-err { color: var(--red); font-size: 12px; margin: 6px 0 0 16px; }
+@media (max-width: 900px) {
+  .modal-box.xl { height: auto; max-height: 94vh; overflow-y: auto; }
+  .modal-box.xl .modal-body { overflow: visible; }
+  .trp-cab { grid-template-columns: 1fr 1fr; }
+  .trp-cols { grid-template-columns: 1fr; }
+  .trp-izq { min-height: 340px; }
+  .trp-ticket { min-height: 200px; max-height: 50vh; }
+}
 
 .modal-head {
   display: flex;

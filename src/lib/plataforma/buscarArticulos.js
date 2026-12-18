@@ -4,6 +4,7 @@
 export const MIN_CARACTERES = 2
 export const DEBOUNCE_MS = 300
 export const MAX_VISIBLES = 20
+export const MAX_PANEL = 50   // el panel fijo del traspaso muestra hasta 50 (el servidor topa en 50)
 
 /** Minúsculas y sin acentos (igual que piefirme.norm_busqueda en el servidor). */
 export const normalizarBusqueda = t => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ñ/g, 'n').trim()
