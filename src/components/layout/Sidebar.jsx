@@ -44,7 +44,7 @@ export default function Sidebar() {
         <div key={g.grupo}>
           {colapsado
             ? <div style={{ height: 1, background: 'var(--border)', margin: '8px 10px' }} />
-            : <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', letterSpacing: '.08em', padding: '12px 16px 4px' }}>{g.grupo}</div>}
+            : <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--accent-dark)', letterSpacing: '.06em', padding: '16px 16px 6px' }}>{g.grupo}</div>}
           {g.items.map(i => <EnlaceMenu key={i.path + i.label} item={i} colapsado={colapsado} />)}
         </div>
       ))}
