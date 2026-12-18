@@ -10,3 +10,6 @@ export function cssAncho(css80, ancho) {
     .replace('.tot{font-size:16px', '.tot{font-size:14px').replace('.folio{text-align:center;font-size:15px', '.folio{text-align:center;font-size:13px').replace('width:30mm;height:30mm', 'width:28mm;height:28mm')
     .replace('.logo{display:block;margin:2px auto 4px;max-width:34mm', '.logo{display:block;margin:2px auto 4px;max-width:30mm') + '@media screen{body{margin:0 auto}}'
 }
+
+/** Nombre del producto para el papel: quita las notas «(Clave P/S 42241806)» / «(Clave SAT …)» que el catálogo trae en el nombre (son para facturar, no para el cliente). El catálogo no cambia. */
+export const nombreParaTicket = txt => String(txt ?? '').replace(/\s*\((?:clave|Clave)[^)]*\)/gi, '').replace(/\s{2,}/g, ' ').trim()

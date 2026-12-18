@@ -3,7 +3,7 @@
 // (con nombre; si todavía no se envía o no se recibe, queda la raya para el nombre), las piezas con SKU y variante, el total y las firmas, y el QR del folio
 // que la sucursal destino escanea en Traspasos para abrirlo y darle «Recibir».
 
-import { cssAncho } from '../comercial/anchoTicket.js'
+import { cssAncho, nombreParaTicket } from '../comercial/anchoTicket.js'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const n = v => { const x = Number(v ?? 0); return Number.isInteger(x) ? String(x) : x.toFixed(2) }
@@ -37,7 +37,7 @@ export function ticketTraspasoHtml({ org, tr, lineas = [], mapa = {}, personas =
     const p = mapa[l.producto_id] ?? {}
     const variante = [p.modelo && `Mod. ${p.modelo}`, p.color, p.talla && `T. ${p.talla}`].filter(Boolean).join(' · ')
     const dif = recibido && l.cantidad_recibida != null && Number(l.cantidad_recibida) !== Number(l.cantidad_enviada) ? `<div class="det b">Recibidas: ${n(l.cantidad_recibida)}</div>` : ''
-    return `${fila(`${i + 1}. ${p.nombre ?? 'Producto'}`, n(l.cantidad_enviada))}<div class="det">${esc(p.sku ?? '')}${variante ? ` · ${esc(variante)}` : ''}</div>${dif}`
+    return `${fila(`${i + 1}. ${nombreParaTicket(p.nombre) || 'Producto'}`, n(l.cantidad_enviada))}<div class="det">${esc(p.sku ?? '')}${variante ? ` · ${esc(variante)}` : ''}</div>${dif}`
   }).join('')
   const cuerpo = [
     logo ? `<img class="logo" src="${esc(logo)}" alt="">` : '',

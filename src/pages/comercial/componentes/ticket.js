@@ -1,6 +1,6 @@
 // Ticket imprimible de 80 mm (y corte de caja). Se arma como HTML y se imprime en una ventana aparte.
 import { moneda, fechaHora } from '../../../lib/formato'
-import { anchoDeSede, cssAncho } from '../../../lib/comercial/anchoTicket'
+import { anchoDeSede, cssAncho, nombreParaTicket } from '../../../lib/comercial/anchoTicket'
 import { espacioCorte } from '../../../lib/comercial/promocionesTicket'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -45,7 +45,7 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
     '<hr>',
     ...lineas.map(l => {
       const cant = Number(l.cantidad)
-      return `${fila(l.descripcion ?? '', moneda(l.importe_bruto).replace('$', ''))}${cant !== 1 ? `<div class="det">${cant} × ${moneda(l.precio_unitario).replace('$', '')}</div>` : ''}${l.atendio_nombre && l.tipo === 'servicio' ? `<div class="det">Atendió: ${esc(l.atendio_nombre)}</div>` : ''}${Number(l.descuento) > 0 ? fila('  descuento', '-' + moneda(l.descuento).replace('$', '')) : ''}`
+      return `${fila(nombreParaTicket(l.descripcion), moneda(l.importe_bruto).replace('$', ''))}${cant !== 1 ? `<div class="det">${cant} × ${moneda(l.precio_unitario).replace('$', '')}</div>` : ''}${l.atendio_nombre && l.tipo === 'servicio' ? `<div class="det">Atendió: ${esc(l.atendio_nombre)}</div>` : ''}${Number(l.descuento) > 0 ? fila('  descuento', '-' + moneda(l.descuento).replace('$', '')) : ''}`
     }),
     '<hr>',
     fila('Subtotal', moneda(venta.subtotal)),
@@ -89,7 +89,7 @@ export function comprobanteAbonoHtml({ org, sede, pedido, lineas = [], abono, ca
     `<div class="sm b">${pedido.tipo_etiqueta ? 'Ticket' : 'Pedido'}: ${esc(pedido.folio ?? '')}</div>`,
     copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
     '<hr>',
-    ...lineas.map(l => `${fila(`${Number(l.cantidad)} × ${l.descripcion ?? ''}`, moneda(l.importe).replace('$', ''))}${parametros(l) ? `<div class="det">${esc(parametros(l))}</div>` : ''}`),
+    ...lineas.map(l => `${fila(`${Number(l.cantidad)} × ${nombreParaTicket(l.descripcion)}`, moneda(l.importe).replace('$', ''))}${parametros(l) ? `<div class="det">${esc(parametros(l))}</div>` : ''}`),
     '<hr>',
     `<div class="f tot"><span>TOTAL</span><span>${moneda(pedido.total)}</span></div>`,
     fila(`Este abono (${ETQ_METODO[abono.metodo] ?? abono.metodo})`, moneda(abono.monto), true),
@@ -130,7 +130,7 @@ export function devolucionHtml({ org, sede, dev, logo, copia, soloMonedero = fal
     copia ? `<div class="copia">${esc(copia)} — NO ES ORIGINAL</div>` : '',
     '<hr>',
     ...(soloMonedero ? [] : [
-      ...(dev.detalle ?? []).map(x => `${fila(`${Number(x.cantidad)} × ${x.descripcion ?? ''}`, moneda(x.monto).replace('$', ''))}${x.reingresa ? '<div class="det">La pieza regresó al inventario</div>' : ''}`),
+      ...(dev.detalle ?? []).map(x => `${fila(`${Number(x.cantidad)} × ${nombreParaTicket(x.descripcion)}`, moneda(x.monto).replace('$', ''))}${x.reingresa ? '<div class="det">La pieza regresó al inventario</div>' : ''}`),
       '<hr>',
       `<div class="f tot"><span>DEVUELTO</span><span>${moneda(dev.monto_total)}</span></div>`,
       mon > 0 ? fila('A monedero del cliente', moneda(mon)) : '',
