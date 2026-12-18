@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Lock, Unlock } from 'lucide-react'
+import { Lock, Unlock, ShoppingCart, Receipt, HandCoins, PackageSearch, Calculator } from 'lucide-react'
+
+const conIcono = (Icono, texto) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icono size={16} aria-hidden />{texto}</span>
 import toast from 'react-hot-toast'
 import { useApp } from '../../context/AppContext'
 import { usePermiso } from '../../lib/permisos'
@@ -78,7 +80,7 @@ export default function Caja() {
           {turno && <span className="bd v"><Unlock size={12} style={{ verticalAlign: -1 }} /> Turno abierto</span>}</div>
         {sedeActivaId && <CajaOffline />}
         {sedeActivaId && turno && puedeCobrar && <CajaCajon sedeId={sedeActivaId} turno={turno} deshabilitado={soloLectura || !navigator.onLine} />}
-        {sedeActivaId && <Tabs items={[{ id: 'cobro', label: 'Cobro' }, { id: 'tickets', label: 'Tickets del día' }, { id: 'porcobrar', label: 'Por cobrar' }, { id: 'pedidos', label: 'Pedidos' }, { id: 'corte', label: 'Corte de turno' }]} value={tab} onChange={cambiarTab} />}
+        {sedeActivaId && <Tabs items={[{ id: 'cobro', label: conIcono(ShoppingCart, 'Cobro') }, { id: 'tickets', label: conIcono(Receipt, 'Tickets del día') }, { id: 'porcobrar', label: conIcono(HandCoins, 'Por cobrar') }, { id: 'pedidos', label: conIcono(PackageSearch, 'Pedidos') }, { id: 'corte', label: conIcono(Calculator, 'Corte de turno') }]} value={tab} onChange={cambiarTab} />}
       </div>
       {!sedeActivaId ? (
         <div className="card" style={{ textAlign: 'center', padding: 30 }}>Caja opera por sede. Elige una sede en el selector del encabezado{sedes.length ? '' : ' (no tienes sedes asignadas)'}.</div>
