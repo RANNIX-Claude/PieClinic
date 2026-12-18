@@ -720,7 +720,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           </div>
         </div>
 
-        <EncabezadoPaso n={4} Icono={Banknote} color="#1d7a3a" style={{ margin: '2px 0 4px' }}>Cobrar</EncabezadoPaso>
+        <EncabezadoPaso n={4} Icono={Banknote} color="#2b6cb0" style={{ margin: '2px 0 4px' }}>Cobrar</EncabezadoPaso>
         <button type="button" className="cj-cobrar" disabled={ocupado || !turno || !!bloqueo} onClick={() => cobrar(true)} title={bloqueo || (!turno ? 'Abre tu turno de caja' : '')}>
           <Printer size={26} /> COBRAR E IMPRIMIR · {moneda(tot.a_cobrar)} <span>(F9)</span>
         </button>
