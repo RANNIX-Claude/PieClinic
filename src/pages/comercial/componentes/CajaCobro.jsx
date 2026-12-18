@@ -78,8 +78,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [panel, setPanel] = useState(null)       // 'citas' | 'mas' | null
   const [abiertas, setAbiertas] = useState(() => new Set())  // líneas con el detalle de precio/descuento abierto
   const buscaRef = useRef(null)
-  const [altaProd, setAltaProd] = useState(null)   // { inicial } = ventana «Dar de alta producto» abierta (solo Administración y encargada)
-  const puedeAltaProd = rol === 'administrador' || rol === 'encargado'
+  const [altaProd, setAltaProd] = useState(null)   // { inicial } = ventana «Dar de alta producto» abierta (Administración, encargada y operario)
+  const puedeAltaProd = ['administrador', 'encargado', 'operario'].includes(rol)
   const clienteRef = useRef(null)   // paso 1: el cursor empieza aquí en cada ticket nuevo
   useEffect(() => {
     if (!sedeActivaId) return
