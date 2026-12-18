@@ -76,6 +76,16 @@ try {
   console.log("5. Recibir partida por partida");
   const rl = await q("select id, cantidad_enviada::float c from piefirme.traspaso_lineas where traspaso_id = $1 order by cantidad_enviada desc", [T]);
   prueba("la operaria no recibe", !!(await como("r2@g.com", "traspaso_recibir", [T, JSON.stringify(rl.map(x => ({ linea_id: x.id, cantidad_recibida: x.c })))])).error);
+  // 494: quien empacó o envió el traspaso no lo recibe, aunque sea administrador (con acceso a todas las sedes)
+  await q("select set_config('app.c_rpc', 'on', true)");
+  const enviadorOrig = (await q("select enviado_por from piefirme.traspasos where id = $1", [T]))[0].enviado_por;
+  await q("update piefirme.traspasos set enviado_por = $1 where id = $2", [ids["m@g.com"], T]);
+  await q("select set_config('app.c_rpc', 'off', true)");
+  const propio = await como("m@g.com", "traspaso_recibir", [T, JSON.stringify(rl.map(x => ({ linea_id: x.id, cantidad_recibida: x.c })))]);
+  prueba("quien envió (administrador) no recibe su propio traspaso", /no puede recibirlo/.test(propio.error ?? ""), propio.error);
+  await q("select set_config('app.c_rpc', 'on', true)");
+  await q("update piefirme.traspasos set enviado_por = $1 where id = $2", [enviadorOrig, T]);
+  await q("select set_config('app.c_rpc', 'off', true)");
   prueba("no se recibe sin palomear todas las partidas", /faltan partidas/.test((await como("r1@g.com", "traspaso_recibir", [T, JSON.stringify([{ linea_id: rl[0].id, cantidad_recibida: rl[0].c }])])).error ?? ""));
   prueba("si llega menos, el motivo es obligatorio", /motivo/.test((await como("r1@g.com", "traspaso_recibir", [T, JSON.stringify(rl.map((x, i) => ({ linea_id: x.id, cantidad_recibida: i === 0 ? x.c - 2 : x.c })))])).error ?? ""));
   const rec = await como("r1@g.com", "traspaso_recibir", [T, JSON.stringify(rl.map((x, i) => ({ linea_id: x.id, cantidad_recibida: i === 0 ? x.c - 2 : x.c, motivo: i === 0 ? "Llegaron 2 piezas menos en la caja" : null })))]);
