@@ -86,7 +86,27 @@ export default function Traspasos() {
   const [camara, setCamara] = useState(false)
   const [errCam, setErrCam] = useState('')
   const t = useLectura('traspasos', 'prp_traspasos', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 1000 })
-  const filas = useMemo(() => filtrarVista(t.filas, vista).filter(f => !mes || (f.created_at ?? '').startsWith(mes)).map(f => ({ ...f, estadoTxt: ESTADOS[f.estado] ?? f.estado })), [t.filas, mes, vista])
+  // los artículos de cada traspaso, para verlos en la lista sin abrirlo
+  const { mapa: mapaProd } = useProductos()
+  const lineasTodas = useLectura('traspasos-lineas-lista', 'prp_traspaso_lineas', { sedeCol: false, limite: 5000 })
+  // quién preparó cada paquete: quien lo empacó o, si no, quien lo creó/solicitó
+  const quienPrepara = f => f.empacado_por || f.solicito_id || f.solicitado_por || null
+  const idsPrep = useMemo(() => [...new Set(t.filas.map(quienPrepara).filter(Boolean))].sort().join(','), [t.filas])
+  const [nombresPrep, setNombresPrep] = useState({})
+  useEffect(() => {
+    if (!idsPrep) return undefined
+    let vivo = true
+    leer('perfiles', { sedeCol: false, filtros: { id: idsPrep.split(',') }, columnas: 'id,nombre,apellidos', limite: 1000 }).then(({ data }) => {
+      if (vivo) setNombresPrep(Object.fromEntries((data ?? []).map(x => [x.id, [x.nombre, x.apellidos].filter(Boolean).join(' ')])))
+    })
+    return () => { vivo = false }
+  }, [idsPrep])
+  const articulosDe = useMemo(() => {
+    const m = {}
+    for (const l of lineasTodas.filas) (m[l.traspaso_id] ??= []).push({ n: mapaProd[l.producto_id]?.nombre ?? '—', sku: mapaProd[l.producto_id]?.sku ?? '', q: num(l.cantidad_enviada) })
+    return m
+  }, [lineasTodas.filas, mapaProd])
+  const filas = useMemo(() => filtrarVista(t.filas, vista).filter(f => !mes || (f.created_at ?? '').startsWith(mes)).map(f => ({ ...f, estadoTxt: ESTADOS[f.estado] ?? f.estado, preparoTxt: nombresPrep[quienPrepara(f)] ?? '', articulosTxt: (articulosDe[f.id] ?? []).map(a => `${a.q} ${a.n} ${a.sku}`).join(' · ') })), [t.filas, mes, vista, articulosDe, nombresPrep])
   const k = useMemo(() => ({
     solic: t.filas.filter(f => f.estado === 'solicitado').length, aut: t.filas.filter(f => f.estado === 'autorizado').length, borr: t.filas.filter(f => f.estado === 'borrador').length, trans: t.filas.filter(f => f.estado === 'enviado').length,
     dif: t.filas.filter(f => f.estado === 'recibido_con_diferencias').length, valorTrans: t.filas.filter(f => f.estado === 'enviado').reduce((s, f) => s + num(f.valor_total), 0),
@@ -94,13 +114,21 @@ export default function Traspasos() {
   }), [t.filas])
   const cols = columnasVisibles([
     { key: 'folio', label: 'Folio', render: f => <b>{f.folio}</b> },
-    { key: 'created_at', label: 'Fecha', render: f => fecha((f.fecha_envio ?? f.created_at ?? '').slice(0, 10)), valor: f => f.created_at },
+    { key: 'created_at', label: 'Fecha de registro', render: f => (f.created_at ? fechaHora(f.created_at) : '—'), valor: f => f.created_at },
+    { key: 'preparoTxt', label: 'Lo preparó', render: f => f.preparoTxt || '—' },
+    { key: 'entrega', label: 'Fecha de entrega', render: f => (f.recibido_en ? fechaHora(f.recibido_en) : f.fecha_estimada ? <span style={{ color: 'var(--muted)' }} title="Fecha estimada de llegada; aún no se recibe">{fecha(f.fecha_estimada)} (est.)</span> : '—'), valor: f => f.recibido_en ?? f.fecha_estimada ?? '' },
     { key: 'fecha_requerida', label: 'Requerido para', render: f => (f.fecha_requerida ? fecha(f.fecha_requerida) : '—'), valor: f => f.fecha_requerida ?? '' },
     { key: 'sede_origen', label: 'Origen', filtro: true }, { key: 'sede_destino', label: 'Destino', filtro: true },
+    { key: 'articulosTxt', label: 'Artículos', render: f => {
+      const a = articulosDe[f.id] ?? []
+      if (!a.length) return lineasTodas.cargando ? '…' : '—'
+      return <div style={{ minWidth: 240, maxWidth: 420, fontSize: 12.5, lineHeight: 1.35 }} title={a.map(x => `${qty(x.q)} × ${x.n}`).join('\n')}>
+        {a.slice(0, 4).map((x, i) => <div key={i}><b>{qty(x.q)}</b> × {x.n}</div>)}
+        {a.length > 4 && <div style={{ color: 'var(--muted)' }}>+ {a.length - 4} artículo(s) más</div>}
+      </div> } },
     { key: 'partidas', label: 'Partidas', align: 'right' }, { key: 'unidades', label: 'Unidades', align: 'right', render: f => qty(f.unidades) },
     colCosto({ key: 'valor_total', label: 'Valor (costo prom.)', align: 'right', render: f => moneda(f.valor_total) }),
     { key: 'estadoTxt', label: 'Estado', filtro: true, render: f => <><StatusBadge estado={f.estado} label={ESTADOS[f.estado]} variante={f.estado === 'enviado' ? 'b' : undefined} />{num(f.partidas_con_diferencia) > 0 && <span className="bd r" style={{ marginLeft: 4 }}>{f.partidas_con_diferencia} dif.</span>}</> },
-    { key: 'recibido_en', label: 'Recibido', render: f => (f.recibido_en ? fechaHora(f.recibido_en) : '—') },
   ], verCostos)
   return (
     <div className="pagina">
@@ -278,7 +306,7 @@ function Detalle({ id, sedes, onClose, onEditar, onEliminado }) {
   const { mapa } = useProductos()
   const { correr, ocupado } = useAccion()
   const { confirmar, dialogo } = useConfirmacion()
-  const { rol } = useApp()
+  const { rol, sedeActivaId } = useApp()
   const puedeOperar = usePermiso('inventario.operar') && rol !== 'operario'   // encargada de la sucursal y Administración
   const esAdmin = usePermiso('inventario.autorizar')
   const autoriza = rol === 'administrador' || rol === 'supervisor'
@@ -308,6 +336,7 @@ function Detalle({ id, sedes, onClose, onEditar, onEliminado }) {
         : tr.estado === 'cancelado' ? 'Se borra el registro, sus partidas y su historial. No se puede deshacer.'
         : 'Se borra el registro, sus partidas y su historial. No ha movido inventario. No se puede deshacer.' })
     if (m && await correr(() => rpc('traspaso_eliminar', { p_traspaso: id, p_motivo: m }), 'Traspaso eliminado')) { onEliminado?.(); onClose() } }
+  const esDestino = !!sedeActivaId && sedeActivaId === tr.sede_destino_id   // solo quien trabaja en la sucursal destino recibe y firma; quien envió no se recibe a sí mismo
   const puedeCancelar = (tr.estado === 'borrador' && puedeOperar) || (rechazo && (puedeOperar || autoriza)) || (tr.estado === 'solicitado' && tr.es_mia) || (tr.estado === 'enviado' && esAdmin)
   return (
     <Modal open onClose={onClose} title={`Traspaso ${tr.folio}`} size="wide"
@@ -320,7 +349,8 @@ function Detalle({ id, sedes, onClose, onEditar, onEliminado }) {
         {tr.estado === 'solicitado' && autoriza && <button className="btn" disabled={ocupado} onClick={autorizar}><ShieldCheck size={14} style={{ verticalAlign: -3 }} /> Autorizar</button>}
         {tr.estado === 'autorizado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={atender}>Empacar</button>}
         {tr.estado === 'borrador' && puedeOperar && <><button className="btn o" onClick={onEditar}>Editar</button><button className="btn" disabled={ocupado} onClick={() => setEnviando(true)}>Enviar</button></>}
-        {tr.estado === 'enviado' && puedeOperar && <button className="btn" disabled={ocupado} onClick={() => setRecibiendo(true)}>Recibir en destino</button>}
+        {tr.estado === 'enviado' && puedeOperar && esDestino && <button className="btn" disabled={ocupado} onClick={() => setRecibiendo(true)}>Recibir en destino</button>}
+        {tr.estado === 'enviado' && puedeOperar && !esDestino && <span style={{ fontSize: 12, color: 'var(--muted)', alignSelf: 'center', maxWidth: 360 }}>En tránsito: lo recibe y firma {tr.sede_destino}, desde su sucursal. Aquí solo se consulta.</span>}
         {puedeEliminar && <button className="btn red o" disabled={ocupado} onClick={eliminar}>Eliminar</button>}
         {puedeCancelar && <button className="btn red" disabled={ocupado} onClick={cancelar}>{rechazo ? (tr.es_mia && !autoriza && !puedeOperar ? 'Retirar solicitud' : 'Rechazar') : 'Cancelar'}</button>}
       </>}>
