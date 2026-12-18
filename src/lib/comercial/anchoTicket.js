@@ -8,5 +8,5 @@ export function cssAncho(css80, ancho) {
     .replace('@page{size:80mm auto;margin:2mm}', '@page{size:58mm auto;margin:0}').replace('width:72mm;margin:0 auto', 'width:46mm;margin:0')
     .replace('font:11.5px/1.4', 'font:10px/1.35').replace('.nom{font-size:14px', '.nom{font-size:12px').replace('.sm{font-size:10.5px}', '.sm{font-size:9.5px}').replace('.det{font-size:10.5px', '.det{font-size:9.5px')
     .replace('.tot{font-size:16px', '.tot{font-size:14px').replace('.folio{text-align:center;font-size:15px', '.folio{text-align:center;font-size:13px').replace('width:30mm;height:30mm', 'width:28mm;height:28mm')
-    .replace('.logo{display:block;margin:2px auto 4px;max-width:34mm', '.logo{display:block;margin:2px auto 4px;max-width:30mm')
+    .replace('.logo{display:block;margin:2px auto 4px;max-width:34mm', '.logo{display:block;margin:2px auto 4px;max-width:30mm') + '@media screen{body{margin:0 auto}}'
 }

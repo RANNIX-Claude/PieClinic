@@ -9,5 +9,5 @@ test('ancho por sucursal: 80 por omisión, 58 si se configura', () => {
 test('cssAncho: 80 no cambia; 58 angosta hoja y cuerpo', () => {
   assert.equal(cssAncho(CSS, 80), CSS)
   const c = cssAncho(CSS, 58)
-  assert.ok(c.includes('size:58mm') && c.includes('width:46mm;margin:0') && !c.includes('72mm') && c.includes('width:28mm'))
+  assert.ok(c.includes('size:58mm') && c.includes('width:46mm;margin:0') && !c.includes('72mm') && c.includes('width:28mm') && c.includes('@media screen{body{margin:0 auto}}'))
 })
