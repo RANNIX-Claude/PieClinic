@@ -3,6 +3,8 @@
 // (con nombre; si todavía no se envía o no se recibe, queda la raya para el nombre), las piezas con SKU y variante, el total y las firmas, y el QR del folio
 // que la sucursal destino escanea en Traspasos para abrirlo y darle «Recibir».
 
+import { cssAncho } from '../comercial/anchoTicket.js'
+
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const n = v => { const x = Number(v ?? 0); return Number.isInteger(x) ? String(x) : x.toFixed(2) }
 
@@ -25,7 +27,7 @@ export function personasTraspaso(t, perfiles = {}) {
  * HTML completo (documento) del ticket. `fechaHora` se recibe para usar el formato y la zona horaria de la clínica.
  * lineas: [{ producto_id, cantidad_enviada, cantidad_recibida }], mapa: { producto_id: { sku, nombre, modelo, color, talla } }.
  */
-export function ticketTraspasoHtml({ org, tr, lineas = [], mapa = {}, personas = {}, qr = '', logo = '', fechaHora = v => String(v ?? ''), impreso = new Date().toISOString() }) {
+export function ticketTraspasoHtml({ org, tr, lineas = [], mapa = {}, personas = {}, qr = '', logo = '', fechaHora = v => String(v ?? ''), impreso = new Date().toISOString(), ancho = 80 }) {
   const recibido = /^recibido/.test(tr.estado ?? '')
   const fila = (a, b, neg) => `<div class="f${neg ? ' b' : ''}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`
   const persona = (titulo, nombre, sede) => `<div class="p"><div class="sm">${esc(titulo)} · ${esc(sede)}</div>${nombre ? `<div class="b">${esc(nombre)}</div>` : '<div class="raya"></div><div class="sm">Nombre</div>'}<div class="firma"></div><div class="sm">Firma</div></div>`
@@ -67,10 +69,10 @@ export function ticketTraspasoHtml({ org, tr, lineas = [], mapa = {}, personas =
     qr ? `<img class="qr" src="${esc(qr)}" alt=""><div class="c sm">Escanéalo en Traspasos para recibir</div>` : '',
     `<div class="c sm" style="margin-top:4px">Impreso: ${esc(fechaHora(impreso))}</div>`,
   ].join('')
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Traspaso ${esc(tr.folio ?? '')}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Traspaso ${esc(tr.folio ?? '')}</title><style>${cssAncho(CSS_80, ancho)}</style></head><body>${cuerpo}</body></html>`
 }
 
-const CSS = `@page{size:80mm auto;margin:2mm}*{box-sizing:border-box}body{font:11.5px/1.4 "Courier New",monospace;width:72mm;margin:0 auto;color:#000}
+const CSS_80 = `@page{size:80mm auto;margin:2mm}*{box-sizing:border-box}body{font:11.5px/1.4 "Courier New",monospace;width:72mm;margin:0 auto;color:#000}
 .c{text-align:center}.f{display:flex;justify-content:space-between;gap:6px}.f span:first-child{flex:1;min-width:0;word-break:break-word}.f span:last-child{white-space:nowrap}.b{font-weight:700}
 hr{border:0;border-top:1px dashed #000;margin:6px 0}.logo{display:block;margin:2px auto 4px;max-width:34mm;max-height:20mm;object-fit:contain}.nom{font-size:14px;font-weight:700}
 .sm{font-size:10.5px}.folio{text-align:center;font-size:15px;font-weight:700;margin:2px 0}.copia{border:2px solid #000;text-align:center;font-weight:700;margin:4px 0;padding:2px}

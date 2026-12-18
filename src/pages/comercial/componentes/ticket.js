@@ -1,17 +1,21 @@
 // Ticket imprimible de 80 mm (y corte de caja). Se arma como HTML y se imprime en una ventana aparte.
 import { moneda, fechaHora } from '../../../lib/formato'
+import { anchoDeSede, cssAncho } from '../../../lib/comercial/anchoTicket'
 import { espacioCorte } from '../../../lib/comercial/promocionesTicket'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fila = (izq, der, negrita) => `<div class="f${negrita ? ' b' : ''}"><span>${esc(izq)}</span><span>${esc(der)}</span></div>`
 const ETQ_METODO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', clip: 'Clip', gift_card: 'Gift card', cortesia: 'Cortesía', anticipo: 'Anticipo', monedero: 'Monedero' }
 
-const CSS = `@page{size:80mm auto;margin:2mm}*{box-sizing:border-box}body{font:11.5px/1.4 "Courier New",monospace;width:72mm;margin:0 auto;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+const CSS_80 = `@page{size:80mm auto;margin:2mm}*{box-sizing:border-box}body{font:11.5px/1.4 "Courier New",monospace;width:72mm;margin:0 auto;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .c{text-align:center}.f{display:flex;justify-content:space-between;gap:6px}.f span:first-child{flex:1;min-width:0;word-break:break-word}.f span:last-child{white-space:nowrap}.b{font-weight:700}hr{border:0;border-top:1px dashed #000;margin:6px 0}
 .logo{display:block;margin:2px auto 4px;max-width:34mm;max-height:20mm;object-fit:contain}.nom{font-size:14px;font-weight:700;letter-spacing:.3px}.sm{font-size:10.5px}
 .folio{text-align:center;font-size:13px;font-weight:700;margin:2px 0}.copia{border:2px solid #000;text-align:center;font-weight:700;margin:4px 0;padding:2px}
 .tot{font-size:16px;font-weight:700;margin:3px 0}.det{font-size:10.5px;padding-left:10px}.qr{display:block;margin:6px auto 2px;width:30mm;height:30mm;image-rendering:pixelated}.tok{font-size:9px;word-break:break-all}
 .promo{border:1px dashed #000;margin:6px 0;padding:4px;text-align:center}.promo .t{background:#000;color:#fff;font-size:18px;font-weight:700;padding:3px 0;margin:3px 0}.promo img{display:block;margin:3px auto;max-width:34mm;max-height:18mm;object-fit:contain}.promo .cod{border:1px dashed #000;font-size:14px;font-weight:700;margin:3px 6px;padding:1px}`
+
+/** CSS del ticket según el ancho del papel de la sucursal (sedes.ticket_ancho_mm: 80 o 58). */
+const css = sede => cssAncho(CSS_80, anchoDeSede(sede))
 
 /** HTML del ticket. `copia` = 'COPIA 1' en reimpresiones (P-060). `logo` = URL absoluta del logo; `qr` = imagen (data URL) del QR del ticket. */
 /** Referencia del pago bajo su renglón: autorización de la tarjeta y clave de rastreo de la transferencia (también Clip, gift card, cortesía). */
@@ -61,7 +65,7 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
     // Líneas en blanco después del QR: el papel avanza y libera la cuchilla sin cortar el código (n por sucursal).
     ...Array.from({ length: espacioCorte(sede) }, () => '<div>&nbsp;</div>'),
   ].join('')
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket ${esc(venta.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Ticket ${esc(venta.folio)}</title><style>${css(sede)}</style></head><body>${cuerpo}</body></html>`
 }
 
 /**
@@ -98,7 +102,7 @@ export function comprobanteAbonoHtml({ org, sede, pedido, lineas = [], abono, ca
     '<div class="c b" style="margin-top:4px">¡Gracias por su preferencia!</div>',
     ...Array.from({ length: espacioCorte(sede) }, () => '<div>&nbsp;</div>'),
   ].join('')
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Abono ${esc(abono.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Abono ${esc(abono.folio)}</title><style>${css(sede)}</style></head><body>${cuerpo}</body></html>`
 }
 
 /**
@@ -146,11 +150,11 @@ export function devolucionHtml({ org, sede, dev, logo, copia, soloMonedero = fal
     '<br><div class="c">______________________<br>Firma del cliente</div>',
     ...Array.from({ length: espacioCorte(sede) }, () => '<div>&nbsp;</div>'),
   ].join('')
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${soloMonedero ? 'Abono' : 'Devolución'} ${esc(dev.folio)}</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${soloMonedero ? 'Abono' : 'Devolución'} ${esc(dev.folio)}</title><style>${css(sede)}</style></head><body>${cuerpo}</body></html>`
 }
 
 /** Vista previa de una campaña tal como sale al pie del ticket (para la pantalla de Promociones). */
-export const promoVistaPreviaHtml = p => `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${promoHtml(p)}</body></html>`
+export const promoVistaPreviaHtml = p => `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>${css()}</style></head><body>${promoHtml(p)}</body></html>`
 
 /** HTML del corte de caja del turno. */
 export function corteHtml({ org, sede, turno, resumen, contado, diferencia, justificacion }) {
@@ -166,7 +170,7 @@ export function corteHtml({ org, sede, turno, resumen, contado, diferencia, just
     contado != null ? fila('Efectivo contado', moneda(contado), true) : '', diferencia != null ? fila('Diferencia', moneda(diferencia), true) : '',
     justificacion ? `<div>Justificación: ${esc(justificacion)}</div>` : '', '<hr>', '<div>*No es dinero del turno.</div>', '<br><div class="c">______________________<br>Firma del cajero</div>',
   ].join('')
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Corte de caja</title><style>${CSS}</style></head><body>${cuerpo}</body></html>`
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Corte de caja</title><style>${css(sede)}</style></head><body>${cuerpo}</body></html>`
 }
 
 /** ¿Pantalla de celular o tableta? Ahí las ventanas emergentes se bloquean o salen recortadas: el ticket se muestra dentro de la propia aplicación. */
@@ -175,7 +179,7 @@ const esMovil = () => typeof window !== 'undefined' && (window.matchMedia?.('(ma
 /** Vista del ticket a pantalla completa (responsiva): se ve completo, con zoom para ajustarlo al ancho, y de ahí se imprime o se comparte. */
 function verTicketEnPantalla(html) {
   const viewport = '<meta name="viewport" content="width=device-width,initial-scale=1">'
-  const doc = html.replace('<head>', '<head>' + viewport).replace('</style>', '@media screen{html{background:#fff}body{width:72mm;max-width:100%;padding:10px 0 24px}}</style>')
+  const doc = html.replace('<head>', '<head>' + viewport).replace('</style>', '@media screen{html{background:#fff}body{width:'+(html.includes('size:58mm') ? '48' : '72')+'mm;max-width:100%;padding:10px 0 24px}}</style>')
   const cont = document.createElement('div')
   cont.setAttribute('role', 'dialog'); cont.setAttribute('aria-label', 'Ticket')
   cont.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#e5e7eb;display:flex;flex-direction:column'

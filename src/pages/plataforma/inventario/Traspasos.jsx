@@ -33,6 +33,7 @@ import EvidenciaRecepcion from './EvidenciaRecepcion'
 import QRCode from 'qrcode'
 import { leer, leerUno } from '../../../lib/api'
 import { imprimirHtml } from '../../comercial/componentes/ticket'
+import { anchoDeSede } from '../../../lib/comercial/anchoTicket'
 import { personasTraspaso, ticketTraspasoHtml } from '../../../lib/plataforma/ticketTraspaso'
 import { CODIGO_QR_TRASPASO } from './ValeTraspaso'
 import { VISTAS, filtrarVista } from '../../../lib/plataforma/traspasosRegistro'
@@ -55,15 +56,16 @@ function usePersonasTraspaso(id, version) {
   return personas
 }
 
-/** Ticket de 80 mm del traspaso (en la impresora de tickets de Caja). */
+/** Ticket del traspaso: 80 o 58 mm según la sucursal activa (impresora de tickets de Caja). */
 function BotonTicketTraspaso({ tr, lineas, mapa, personas }) {
-  const { organizacion } = useApp()
+  const { organizacion, sedeActiva } = useApp()
+  const ancho = anchoDeSede(sedeActiva)
   const imprimir = async () => {
     const qr = await QRCode.toDataURL(CODIGO_QR_TRASPASO(tr.folio ?? ''), { margin: 1, width: 220 }).catch(() => '')
-    const html = ticketTraspasoHtml({ org: organizacion, tr, lineas, mapa, personas, qr, logo: `${window.location.origin}${import.meta.env.BASE_URL}logo.png`, fechaHora })
+    const html = ticketTraspasoHtml({ org: organizacion, tr, lineas, mapa, personas, qr, logo: `${window.location.origin}${import.meta.env.BASE_URL}logo.png`, fechaHora, ancho })
     if (!imprimirHtml(html)) toast.error('El navegador bloqueó la ventana del ticket: permite las ventanas emergentes de este sitio.')
   }
-  return <button className="btn o" onClick={imprimir}><Receipt size={14} style={{ verticalAlign: -3 }} /> Ticket (80 mm)</button>
+  return <button className="btn o" onClick={imprimir}><Receipt size={14} style={{ verticalAlign: -3 }} /> Ticket ({ancho} mm)</button>
 }
 
 const ESTADOS = { solicitado: 'Por autorizar', autorizado: 'Autorizado (por surtir)', borrador: 'Empacado / por enviar', enviado: 'Enviado (en tránsito)', recibido_completo: 'Recibido completo', recibido_con_diferencias: 'Recibido con diferencias', cancelado: 'Cancelado' }
