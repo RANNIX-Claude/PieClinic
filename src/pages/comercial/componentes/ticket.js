@@ -179,7 +179,7 @@ const esMovil = () => typeof window !== 'undefined' && (window.matchMedia?.('(ma
 /** Vista del ticket a pantalla completa (responsiva): se ve completo, con zoom para ajustarlo al ancho, y de ahí se imprime o se comparte. */
 function verTicketEnPantalla(html) {
   const viewport = '<meta name="viewport" content="width=device-width,initial-scale=1">'
-  const doc = html.replace('<head>', '<head>' + viewport).replace('</style>', '@media screen{html{background:#fff}body{width:'+(html.includes('size:58mm') ? '44' : '72')+'mm;max-width:100%;padding:10px 0 24px}}</style>')
+  const doc = html.replace('<head>', '<head>' + viewport).replace('</style>', '@media screen{html{background:#fff}body{width:'+(html.includes('size:58mm') ? '46' : '72')+'mm;max-width:100%;padding:10px 0 24px}}</style>')
   const cont = document.createElement('div')
   cont.setAttribute('role', 'dialog'); cont.setAttribute('aria-label', 'Ticket')
   cont.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#e5e7eb;display:flex;flex-direction:column'
