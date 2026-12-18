@@ -86,6 +86,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [ocupado, setOcupado] = useState(false)
   const [hecho, setHecho] = useState(null)       // { ventaId, folio }
   const [filtro, setFiltro] = useState('')       // filtro de la búsqueda: '' | servicio | producto | oferta
+  const [carritoCat, setCarritoCat] = useState([])   // lo elegido en la ventana de servicios / productos / paquetes, antes de pasarlo al ticket con «Agregar»
   const [panel, setPanel] = useState(null)       // 'citas' | 'mas' | null
   const [abiertas, setAbiertas] = useState(() => new Set())  // líneas con el detalle de precio/descuento abierto
   const buscaRef = useRef(null)
@@ -430,11 +431,20 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const alternarDesc = clave => setAbiertas(a => { const n = new Set(a); n.has(clave) ? n.delete(clave) : n.add(clave); return n })
   // Servicio / Producto / Paquete abren una ventana con el catálogo de ese tipo y su propio buscador (se puede agregar varios sin cerrarla).
   const [qCat, setQCat] = useState('')
+  useEffect(() => { if (!panel) setCarritoCat([]) }, [panel])
   useEffect(() => {   // Esc cierra la ventana de servicios / productos / citas / descuentos
     if (!panel) return
     const f = e => { if (e.key === 'Escape') setPanel(null) }
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
   }, [panel])
+  const elegirCat = r => setCarritoCat(c => c.some(x => x.r.t === r.t && x.r.id === r.id) ? c.map(x => (x.r.t === r.t && x.r.id === r.id ? { ...x, cant: x.cant + 1 } : x)) : [...c, { r, cant: 1 }])
+  const cantCat = (k, d) => setCarritoCat(c => c.map(x => (x.r.t + x.r.id === k ? { ...x, cant: x.cant + d } : x)).filter(x => x.cant > 0))
+  const pasarAlTicket = async () => {
+    const elegidos = carritoCat; setCarritoCat([]); setPanel(null)
+    for (const x of elegidos) for (let i = 0; i < x.cant; i++) await agregar(x.r)
+    toast.success(`${elegidos.reduce((a, x) => a + x.cant, 0)} concepto(s) agregados al ticket`)
+  }
+  const cerrarFondo = () => { if (carritoCat.length) return toast('Presiona «Agregar al ticket» o «Cancelar»', { icon: 'ℹ️' }); setPanel(null) }
   const abrirCatalogo = t => { setQCat(''); setPanel(p => (p === t ? null : t)) }
   const enfocarBusqueda = f => { setFiltro(f); setPanel(null); setTimeout(() => buscaRef.current?.focus(), 0) }
   const favoritos = useMemo(() => servVisibles.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servVisibles])
@@ -525,7 +535,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <button type="button" className={`cj-tile ${panel === 'mas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'mas' ? null : 'mas'))}><Percent size={30} /><b>Atención · factura · descuento</b><span>más opciones</span></button>
         </div>
 
-        {panel && <div className="cj-panel-fondo" onClick={() => setPanel(null)} aria-hidden />}
+        {panel && <div className="cj-panel-fondo" onClick={cerrarFondo} aria-hidden />}
         {panel === 'citas' && (
           <div className="card cj-panel">
             <h3>Citas atendidas sin cobro</h3>
@@ -543,13 +553,29 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
             : ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })))
             .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
           return (
-            <div className="card cj-panel">
-              <h3>{panel === 'servicio' ? 'Servicios' : panel === 'producto' ? 'Productos' : 'Paquetes y planes'} <span className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>· toca uno para agregarlo; puedes agregar varios</span></h3>
-              <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} placeholder="Filtrar por nombre o código…" style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--accent)', borderRadius: 8, marginBottom: 6 }} />
-              <div style={{ maxHeight: 280, overflow: 'auto' }}>
-                {lista.length === 0 && <div className="text-muted">Sin resultados.</div>}
-                {panel === 'producto' && puedeAltaProd && <button type="button" className="btn o sm" style={{ margin: '6px 0' }} onClick={() => setAltaProd({ inicial: qCat.trim() })}>+ Dar de alta un producto nuevo</button>}
-                {lista.slice(0, 200).map(r => <button type="button" key={r.t + r.id} className="cj-fila-btn" onClick={() => agregar(r)}><span>{r.nombre}</span><span className="text-muted">{r.extra}</span></button>)}
+            <div className="card cj-panel cj-panel-cat">
+              <h3>{panel === 'servicio' ? 'Servicios' : panel === 'producto' ? 'Productos' : 'Paquetes y planes'} <span className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>· toca los que necesites; al terminar presiona «Agregar al ticket»</span></h3>
+              <div className="cj-cat-grid">
+                <div style={{ minWidth: 0 }}>
+                  <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} placeholder="Filtrar por nombre o código…" style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--accent)', borderRadius: 8, marginBottom: 6, boxSizing: 'border-box' }} />
+                  <div style={{ maxHeight: 'calc(100vh - 330px)', overflow: 'auto' }}>
+                    {lista.length === 0 && <div className="text-muted">Sin resultados.</div>}
+                    {panel === 'producto' && puedeAltaProd && <button type="button" className="btn o sm" style={{ margin: '6px 0' }} onClick={() => setAltaProd({ inicial: qCat.trim() })}>+ Dar de alta un producto nuevo</button>}
+                    {lista.slice(0, 200).map(r => { const en = carritoCat.find(x => x.r.t === r.t && x.r.id === r.id); return <button type="button" key={r.t + r.id} className="cj-fila-btn" style={en ? { borderColor: 'var(--accent)', background: 'var(--accent-light)' } : undefined} onClick={() => elegirCat(r)}><span>{en && <b style={{ color: 'var(--accent-dark)' }}>×{en.cant} </b>}{r.nombre}</span><span className="text-muted">{r.extra}</span></button> })}
+                  </div>
+                </div>
+                <div className="cj-cat-carrito">
+                  <b style={{ fontSize: 13 }}>Elegidos ({carritoCat.reduce((a, x) => a + x.cant, 0)})</b>
+                  <div style={{ flex: 1, overflow: 'auto', margin: '6px 0' }}>
+                    {carritoCat.length === 0 && <div className="text-muted" style={{ fontSize: 12.5 }}>Aún no eliges nada.</div>}
+                    {carritoCat.map(x => <div key={x.r.t + x.r.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0', borderBottom: '1px solid var(--row-line, #eee)', fontSize: 13 }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>{x.r.nombre}</span>
+                      <button type="button" className="btn o sm" aria-label="Quitar uno" onClick={() => cantCat(x.r.t + x.r.id, -1)}>−</button><b>{x.cant}</b><button type="button" className="btn o sm" aria-label="Agregar uno" onClick={() => cantCat(x.r.t + x.r.id, 1)}>+</button>
+                    </div>)}
+                  </div>
+                  <button type="button" className="btn" disabled={!carritoCat.length} onClick={pasarAlTicket}>Agregar al ticket</button>
+                  <button type="button" className="btn o" style={{ marginTop: 6 }} onClick={() => setPanel(null)}>Cancelar</button>
+                </div>
               </div>
             </div>)
         })()}

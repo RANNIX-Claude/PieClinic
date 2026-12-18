@@ -534,6 +534,10 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .cj-tile:disabled { opacity: .5; cursor: not-allowed; }
 /* Las listas (servicio, producto, paquete, cita, descuentos) salen como ventana arriba: se elige y se regresa al ticket sin desplazarse */
 .cj-panel { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); width: min(780px, 94vw); max-height: calc(100vh - 130px); overflow-y: auto; z-index: 61; margin: 0; box-shadow: 0 18px 50px rgba(0,0,0,.28); }
+.cj-panel-cat { width: min(960px, 94vw); }
+.cj-cat-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; }
+.cj-cat-carrito { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: #fafafa; max-height: calc(100vh - 290px); }
+@media (max-width: 700px) { .cj-cat-grid { grid-template-columns: 1fr; } }
 .cj-panel-fondo { position: fixed; inset: 0; background: rgba(20,20,30,.35); z-index: 60; }
 .cj-fila-btn { display: flex; justify-content: space-between; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; margin-top: 6px; font-size: 14px; text-align: left; }
 .cj-fila-btn:hover { background: var(--accent-light); }
