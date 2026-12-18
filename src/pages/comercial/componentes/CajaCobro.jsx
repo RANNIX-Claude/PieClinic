@@ -2,7 +2,7 @@
 // anticipos aplicados, pago dividido, ticket. Escribe ventas / venta_lineas / pagos y cierra con la RPC cobrar_venta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent, PenLine, FileImage, PackagePlus } from 'lucide-react'
+import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent, PenLine, FileImage, PackagePlus, UserRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
 import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
@@ -37,6 +37,17 @@ const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['
 const MOTIVOS = ['Cortesía', 'Promoción', 'Cliente frecuente', 'Adulto mayor (INAPAM)', 'Otro']
 let _k = 0
 const nuevaClave = () => `l${++_k}`
+
+/** Encabezado de cada paso de Caja: número en círculo de color, icono y título, para ubicarse de un vistazo. */
+function EncabezadoPaso({ n, Icono, color, children, style }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color, ...style }}>
+      <span aria-hidden style={{ width: 22, height: 22, borderRadius: '50%', background: color, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12.5 }}>{n}</span>
+      <Icono size={17} aria-hidden />
+      <span>Paso {n} · {children}</span>
+    </div>
+  )
+}
 
 export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null }) {
   const { sedeActivaId, sedeActiva, organizacion, rol, perfil, user } = useApp()
@@ -419,6 +430,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const alternarDesc = clave => setAbiertas(a => { const n = new Set(a); n.has(clave) ? n.delete(clave) : n.add(clave); return n })
   // Servicio / Producto / Paquete abren una ventana con el catálogo de ese tipo y su propio buscador (se puede agregar varios sin cerrarla).
   const [qCat, setQCat] = useState('')
+  useEffect(() => {   // Esc cierra la ventana de servicios / productos / citas / descuentos
+    if (!panel) return
+    const f = e => { if (e.key === 'Escape') setPanel(null) }
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
+  }, [panel])
   const abrirCatalogo = t => { setQCat(''); setPanel(p => (p === t ? null : t)) }
   const enfocarBusqueda = f => { setFiltro(f); setPanel(null); setTimeout(() => buscaRef.current?.focus(), 0) }
   const favoritos = useMemo(() => servVisibles.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servVisibles])
@@ -467,7 +483,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       <div className="cj-izq">
         {/* Cliente siempre a la vista desde el inicio (obligatorio para cobrar): se elige aquí o se marca «Cliente general». */}
         <div className="card" style={{ padding: '8px 12px', marginBottom: 10, borderLeft: !paciente && !clienteGeneral ? '4px solid var(--red)' : undefined }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Paso 1 · Elige al cliente <span className="text-muted" style={{ fontWeight: 400 }}>(obligatorio para cobrar)</span></div>
+          <EncabezadoPaso n={1} Icono={UserRound} color="#7c5cbf" style={{ marginBottom: 4 }}>Elige al cliente <span className="text-muted" style={{ fontWeight: 400 }}>(obligatorio para cobrar)</span></EncabezadoPaso>
           <PacienteBuscador valor={paciente} inputRef={clienteRef} autoFocus destacado listarAlEnfocar onGeneral={() => { setClienteGeneral(true); setPaciente(null); setTimeout(() => buscaRef.current?.focus(), 50) }} onElegir={p => { setPaciente(p); if (p) { setClienteGeneral(false); setTimeout(() => buscaRef.current?.focus(), 50) } }} />
           {!paciente && <label style={{ fontSize: 14, display: 'block', marginTop: 6 }}><input type="checkbox" checked={clienteGeneral} onChange={e => { setClienteGeneral(e.target.checked); if (e.target.checked) setTimeout(() => buscaRef.current?.focus(), 50) }} /> Cliente general (no quiere dar su nombre)</label>}
         </div>
@@ -482,7 +498,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <SubirComprobante carpeta={`notas-venta/${sedeActivaId}/${fechaNota || hoyISO()}`} valor={notaFoto} capture="environment" etiqueta={notaFoto ? 'Cambiar foto de la nota' : 'Foto de la nota'} onSubida={({ ruta }) => { setNotaFoto(ruta); toast.success('Foto de la nota adjunta') }} />
           {notaFoto && <span className="bd v"><FileImage size={12} style={{ verticalAlign: -2 }} /> nota adjunta</span>}
         </div>
-        <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 4px' }}>Paso 2 · Elige el servicio o producto</div>
+        <EncabezadoPaso n={2} Icono={Stethoscope} color="#1f8f6a" style={{ margin: '2px 0 4px' }}>Elige el servicio o producto</EncabezadoPaso>
         <div className="cj-buscar">
           <Search size={22} className="cj-buscar-ico" />
           <input ref={buscaRef} className="cj-buscar-in" placeholder="Busca o escanea: servicio, producto, paquete, código de barras…" value={busca}
@@ -509,6 +525,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <button type="button" className={`cj-tile ${panel === 'mas' ? 'on' : ''}`} onClick={() => setPanel(p => (p === 'mas' ? null : 'mas'))}><Percent size={30} /><b>Atención · factura · descuento</b><span>más opciones</span></button>
         </div>
 
+        {panel && <div className="cj-panel-fondo" onClick={() => setPanel(null)} aria-hidden />}
         {panel === 'citas' && (
           <div className="card cj-panel">
             <h3>Citas atendidas sin cobro</h3>
@@ -634,7 +651,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         </div>
 
         <div className="cj-pago">
-          <div className="cj-sub" style={{ marginTop: 0 }}>Paso 3 · ¿Cómo paga?</div>
+          <EncabezadoPaso n={3} Icono={Wallet} color="#c47f0a" style={{ marginBottom: 6 }}>¿Cómo paga?</EncabezadoPaso>
           <div className="cj-metodos">
             {hayPagoRapido.map((m, i) => { const I = METODO_ICONO[m]; const act = pagos.some(p => p.metodo === m); return (
               <button key={m} type="button" className={`cj-metodo ${act ? 'on' : ''}`} onClick={() => pagarCon(m)}><I size={26} /><b>{METODOS.find(x => x[0] === m)[1].split(' (')[0]}</b>{i < 2 && <span>F{7 + i}</span>}</button>) })}
@@ -677,7 +694,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           </div>
         </div>
 
-        <div style={{ fontSize: 13, fontWeight: 600, margin: '2px 0 4px' }}>Paso 4 · Cobrar</div>
+        <EncabezadoPaso n={4} Icono={Banknote} color="#1d7a3a" style={{ margin: '2px 0 4px' }}>Cobrar</EncabezadoPaso>
         <button type="button" className="cj-cobrar" disabled={ocupado || !turno || !!bloqueo} onClick={() => cobrar(true)} title={bloqueo || (!turno ? 'Abre tu turno de caja' : '')}>
           <Printer size={26} /> COBRAR E IMPRIMIR · {moneda(tot.a_cobrar)} <span>(F9)</span>
         </button>
