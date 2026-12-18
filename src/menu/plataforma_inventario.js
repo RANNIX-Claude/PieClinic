@@ -2,6 +2,7 @@ export default {
   grupo: 'INVENTARIO', orden: 10,
   items: [
     { label: 'Tablero de inventario', path: '/inventario/tablero', icon: 'LayoutDashboard', roles: ['administrador', 'podologo', 'recepcion'] },
+    { label: 'Revisión de inventario', path: '/inventario/revision', icon: 'ClipboardCheck', roles: ['administrador'] },   // conflictos por sucursal y corrección directa; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Consulta de producto', path: '/inventario/consulta', icon: 'Search', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Inventario', path: '/inventario', icon: 'Package', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Captura de precios', path: '/inventario/precios', icon: 'Tags', roles: ['administrador'] },

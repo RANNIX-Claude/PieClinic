@@ -20,7 +20,7 @@ const txt = v => (v == null || v === '' ? '' : String(v))
 
 /** Miniatura que firma la URL solo cuando el renglón entra a la pantalla (son cientos). */
 /** Lee el código de barras o QR de una foto del bucket del inventario móvil (en el navegador, sin IA). null si no lo encuentra. */
-async function leerCodigoDeFoto(path) {
+export async function leerCodigoDeFoto(path) {
   const url = await urlFirmada(BUCKETS.invMovil, path, 300)
   if (!url) throw new Error('No se pudo abrir la foto 2')
   const blob = await (await fetch(url)).blob()
@@ -32,7 +32,7 @@ async function leerCodigoDeFoto(path) {
   try { return limpiarCodigo(await lector.scanFile(archivo, false)) || null } catch { return null } finally { try { lector.clear() } catch { /* nada */ } }
 }
 
-function Miniatura({ path, alt, onClick, alto = 240, rotulo }) {
+export function Miniatura({ path, alt, onClick, alto = 240, rotulo }) {
   const ref = useRef(null)
   const [url, setUrl] = useState(null)
   const [estado, setEstado] = useState(path ? 'espera' : 'sin')
@@ -59,7 +59,7 @@ function Miniatura({ path, alt, onClick, alto = 240, rotulo }) {
 }
 
 /** Un dato de la columna «hoy», con lo que no cuadró debajo en rojo. */
-function Dato({ etiqueta, valor, difs }) {
+export function Dato({ etiqueta, valor, difs }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 6, padding: '3px 0', borderBottom: '1px dashed var(--border, #e5e7eb)' }}>
       <span style={{ fontSize: 11, color: 'var(--muted)' }}>{etiqueta}</span>
@@ -71,10 +71,10 @@ function Dato({ etiqueta, valor, difs }) {
   )
 }
 
-function Campo({ etiqueta, children }) {
+export function Campo({ etiqueta, children }) {
   return <label className="dc-campo" style={{ display: 'grid', gridTemplateColumns: '84px minmax(0, 1fr)', gap: 6, alignItems: 'center', fontSize: 11, color: 'var(--muted)' }}>{etiqueta}{children}</label>
 }
-const CSS = `.dc-campo input, .dc-campo select { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--border, #d1d5db); border-radius: 6px; padding: 5px 7px; font-size: 13px; color: var(--text, #111827); background: #fff }
+export const CSS = `.dc-campo input, .dc-campo select { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--border, #d1d5db); border-radius: 6px; padding: 5px 7px; font-size: 13px; color: var(--text, #111827); background: #fff }
 .dc-campo input:disabled, .dc-campo select:disabled { background: #f9fafb }
 .dc-renglon { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start }
 @media (max-width: 900px) { .dc-renglon { grid-template-columns: 1fr } }`

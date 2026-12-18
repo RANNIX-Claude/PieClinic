@@ -5,6 +5,7 @@ import { rolesCon } from '../../../lib/permisos'
 export default [
   { path: '/inventario', element: lazy(() => import('./Inventario.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Inventario por sucursal', cap: 'inventario.ver' },
   { path: '/inventario/tablero', element: lazy(() => import('./TableroInventario.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Tablero de inventario', cap: 'inventario.ver' },
+  { path: '/inventario/revision', element: lazy(() => import('./RevisionInventario.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Revisión de inventario' },
   { path: '/inventario/consulta', element: lazy(() => import('./ConsultaProducto.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Consulta de producto', cap: 'inventario.ver' },
   { path: '/inventario/movimientos', element: lazy(() => import('./Movimientos.jsx')), roles: rolesCon('inventario.ver'), titulo: 'Movimientos de inventario', cap: 'inventario.ver' },
   { path: '/productos/etiquetas', element: lazy(() => import('./EtiquetasProductos.jsx')), roles: rolesCon('compras.ver'), titulo: 'Etiquetas de productos', cap: 'compras.ver' },
