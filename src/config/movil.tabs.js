@@ -10,7 +10,7 @@ export const TABS_MOVIL = {
     { path: '/', label: 'Hoy', icon: 'Home' },
     { path: '/agenda', label: 'Agenda', icon: 'CalendarDays', badge: 'citas_por_confirmar' },
     { path: '/caja', label: 'Cobrar', icon: 'Wallet', principal: true },
-    { path: '/pacientes', label: 'Pacientes', icon: 'Users' },
+    { path: '/mi-jornada', label: 'Reloj', icon: 'Clock' },
   ],
   podologo: [
     { path: '/', label: 'Hoy', icon: 'Home' },

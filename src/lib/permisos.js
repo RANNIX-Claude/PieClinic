@@ -113,6 +113,7 @@ export const CAPACIDADES = {
   'rh.ver':                   cap([A]),
   'rh.editar':                cap([A], true),
   'rh.propio':                cap([P, R]),
+  'jornada.registrar':        cap([A, P, R, 'inventarista'], true), // reloj checador: MI entrada, salida a comer, regreso y salida
   'comisiones.ver_todas':     cap([A]),
   'comisiones.ver_propias':   cap([P]),
   'mantenimiento.solicitar':  cap([A, P, R], true),
