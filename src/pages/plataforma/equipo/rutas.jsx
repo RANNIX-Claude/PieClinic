@@ -9,7 +9,7 @@ export default [
   { path: '/rh/asignacion', element: lazy(() => import('./AsignacionPersonal.jsx')), roles: rolesCon('personal.asignar'), titulo: 'Asignación de personal', cap: 'personal.asignar' },
   { path: '/rh/rotacion', element: lazy(() => import('./RotacionPersonal.jsx')), roles: rolesCon('personal.asignar'), titulo: 'Rotación de personal', cap: 'personal.asignar' },
   { path: '/mi-sucursal', element: lazy(() => import('./MiSucursal.jsx')), roles: ['podologo'], titulo: 'Mi sucursal', cap: 'sucursal.ver' },
-  { path: '/mi-jornada', element: lazy(() => import('./MiJornada.jsx')), roles: ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista'], titulo: 'Reloj checador' },
+  { path: '/mi-jornada', element: lazy(() => import('./MiJornada.jsx')), roles: ['podologo', 'operario', 'encargado', 'supervisor', 'inventarista'], titulo: 'Reloj checador' },
   { path: '/rh/ubicacion', element: lazy(() => import('./UbicacionSucursales.jsx')), roles: ['administrador'], titulo: 'Ubicación de sucursales' },
   { path: '/mis-recibos', element: lazy(() => import('./MisRecibos.jsx')), roles: rolesCon('rh.propio'), titulo: 'Mis recibos', cap: 'rh.propio' },
   { path: '/comisiones', element: lazy(() => import('./Comisiones.jsx')), roles: [...new Set([...rolesCon('comisiones.ver_todas'), ...rolesCon('comisiones.ver_propias')])], titulo: 'Comisiones' },
