@@ -30,7 +30,7 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
     let vivo = true
     setEstado(e => (e.modo === modo ? { ...e, cargando: true } : { cargando: true, total: 0, filas: [], error: null, buscado: '', modo }))
     const t = setTimeout(async () => {
-      const { data, error } = await rpc('traspaso_buscar_articulos', { p_sede: sedeId, p_texto: modo === 'buscar' ? texto.trim() : '', p_limite: panel ? MAX_PANEL : MAX_VISIBLES, p_explorar: modo === 'explorar' })
+      const { data, error } = await rpc('traspaso_buscar_articulos', { p_sede: sedeId, p_texto: modo === 'buscar' ? texto.trim() : '', p_limite: panel ? MAX_PANEL : MAX_VISIBLES, p_explorar: modo === 'explorar', p_desde: 0 })
       if (!vivo) return
       setEstado({ cargando: false, total: data?.total ?? 0, filas: data?.filas ?? [], error: error ? (error.message || 'No se pudo buscar') : null, buscado: modo === 'buscar' ? texto.trim() : '', modo })
       setActivo(modo === 'buscar' && data?.filas?.length ? 0 : -1)   // al explorar no se resalta nada: Enter con la caja vacía no agrega por accidente
@@ -41,6 +41,19 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
   // al cambiar de sucursal de origen se limpia
   useEffect(() => { setTexto(''); setAbierto(panel) }, [sedeId, panel])
   useEffect(() => { lista.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [activo])
+
+  // Panel: la lista se recorre completa de 50 en 50 (al llegar al final del panel o con «Mostrar más»); el orden del servidor es estable.
+  const [cargandoMas, setCargandoMas] = useState(false)
+  const cargarMas = async () => {
+    if (!panel || cargandoMas || estado.cargando || estado.filas.length >= estado.total) return
+    const modo = estado.modo, buscado = estado.buscado, desde = estado.filas.length
+    setCargandoMas(true)
+    const { data, error } = await rpc('traspaso_buscar_articulos', { p_sede: sedeId, p_texto: modo === 'buscar' ? buscado : '', p_limite: MAX_PANEL, p_explorar: modo === 'explorar', p_desde: desde })
+    setCargandoMas(false)
+    setEstado(e => (e.modo !== modo || e.buscado !== buscado || e.filas.length !== desde || error ? e : { ...e, total: data?.total ?? e.total, filas: [...e.filas, ...(data?.filas ?? [])] }))
+  }
+  const alDesplazar = e => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) cargarMas() }
+  const faltan = Math.max(estado.total - estado.filas.length, 0)
 
   const elegir = f => {
     if (!f) return
@@ -57,7 +70,9 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
   const buscando = puedeBuscar(texto)
   const explorando = !buscando && estado.modo === 'explorar'
   const sinCoincidencias = buscando && !estado.cargando && !estado.error && estado.modo === 'buscar' && estado.buscado === texto.trim() && estado.total === 0
-  const conteo = explorando ? textoExplorar(estado.total, estado.filas.length) : textoConteo(estado.total, estado.filas.length)
+  const conteo = panel
+    ? (estado.total ? `${estado.total.toLocaleString('es-MX')} ${estado.total === 1 ? 'artículo' : 'artículos'}${explorando ? ' con existencia' : ' encontrados'}${faltan > 0 ? ` · viendo ${estado.filas.length.toLocaleString('es-MX')}` : ''}` : '')
+    : explorando ? textoExplorar(estado.total, estado.filas.length) : textoConteo(estado.total, estado.filas.length)
   return (
     <div style={panel ? { display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 } : { position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: panel ? 'wrap' : undefined }}>
@@ -75,7 +90,7 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
         </div>
       </div>
       {abierto && !disabled && (estado.filas.length > 0 || sinCoincidencias || panel) && (
-        <div ref={lista} id={idLista} role="listbox" onMouseDown={e => e.preventDefault()} data-testid="buscador-lista"
+        <div ref={lista} id={idLista} role="listbox" onMouseDown={e => e.preventDefault()} onScroll={panel ? alDesplazar : undefined} data-testid="buscador-lista"
           style={panel
             ? { flex: 1, minHeight: 0, marginTop: 8, overflowY: 'auto', background: 'var(--card, #fff)', border: '1px solid var(--border, #ccc)', borderRadius: 8 }
             : { position: 'absolute', zIndex: 30, left: 0, width: 'min(780px, calc(100vw - 64px))', top: '100%', marginTop: 2, maxHeight: 320, overflowY: 'auto', background: 'var(--card, #fff)', border: '1px solid var(--border, #ccc)', borderRadius: 6, boxShadow: '0 6px 18px rgba(0,0,0,.15)' }}>
@@ -96,7 +111,11 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
                         <td>{f.unidad}</td><td style={{ textAlign: 'right' }}>{qty(f.existencia)}</td><td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{f.precio == null ? '—' : moneda(f.precio)}</td>
                       </tr>)
                   })}</tbody>
-                </table></>}
+                </table>
+                {panel && faltan > 0 && <div style={{ padding: 10, textAlign: 'center', fontSize: 12.5 }}>
+                  <button type="button" className="btn o sm" onClick={cargarMas} disabled={cargandoMas} data-testid="buscador-mas">{cargandoMas ? 'Cargando…' : `Mostrar más (${faltan.toLocaleString('es-MX')} restantes)`}</button>
+                </div>}
+                {panel && faltan === 0 && estado.filas.length > MAX_PANEL && <div style={{ padding: 8, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>Fin de la lista · {estado.filas.length.toLocaleString('es-MX')} artículos</div>}</>}
         </div>)}
     </div>
   )

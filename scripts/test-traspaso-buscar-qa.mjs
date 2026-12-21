@@ -11,12 +11,12 @@ const prueba = (nombre, cond, extra = "") => { if (cond) { ok++; console.log(`  
 const q = async (sql, args = []) => (await c.query(sql, args)).rows;
 const ids = Object.fromEntries((await q("select email, id from piefirme.perfiles where email in ('m@g.com','p@g.com')")).map(r => [r.email, r.id]));
 
-async function buscar(correo, sede, texto, limite = 20, explorar = false) {
+async function buscar(correo, sede, texto, limite = 20, explorar = false, desde = 0) {
   await c.query("savepoint sp");
   await c.query("select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)", [JSON.stringify({ sub: ids[correo], role: "authenticated", email: correo }), ids[correo]]);
   await c.query("set local role authenticated");
   try {
-    const r = (await c.query("select piefirme.traspaso_buscar_articulos($1, $2, $3, $4) as r", [sede, texto, limite, explorar])).rows[0].r;
+    const r = (await c.query("select piefirme.traspaso_buscar_articulos($1, $2, $3, $4, $5) as r", [sede, texto, limite, explorar, desde])).rows[0].r;
     await c.query("reset role"); await c.query("release savepoint sp");
     return r;
   } catch (e) { await c.query("rollback to savepoint sp"); await c.query("reset role"); return { error: e.message, total: 0, filas: [] }; }
@@ -63,6 +63,15 @@ try {
   prueba("sin explorar, vacío sigue sin devolver nada", (await buscar("m@g.com", sede.id, "", 20, false)).total === 0);
   prueba("explorar con texto de 2+ letras filtra igual que buscar", (await buscar("m@g.com", sede.id, mitad, 20, true)).total === r1.total);
 
+  console.log("Paginación (recorrer todo)");
+  { const vistos = []; let total = 0;
+    for (let d = 0; d < 1000; d += 50) { const pg = await buscar("m@g.com", sede.id, "", 50, true, d); total = pg.total; vistos.push(...pg.filas.map(f => f.producto_id)); if (!pg.filas.length) break; }
+    prueba("recorrer en páginas de 50 trae todo el catálogo disponible", vistos.length === nTodos && total === nTodos, `${vistos.length} vs ${nTodos}`);
+    prueba("sin repetidos ni saltos entre páginas", new Set(vistos).size === vistos.length);
+    prueba("tope por llamada de 100", (await buscar("m@g.com", sede.id, "", 500, true)).filas.length <= 100);
+    prueba("desplazamiento mayor al total: sin filas, total real", (await buscar("m@g.com", sede.id, "", 50, true, nTodos + 10)).filas.length === 0);
+  }
+
   console.log("Existencia de la sucursal");
   const rs = await buscar("m@g.com", sede.id, sin.nombre.slice(0, 12));
   prueba("un artículo sin existencia en el origen NO aparece", !rs.filas.some(f => f.producto_id === sin.id));
@@ -94,7 +103,7 @@ try {
   prueba("«%%» y «__» se buscan literales (no devuelven todo)", (await buscar("m@g.com", sede.id, "%%")).total < 5 && (await buscar("m@g.com", sede.id, "__")).total < 5);
   const ajena = (await q("select id from piefirme.sedes where organizacion_id <> $1 limit 1", [sede.organizacion_id]))[0];
   if (ajena) prueba("sede de otra organización: nada", (await buscar("m@g.com", ajena.id, "pi")).total === 0);
-  const anon = await q("select has_function_privilege('anon', 'piefirme.traspaso_buscar_articulos(uuid,text,int,boolean)', 'execute') x");
+  const anon = await q("select has_function_privilege('anon', 'piefirme.traspaso_buscar_articulos(uuid,text,int,boolean,int)', 'execute') x");
   prueba("anon no puede ejecutarla", anon[0].x === false);
 } catch (e) { mal++; console.log("  ✗ ERROR", e.message); }
 await c.query("rollback"); await c.end();
