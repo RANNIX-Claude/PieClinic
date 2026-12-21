@@ -30,7 +30,7 @@ export const CAPS_SUPERVISOR = new Set([
   'personal.asignar', // solo Rotación de personal (mover a alguien por día) en SUS sucursales (391); el ALTA de empleados y el responsable de sucursal son solo de los propietarios
 ])
 export const RUTAS_SUPERVISOR = [
-  '/dashboard', '/resumen-semanal', '/analisis/ejecutivo', '/analisis/dueno', '/operacion-dia', '/reportes', '/agenda', '/catalogo',
+  '/dashboard', '/resumen-semanal', '/analisis/ejecutivo', '/analisis/dueno', '/analisis/tableros', '/operacion-dia', '/reportes', '/agenda', '/catalogo',
   '/productos/catalogo', '/productos/lineas', '/inventario/tablero', '/inventario/consulta', '/inventario/movimientos',
   '/inventario', '/inventario/analisis', '/inventario/revision', '/inventario/tabla-dinamica', '/traspasos', '/compras', '/mermas-conteos', '/conteo-inicial', '/inventario-movil/admin', '/rh/rotacion', '/inventario-movil/inicial', '/inventario/inicial', '/inventario/diferencias-precios', '/inventario/por-aclarar', '/inventario/matriz', '/inventario/saneamiento', '/inventario/avance-inicial', '/inventario/fotografias', '/productos-provisionales', '/catalogo/codigos', '/catalogo/codigos-productos', '/mi-pin',
   // Control y Auditoría: el supervisor captura, ve diferencias e investiga (NO autoriza ni configura; ver lib/auditoria/roles.js)
