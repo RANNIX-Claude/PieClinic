@@ -15,6 +15,8 @@ import { moneda, fechaHora } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
+import Modal from '../../../components/ui/Modal'
+import { MOTIVOS } from './PorAclarar'
 import { useLectura, msgError } from './comun'
 import { EditorProducto } from '../../comercial/Catalogo'
 import ValidarCaptura from './ValidarCaptura'
@@ -46,6 +48,10 @@ export default function InventarioInicial() {
   const esAdmin = usePermiso('inventario.autorizar')
   const { confirmar, dialogo } = useConfirmacion()
   const q = useLectura('inventario-inicial', 'prp_inventario_inicial', { sedeId: null, sedeCol: false, orden: [{ columna: 'sede_nombre' }, { columna: 'nombre' }], limite: 20000 })
+  const aclarar = useLectura('inv-por-aclarar', 'prp_inv_por_aclarar', { sedeId: null, sedeCol: false, limite: 5000 })   // 501: productos marcados «por aclarar»
+  const marcados = useMemo(() => new Set(aclarar.filas.filter(a => a.estado === 'pendiente').map(a => `${a.conteo_id}:${a.producto_id}`)), [aclarar.filas])
+  const nAclarar = marcados.size
+  const [marcar, setMarcar] = useState(null)       // { f, motivo, nota }: marcar un renglón «por aclarar»
   const [sede, setSede] = useState('')
   const [texto, setTexto] = useState('')
   const [vista, setVista] = useState('sucursal')   // sucursal | producto
@@ -61,13 +67,14 @@ export default function InventarioInicial() {
   const sedes = useMemo(() => {
     const m = new Map()
     for (const f of q.filas) {
-      const s = m.get(f.sede_id) ?? { id: f.sede_id, nombre: f.sede_nombre, productos: 0, piezas: 0, importe: 0, costo: 0, provisionales: 0, aplicados: 0, estado: f.conteo_estado }
+      const s = m.get(f.sede_id) ?? { id: f.sede_id, nombre: f.sede_nombre, productos: 0, piezas: 0, importe: 0, costo: 0, provisionales: 0, aclarar: 0, aplicados: 0, estado: f.conteo_estado }
       s.productos++; if (f.aplicado) s.aplicados++; s.piezas += num(f.piezas); s.importe += num(f.importe); s.costo += num(f.importe_costo)
-      if (f.producto_estado === 'provisional') s.provisionales++
+      if (f.producto_estado === 'provisional' && !marcados.has(`${f.conteo_id}:${f.producto_id}`)) s.provisionales++
+      if (marcados.has(`${f.conteo_id}:${f.producto_id}`)) s.aclarar++
       m.set(f.sede_id, s)
     }
     return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-  }, [q.filas])
+  }, [q.filas, marcados])
 
   const [cruce, setCruce] = useState(null)       // botones de selección: { tipo: 'capturo'|'solo'|'coinciden', a, b? }
   const base = useMemo(() => {
@@ -130,13 +137,24 @@ export default function InventarioInicial() {
   }
 
   const celdaAplicar = f => {
+    if (marcados.has(`${f.conteo_id}:${f.producto_id}`)) return <Link to="/inventario/por-aclarar" style={{ fontSize: 12, color: '#b45309', fontWeight: 600 }}>Por aclarar</Link>
     if (f.conteo_estado === 'autorizado') return <span style={{ fontSize: 12, color: '#15803d' }}>Aplicado</span>
     if (f.aplicado) return <span style={{ fontSize: 12, color: '#15803d' }} title={f.aplicado_en ? new Date(f.aplicado_en).toLocaleString('es-MX') : ''}><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> Aplicado</span>
     if (!puedeValidar) return null
     return <>
+      {esAdministrador && <button className="btn sm o" disabled={ocupado} style={{ marginRight: 4 }} onClick={() => setMarcar({ f, motivo: f.producto_estado === 'provisional' ? 'producto_nuevo' : 'sin_precio', nota: '' })} title="No se puede resolver ahora: déjalo pendiente sin bloquear a la sucursal">Por aclarar</button>}
       <button className="btn sm" disabled={ocupado} onClick={() => setValidar(f)} title="Ver fotos, datos y precio; si está bien, validarlo"><CheckCircle2 size={13} style={{ verticalAlign: -2 }} /> {f.producto_estado === 'provisional' ? 'Completar y validar' : 'Validar'}</button>
       {f.aplicado_en && <div style={{ fontSize: 11, color: '#b45309' }}>se aplicó con {num(f.aplicado_cantidad)}; cambió</div>}
     </>
+  }
+
+  const guardarMarca = async () => {
+    setOcupado(true)
+    const { error } = await rpc('invm_por_aclarar_marcar', { p_conteo: marcar.f.conteo_id, p_producto: marcar.f.producto_id, p_motivo: marcar.motivo, p_nota: marcar.nota || null })
+    setOcupado(false)
+    if (error) return toast.error(msgError(error))
+    toast.success('Marcado por aclarar: ya no bloquea a su sucursal')
+    setMarcar(null); aclarar.refrescar()
   }
 
   if (q.error) return <div className="card" style={{ color: 'var(--red)' }}>{msgError(q.error)}</div>
@@ -151,8 +169,14 @@ export default function InventarioInicial() {
         <KPICard title="Piezas" value={tot.piezas.toLocaleString('es-MX')} />
         <KPICard title="Valor a precio de venta" value={moneda(tot.importe)} />
         <KPICard title="Valor a costo" value={moneda(tot.costo)} />
+        <KPICard title="Por aclarar" value={nAclarar} subtitle={nAclarar ? 'contados pero fuera del inventario' : 'nada pendiente'} />
       </div>
 
+      {nAclarar > 0 && (
+        <div className="card" style={{ color: '#b45309', marginBottom: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
+          <AlertTriangle size={16} /> {nAclarar} producto(s) marcados «por aclarar»: no bloquean su sucursal y no entran al inventario hasta resolverse. <Link to="/inventario/por-aclarar">Ver Por aclarar</Link>
+        </div>
+      )}
       {bloqueadas.length > 0 && (
         <div className="card" style={{ color: '#b45309', marginBottom: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
           <AlertTriangle size={16} /> {bloqueadas.map(s => `${s.nombre} (${s.provisionales})`).join(', ')}: tienen productos provisionales por completar y no se pueden aplicar todavía. Complétalos con «Completar y validar» en la lista de abajo, o en
@@ -168,7 +192,7 @@ export default function InventarioInicial() {
               <tr key={r.sede_id}><td>{r.sede}</td>
                 <td>{r.estado === 'aplicada' ? <span style={{ color: '#15803d' }}><CheckCircle2 size={13} /> Aplicada</span> : r.estado === 'bloqueada' ? <span style={{ color: '#b45309' }}>Bloqueada</span> : <span style={{ color: '#b91c1c' }}>Error</span>}</td>
                 <td style={{ textAlign: 'right' }}>{r.valor != null ? moneda(r.valor) : '—'}</td>
-                <td style={{ fontSize: 12.5 }}>{r.estado === 'aplicada' ? `${r.movimientos} movimientos · ${r.puestos_en_cero} puestos en cero · precios aplicados ${r.precios_aplicados}${r.precios_pendientes ? ` (${r.precios_pendientes} pendientes: otra sucursal ya fijó ese precio hoy)` : ''}`
+                <td style={{ fontSize: 12.5 }}>{r.estado === 'aplicada' ? `${r.movimientos} movimientos · ${r.puestos_en_cero} puestos en cero · precios aplicados ${r.precios_aplicados}${r.por_aclarar ? ` · ${r.por_aclarar} por aclarar (fuera del inventario)` : ''}${r.precios_pendientes ? ` (${r.precios_pendientes} pendientes: otra sucursal ya fijó ese precio hoy)` : ''}`
                   : r.estado === 'bloqueada' ? [r.provisionales > 0 && `${r.provisionales} producto(s) provisional(es) sin completar`, r.conflictos > 0 && `${r.conflictos} producto(s) con precios distintos entre sucursales (decídalos en Diferencias de precios)`].filter(Boolean).join(' · ') : r.mensaje}</td></tr>))}</tbody>
           </table>
         </div>
@@ -269,6 +293,16 @@ export default function InventarioInicial() {
         {(vista === 'sucursal' ? visDet.length : visProd.length) > 500 && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Se muestran las primeras 500 filas; usa el buscador o el filtro de sucursal para acotar. Los totales de arriba consideran todo.</div>}
       </div>
       {dialogo}
+      <Modal open={!!marcar} onClose={() => setMarcar(null)} title="Marcar por aclarar" size="sm"
+        footer={<><button className="btn o" onClick={() => setMarcar(null)}>Cancelar</button><button className="btn" disabled={ocupado} onClick={guardarMarca}>Marcar por aclarar</button></>}>
+        {marcar && <div style={{ display: 'grid', gap: 10 }}>
+          <div><b>{marcar.f.nombre}</b><div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{marcar.f.sede_nombre} · {num(marcar.f.piezas)} pieza(s)</div></div>
+          <div style={{ fontSize: 13 }}>Su sucursal podrá aplicarse sin este producto. Lo contado queda guardado en <b>Por aclarar</b> y no entra al inventario hasta que se resuelva.</div>
+          <label style={{ fontSize: 13 }}>Motivo<select style={{ ...CTL, width: '100%', marginTop: 4 }} value={marcar.motivo} onChange={e => setMarcar(m => ({ ...m, motivo: e.target.value }))}>
+            {Object.entries(MOTIVOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label style={{ fontSize: 13 }}>Nota (opcional)<textarea style={{ ...CTL, width: '100%', marginTop: 4 }} rows={3} value={marcar.nota} onChange={e => setMarcar(m => ({ ...m, nota: e.target.value }))} placeholder="Qué falta aclarar" /></label>
+        </div>}
+      </Modal>
       {validar && <ValidarCaptura key={`${validar.conteo_id}-${validar.producto_id}`} fila={validar} esAdmin={esAdministrador} onClose={() => setValidar(null)}
         onValidado={() => { setValidar(null); q.refrescar() }} onCorregido={() => q.refrescar()} onMasDatos={esAdministrador ? () => { const id = validar.producto_id; setValidar(null); setEditar(id) } : undefined} />}
       {editar && <EditorProducto productoId={editar} onClose={() => { setEditar(null); q.refrescar() }} onListo={() => q.refrescar()} />}
