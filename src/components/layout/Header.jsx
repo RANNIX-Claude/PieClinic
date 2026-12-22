@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
-import { Menu, X, LogOut, User, MapPin, Moon, Sun } from 'lucide-react'
+import { Menu, X, LogOut, User, MapPin, Moon, Sun, MonitorX } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
-import { ROLES } from '../../lib/permisos'
+import { ROLES, puede } from '../../lib/permisos'
+import { BotonMensajeria } from '../comunicacion/MensajeriaGlobal'
+import { abrirReporteFalla } from '../../lib/comunicacion/datos'
 
 // Versión liberada (V_AAMMDD_HHMM, la fija vite.config.js al compilar): visible en el cintillo para no bajar hasta el pie.
 export const VERSION_APP = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'
@@ -57,6 +59,9 @@ export function MenuUsuario({ compacto }) {
           <button onClick={() => setTema(tema === 'dark' ? 'light' : 'dark')} style={itemMenu}>
             {tema === 'dark' ? <Sun size={14} /> : <Moon size={14} />} Tema {tema === 'dark' ? 'claro' : 'oscuro'}
           </button>
+          {puede(rol, 'comunicacion.usar') && <button onClick={() => { setAbierto(false); abrirReporteFalla() }} style={itemMenu}>
+            <MonitorX size={14} /> Reportar esta pantalla
+          </button>}
           <button onClick={() => { setAbierto(false); cerrarSesion() }} style={{ ...itemMenu, color: 'var(--red)' }}>
             <LogOut size={14} /> Cerrar sesión
           </button>
@@ -84,6 +89,7 @@ export default function Header() {
       <div style={{ marginLeft: 'auto', display: 'flex', gap: 14, alignItems: 'center' }}>
         <EtiquetaVersion />
         <SelectorSede />
+        <BotonMensajeria />
         <MenuUsuario />
       </div>
     </header>

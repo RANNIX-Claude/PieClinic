@@ -1,0 +1,68 @@
+/* Mensajería: chat, mensajes internos y pantallas con falla. Colores solo por variables (tema claro y oscuro). */
+.msj { display: flex; height: calc(100vh - var(--header-height) - 190px); min-height: 420px; background: var(--white); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.msj-lista { width: 320px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.msj-lista .desliza, .msj-hilo .desliza { flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.msj-buscar { padding: 10px; border-bottom: 1px solid var(--border); display: flex; gap: 6px; }
+.msj-buscar input, .msj-redactar textarea { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 13.5px; background: var(--white); color: var(--text); }
+.msj-buscar input:focus, .msj-redactar textarea:focus, .msj-fichas:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+.msj-fila { display: flex; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--row-line); background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.msj-fila:hover { background: var(--row-hover); } .msj-fila.on { background: var(--accent-light); }
+.msj-fila > div { flex: 1; min-width: 0; } .msj-fila .l1, .msj-fila .l2 { display: flex; gap: 6px; align-items: center; }
+.msj-fila .l1 b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+.msj-fila .l1 small, .msj-fila .l1 svg { color: var(--muted); font-size: 11px; flex-shrink: 0; }
+.msj-fila .l2 span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+.msj-fila.nuevo .l1 b { font-weight: 800; } .msj-fila.nuevo .l2 span:first-child { color: var(--text); }
+.msj-num { background: var(--accent); color: #fff; border-radius: 10px; min-width: 20px; padding: 1px 6px; font-size: 11px; font-weight: 700; text-align: center; }
+.msj-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-light); color: var(--accent-dark); display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 700; flex-shrink: 0; }
+[data-theme=dark] .msj-avatar { color: var(--text); }
+.msj-hilo { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.msj-cab { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); }
+.msj-cab > div { flex: 1; min-width: 0; } .msj-cab b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .msj-cab small { color: var(--muted); font-size: 12px; }
+.msj-ico { background: none; border: 0; color: var(--muted); cursor: pointer; min-width: 36px; min-height: 36px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+.msj-ico:hover { background: var(--row-hover); color: var(--text); } .msj-ico.on { color: var(--accent); }
+.msj-mensajes { padding: 12px 16px; display: flex; flex-direction: column; }
+.msj-dia { align-self: center; font-size: 11.5px; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 3px 10px; margin: 12px 0 6px; }
+.msj-globo { max-width: min(76%, 620px); align-self: flex-start; margin-top: 10px; position: relative; }
+.msj-globo.seguido { margin-top: 3px; } .msj-globo.mio { align-self: flex-end; }
+.msj-globo .cuerpo { background: var(--bg); border-radius: 12px; padding: 8px 12px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msj-globo.mio .cuerpo { background: var(--accent-light); } .msj-globo.eliminado .cuerpo { color: var(--muted); font-style: italic; }
+.msj-globo.resaltado .cuerpo { box-shadow: 0 0 0 2px var(--accent); }
+.msj-globo .quien { font-size: 12px; font-weight: 700; margin: 0 0 2px 4px; }
+.msj-globo .pie { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; min-height: 22px; padding: 0 4px; } .msj-globo.mio .pie { justify-content: flex-end; }
+.msj-globo .pie button { background: none; border: 0; padding: 3px; color: var(--muted); cursor: pointer; font: inherit; display: inline-flex; } .msj-globo .pie button:hover { color: var(--text); }
+.msj-globo .acc { display: inline-flex; opacity: 0; } .msj-globo:hover .acc, .msj-globo:focus-within .acc { opacity: 1; }
+@media (hover: none) { .msj-globo .acc { opacity: .8; } .msj-globo .pie button { padding: 6px; } }
+.msj-cita { display: block; width: 100%; text-align: left; font: inherit; font-size: 12.5px; color: var(--muted); background: var(--white); border: 0; border-radius: 6px; padding: 5px 9px; margin-bottom: 5px; cursor: pointer; max-height: 58px; overflow: hidden; }
+.msj-cita b { display: block; color: var(--text); }
+.msj-redactar { border-top: 1px solid var(--border); padding: 10px 12px; } .msj-redactar .renglon { display: flex; gap: 6px; align-items: flex-end; }
+.msj-redactar textarea { resize: none; max-height: 160px; min-height: 40px; }
+.msj-aviso { padding: 12px; text-align: center; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); }
+.msj-citando { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding-bottom: 6px; } .msj-citando span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msj-vacio { padding: 32px 18px; text-align: center; color: var(--muted); font-size: 13.5px; } .msj-vacio p { margin-bottom: 10px; }
+.msj-archivos { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.msj-img { display: inline-flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--white); font-size: 12px; } .msj-img img { max-width: 240px; max-height: 200px; display: block; } .msj-img span { padding: 20px; }
+.msj-archivo { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text); font-size: 12.5px; max-width: 100%; } .msj-archivo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .msj-archivo small { color: var(--muted); }
+.msj-captura, .msj-fichas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .msj-captura { padding: 6px 0; font-size: 12px; }
+.msj-captura span, .msj-fichas span { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-light); border-radius: 12px; padding: 3px 9px; font-size: 12.5px; max-width: 100%; }
+.msj-captura button, .msj-fichas button { background: none; border: 0; cursor: pointer; color: inherit; display: inline-flex; padding: 3px; }
+.msj-selector { position: relative; } .msj-fichas { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--white); }
+.msj-fichas input { flex: 1; min-width: 130px; border: 0 !important; outline: none; background: none; color: var(--text); font: inherit; font-size: 13.5px; padding: 4px !important; box-shadow: none !important; }
+.msj-opciones { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 3px); max-height: 230px; overflow-y: auto; background: var(--white); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.msj-opciones button { display: flex; width: 100%; justify-content: space-between; gap: 10px; border: 0; background: none; color: var(--text); padding: 9px 12px; cursor: pointer; font: inherit; font-size: 13.5px; text-align: left; } .msj-opciones button:hover, .msj-opciones button:focus { background: var(--row-hover); } .msj-opciones b { font-weight: 600; } .msj-opciones small { color: var(--muted); } .msj-opciones p { padding: 12px; color: var(--muted); font-size: 13px; }
+.msj-carpetas { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.msj-carpetas button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 14px; cursor: pointer; white-space: nowrap; } .msj-carpetas button.on { background: var(--accent-light); color: var(--text); font-weight: 700; }
+.msj-carta { padding: 14px 18px; border-bottom: 1px solid var(--row-line); } .msj-carta .de { display: flex; gap: 10px; align-items: flex-start; } .msj-carta .de > div { flex: 1; min-width: 0; font-size: 13px; } .msj-carta .de small { color: var(--muted); display: block; overflow-wrap: anywhere; }
+.msj-carta .cuerpo { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; margin: 12px 0; max-width: 75ch; }
+.msj-acuse { font-size: 12.5px; color: var(--muted); } .msj-acuse summary { cursor: pointer; } .msj-acuse li { margin: 3px 0 3px 18px; }
+.msj-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.msj-falla { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; margin: 8px 0; }
+.msj-boton { position: relative; background: rgba(255,255,255,.18); border: 0; color: #fff; border-radius: 6px; min-width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.msj-boton i { position: absolute; top: -6px; right: -6px; background: var(--red); color: #fff; border-radius: 9px; min-width: 18px; padding: 0 4px; font: 700 10.5px/18px inherit; font-style: normal; font-size: 10.5px; line-height: 18px; text-align: center; }
+@media (max-width: 767px) {
+  .msj { height: calc(100dvh - var(--header-height) - 230px); } .msj-lista { width: 100%; border-right: 0; } .msj.con-hilo .msj-lista { display: none; } .msj:not(.con-hilo) .msj-hilo { display: none; }
+  .msj-globo { max-width: 88%; } .msj-buscar input, .msj-redactar textarea, .msj-fichas input { font-size: 16px; } .msj-solo-ancho { display: none; }
+}
+@media (min-width: 768px) { .msj-volver { display: none; } }
+.msj-btn { display: inline-flex; align-items: center; gap: 6px; } .msj-tabs .tabs-lista { overflow-y: hidden; }
+.msj-globo .cuerpo a:not(.msj-img):not(.msj-archivo), .msj-carta .cuerpo a, .msj-falla a { text-decoration: underline; }
+.msj-globo:not(.mio) .pie .acc { order: 2; }

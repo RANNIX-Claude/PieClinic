@@ -27,6 +27,7 @@ export const FUNCIONES = { caja: 'Caja (cobrar)', recepcion_mercancia: 'Recepci�
 export const CAPS_SUPERVISOR = new Set([
   'agenda.ver', 'ventas.ver', 'inventario.ver', 'compras.ver', 'catalogo.ver', 'dashboard.ver', 'reportes.ver', 'mantenimiento.solicitar',
   'conteo.operar', 'conteo.iniciar', 'conteo.provisionales', 'inventario.ver_costos',
+  'comunicacion.usar', // Mensajería: chat, mensajes internos y pantallas con falla
   'personal.asignar', // solo Rotación de personal (mover a alguien por día) en SUS sucursales (391); el ALTA de empleados y el responsable de sucursal son solo de los propietarios
 ])
 export const RUTAS_SUPERVISOR = [
@@ -39,6 +40,8 @@ export const RUTAS_SUPERVISOR = [
 // Inventarista (migración 336/337): empleado de sucursal que cuenta, fotografía y propone precios SOLO desde el móvil. Se da de alta por la liga de su sucursal
 // (no se asigna a mano) y no tiene capacidades: sus únicas rutas son las de abajo y todo su acceso a datos son las funciones invm_* (sin costos).
 export const RUTAS_INVENTARISTA = ['/inventario-movil', '/inventario-movil/venta']
+// Mensajería (530): todos los roles con perfil en la clínica, también supervisor e inventarista.
+export const ROLES_MENSAJERIA = ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista']
 export const TODOS_LOS_ROLES = ['administrador', 'podologo', 'operario', 'encargado', 'supervisor', 'inventarista', 'rannix']
 
 const A = 'administrador', P = 'podologo', R = 'recepcion', X = 'rannix'
@@ -118,6 +121,8 @@ export const CAPACIDADES = {
   'comisiones.ver_propias':   cap([P]),
   'mantenimiento.solicitar':  cap([A, P, R], true),
   'mantenimiento.gestionar':  cap([A], true),
+  // Mensajería (530): leer también con la clínica en solo lectura; el servidor bloquea la escritura
+  'comunicacion.usar':        cap([A, P, R, 'inventarista']),
   // Sistema y plataforma (4.6)
   'usuarios.gestionar':       cap([A], true),
   'configuracion.editar':     cap([A], true),

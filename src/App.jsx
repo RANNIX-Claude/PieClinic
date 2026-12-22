@@ -9,6 +9,8 @@ import Footer from './components/layout/Footer'
 import ExportadorTablas from './components/ui/ExportadorTablas'
 import BannerEstado from './components/layout/BannerEstado'
 import LoadingSpinner from './components/ui/LoadingSpinner'
+import MensajeriaGlobal from './components/comunicacion/MensajeriaGlobal'
+import { abrirReporteFalla } from './lib/comunicacion/datos'
 import { obtenerRutas, rutaLiberada } from './lib/registro'
 import { rolPermitido, puede } from './lib/permisos'
 import { registrarError, instalarCapturaErrores } from './lib/errores'
@@ -33,7 +35,8 @@ class LimiteError extends Component {
       <div className="pagina"><div className="card" style={{ textAlign: 'center', padding: 32 }}>
         <h2 style={{ marginBottom: 8 }}>Algo salió mal en esta pantalla</h2>
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 14 }}>{String(this.state.error.message ?? this.state.error)}</p>
-        <button className="btn" onClick={() => window.location.reload()}>Recargar</button>
+        <button className="btn" onClick={() => window.location.reload()}>Recargar</button>{' '}
+        <button className="btn o" onClick={() => abrirReporteFalla({ detalle: `${this.state.error?.stack ?? this.state.error}`.slice(0, 4000) })}>Reportar esta pantalla</button>
       </div></div>
     )
   }
@@ -55,7 +58,7 @@ function Marco({ children }) {
   const { sidebarOpen, isMobile } = useApp()
   const { pathname } = useLocation()
   const contenido = <LimiteError ruta={pathname}><Suspense fallback={<LoadingSpinner />}>{children}</Suspense></LimiteError>
-  if (isMobile) return <MobileShell><BannerEstado />{contenido}<ExportadorTablas /></MobileShell>
+  if (isMobile) return <MobileShell><BannerEstado />{contenido}<ExportadorTablas /><MensajeriaGlobal /></MobileShell>
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <Header />
@@ -69,6 +72,7 @@ function Marco({ children }) {
         <Footer />
       </main>
       <ExportadorTablas />
+      <MensajeriaGlobal />
     </div>
   )
 }

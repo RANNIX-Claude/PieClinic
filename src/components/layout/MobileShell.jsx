@@ -6,6 +6,7 @@ import { resolverIcono } from '../../lib/iconos'
 import { SelectorSede, MenuUsuario, VERSION_APP } from './Header'
 import { useMenu, EnlaceMenu } from './Sidebar'
 import Footer from './Footer'
+import { BotonMensajeria } from '../comunicacion/MensajeriaGlobal'
 import { TABS_MOVIL, rolMovil, MIN_TABS } from '../../config/movil.tabs'
 import { useBadgesMovil } from '../../lib/badgesMovil'
 
@@ -24,7 +25,7 @@ export default function MobileShell({ children }) {
   // del rol (permisos); si quedan menos de MIN_TABS se cae a los primeros ítems del menú.
   const config = TABS_MOVIL[rolMovil(rol, esRannix)] ?? []
   const elegidas = config.map(t => ({ ...t, existe: todos.some(i => i.path === t.path) })).filter(t => t.existe)
-  const rapidos = elegidas.length >= MIN_TABS ? elegidas : todos.slice(0, 4).map(i => ({ path: i.path, label: i.label, icon: i.icon }))
+  const rapidos = elegidas.length >= MIN_TABS ? elegidas : [...todos.filter(i => !i.path.startsWith('/mensajeria')), ...todos.filter(i => i.path.startsWith('/mensajeria'))].slice(0, 4).map(i => ({ path: i.path, label: i.label, icon: i.icon }))
   const badges = useBadgesMovil(rapidos)
   // Puerta instalable por rol: el navegador instala el manifiesto vigente al momento de «Agregar a inicio»; cada rol tiene el suyo
   // (nombre, accesos directos y start_url propios) y una instalación por rol no se pisa con la de otro.
@@ -42,6 +43,7 @@ export default function MobileShell({ children }) {
           <div style={{ fontSize: 10, opacity: .85, display: 'flex', gap: 4, whiteSpace: 'nowrap' }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{organizacion?.nombre}</span><span style={{ flexShrink: 0 }}>{organizacion?.nombre ? '· ' : ''}{VERSION_APP}</span></div>
         </div>
         <SelectorSede compacto />
+        <BotonMensajeria />
         <MenuUsuario compacto />
       </header>
 

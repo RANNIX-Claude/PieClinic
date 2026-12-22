@@ -187,3 +187,7 @@ Límite conocido: algunas funciones antiguas (conteos y servicios de auditoría)
 - En el código (`lib/permisos.js`) las matrices conservan el token histórico `R = 'recepcion'` y `rolBase()` traduce operario/encargado → `recepcion`; `esOperativo(rol)` identifica a la familia.
 - Menú del operario/encargado: **Caja primero**, el tablero (INICIO) al final y sin dashboard, tablero de inventario, líneas de producto, características, paquetes, recordatorios ni mantenimiento (`OCULTO_OPERATIVO` en `lib/registro.js`). Entran a `/caja` al abrir la app. Productos: solo consulta (`catalogo.editar` es del administrador); «Consulta de producto» dice qué hay en cada sucursal y en cuáles está un producto. Inventario móvil (`/inventario-movil`) y conteos habilitados. Costos ocultos (`inventario.ver_costos`: administrador y supervisor).
 - Registro de entrada y salida (`/mi-jornada`, `jornada.registrar`): lo registran podólogo, operario, encargado, supervisor e inventarista; los dueños (administrador) solo consultan.
+
+## Mensajería (migración 530, 2026-12-22)
+
+Capacidad `comunicacion.usar` para administrador, podólogo, operario, encargado, supervisor e inventarista. Grupos: administrador, supervisor y encargado. Canales y mensajes a toda la clínica o a un puesto: solo administrador. Mensajes a una sucursal completa: administrador, y supervisor o encargado en las suyas. Estado de una pantalla con falla: administrador o quien la reportó. Un chat directo solo lo leen sus dos participantes. Detalle en `docs/COMUNICACION.md`.
