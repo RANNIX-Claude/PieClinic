@@ -62,3 +62,17 @@ export function faltaEnCompra({ sede, producto_id, cantidad, precio, fecha }, ho
 
 /** De los parecidos de buscarDuplicados, los que valen para una compra suelta: mismo folio, o misma fecha y monto (el mismo monto otro día es una recompra normal). */
 export const duplicadosRelevantes = dups => (dups ?? []).filter(d => d.bloquea || d.motivos.some(m => m.startsWith('misma serie') || m.includes('misma fecha')))
+
+/** Solo se compra lo que está dado de alta en el catálogo: ni provisionales (falta completarlos) ni pausados (dados de baja o fusionados). */
+export const enCatalogo = p => ['activo', 'sin_existencia'].includes(p?.estado)
+
+/** ¿Lo escrito en el buscador es un código (y no un nombre)? */
+export const pareceCodigo = t => /^[A-Za-z0-9-]{6,}$/.test(t) && /\d/.test(t)
+
+/** Lo que falta para dar de alta el producto en el catálogo (null = completo). */
+export function faltaEnAlta(f) {
+  if (!String(f.nombre ?? '').trim()) return 'Escribe el nombre'
+  if (!String(f.categoria ?? '').trim() || String(f.categoria).trim() === 'Por clasificar') return 'Elige la línea'
+  if (!(Number(f.precio) > 0)) return 'Falta el precio de venta'
+  return null
+}

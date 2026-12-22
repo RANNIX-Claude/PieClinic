@@ -1,27 +1,32 @@
 // Cargar compras › «Compra individual»: registra UN producto comprado (sin factura o con ticket) en un formulario corto, en la misma pantalla.
 // Usa la misma RPC que la factura (compra_registrar): movimiento «compra» en el kardex, costo promedio, ficha del proveedor y cuenta por pagar si no fue de contado.
 // Al guardar se queda en la pantalla, listo para la siguiente compra. Para varios productos de una misma nota: «Capturar varios productos» (la tabla de siempre).
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { FileText, ListPlus, Paperclip, Save, Search, X } from 'lucide-react'
+import { FileText, ListPlus, PackagePlus, Paperclip, Save, Search, X } from 'lucide-react'
 import { rpc } from '../../../lib/api'
 import { supabase } from '../../../lib/supabase'
 import { BUCKETS } from '../../../lib/urlFirmada'
 import { fecha as fmtFecha, fechaHora, hoyISO, moneda } from '../../../lib/formato'
 import { buscarDuplicados, filtroCandidatos } from '../../../lib/plataforma/compraDuplicada'
 import { moverResaltado, puedeBuscar, textoConteo } from '../../../lib/plataforma/buscarArticulos'
-import { aNumero, buscarProductos, calcularCompra, duplicadosRelevantes, faltaEnCompra, productoPorCodigo } from '../../../lib/plataforma/compraIndividual'
+import { aNumero, buscarProductos, calcularCompra, duplicadosRelevantes, enCatalogo, faltaEnCompra, productoPorCodigo } from '../../../lib/plataforma/compraIndividual'
 import FormField from '../../../components/ui/FormField'
+import AltaProductoCompra from './AltaProductoCompra'
 import { useAccion, msgError, qty } from './comun'
 
 const VACIA = { producto_id: '', cantidad: '1', precio: '', es: 'pieza', conIva: false, nota: '' }
 const detalle = p => [p.marca, p.modelo && `Modelo ${p.modelo}`, p.color, p.talla && `Talla ${p.talla}`, p.codigo_barras].filter(Boolean).join(' · ')
 
-function BuscarProducto({ productos, cargando, error, onElegir, entrada }) {
+function BuscarProducto({ productos, cargando, error, onElegir, onAlta, entrada }) {
   const [texto, setTexto] = useState('')
   const [activo, setActivo] = useState(0)
   const { total, filas } = useMemo(() => buscarProductos(texto, productos), [texto, productos])
-  const elegir = p => { if (p) { setTexto(''); onElegir(p) } }
+  const elegir = p => {
+    if (!p) return
+    if (!enCatalogo(p)) return toast.error(`«${p.nombre}» es provisional: complétalo en Productos provisionales para que quede en el catálogo.`)
+    setTexto(''); onElegir(p)
+  }
   const alTeclear = e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActivo(a => moverResaltado(a, filas.length, e.key === 'ArrowDown' ? 1 : -1)) }
     else if (e.key === 'Enter') { e.preventDefault(); elegir(productoPorCodigo(texto, productos) ?? filas[activo]) }   // el lector de códigos termina con Enter
@@ -34,33 +39,50 @@ function BuscarProducto({ productos, cargando, error, onElegir, entrada }) {
         placeholder="Escanea el código o escribe nombre, modelo, talla…" onChange={e => { setTexto(e.target.value); setActivo(0) }} onKeyDown={alTeclear} />
       {puedeBuscar(texto) && (
         <div role="listbox" style={{ position: 'absolute', zIndex: 30, left: 0, right: 0, top: '100%', marginTop: 2, maxHeight: 320, overflowY: 'auto', background: 'var(--card, #fff)', border: '1px solid var(--border)', borderRadius: 8, boxShadow: '0 6px 18px rgba(0,0,0,.15)' }}>
-          <div style={{ padding: '6px 10px', fontSize: 12, color: 'var(--muted)' }}>{total ? textoConteo(total, filas.length) : cargando ? 'Cargando el catálogo…' : error ? `No se pudo leer el catálogo: ${msgError(error)}` : 'Ningún producto del catálogo coincide. Dalo de alta en Productos y vuelve a buscarlo.'}</div>
+          <div style={{ padding: '6px 10px', fontSize: 12, color: 'var(--muted)' }}>{total ? textoConteo(total, filas.length) : cargando ? 'Cargando el catálogo…' : error ? `No se pudo leer el catálogo: ${msgError(error)}` : 'Ningún producto del catálogo coincide. Para registrar la compra debe existir en el catálogo.'}</div>
           {filas.map((p, i) => (
             <div key={p.id} role="option" aria-selected={i === activo} onMouseEnter={() => setActivo(i)} onMouseDown={e => { e.preventDefault(); elegir(p) }}
               style={{ padding: '8px 10px', cursor: 'pointer', fontSize: 13, borderTop: '1px solid var(--border)', background: i === activo ? 'var(--hover, #f1ecf9)' : undefined }}>
-              <b>{p.sku}</b> · {p.nombre}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{detalle(p)}</div>
+              <b>{p.sku}</b> · {p.nombre}{!enCatalogo(p) && <span className="bd a" style={{ marginLeft: 6 }}>provisional</span>}<div style={{ fontSize: 11, color: 'var(--muted)' }}>{detalle(p)}</div>
             </div>))}
+          {!cargando && !error && onAlta && <div style={{ padding: 10, borderTop: '1px solid var(--border)' }}>
+            <button type="button" className="btn o sm" onMouseDown={e => e.preventDefault()} onClick={() => { onAlta(texto); setTexto('') }} data-testid="ci-alta"><PackagePlus size={13} /> ¿No está? Darlo de alta en el catálogo</button></div>}
         </div>)}
     </div>
   )
 }
 
-export default function CompraIndividual({ sede, sedeNombre, prov, proveedores, vence, contado, productos, mapa, cargando, error, organizacionId, onVarios, onVer, onCerrar }) {
+export default function CompraIndividual({ sede, sedes, onSede, puedeAlta, prov, proveedores, vence, contado, productos, mapa, cargando, error, organizacionId, onVarios, onVer, onCerrar }) {
   const { correr, ocupado } = useAccion()
+  const sedeNombre = sedes.find(s => s.id === sede)?.nombre ?? null
   const [guardando, setGuardando] = useState(false)
   const enCurso = useRef(false)   // doble clic o Enter repetido: una sola compra
   const [f, setF] = useState(VACIA)
+  const [hechas, setHechas] = useState([])
   const [fecha, setFecha] = useState(hoyISO())
   const [folio, setFolio] = useState('')
   const [dondeCompro, setDondeCompro] = useState('')
   const [archivo, setArchivo] = useState(null)
-  const [hechas, setHechas] = useState([])
   const buscar = useRef(null), cantidad = useRef(null), inputArchivo = useRef(null)
-  const vigentes = useMemo(() => productos.filter(x => x.estado !== 'pausado'), [productos])   // los fusionados quedan en pausa: no se compran
-  const p = mapa[f.producto_id]
+  const vigentes = useMemo(() => productos.filter(x => x.estado !== 'pausado'), [productos])   // pausados = dados de baja o fusionados: ni se muestran
+  const [alta, setAlta] = useState(null)        // texto con el que se abre «Dar de alta en el catálogo»
+  const [recien, setRecien] = useState(null)    // producto recién dado de alta: se usa mientras se vuelve a leer el catálogo
+  const p = mapa[f.producto_id] ?? (recien?.id === f.producto_id ? recien : undefined)
+  // Existencia de ese producto en la sucursal elegida (informativa)
+  const [existencia, setExistencia] = useState(null)
+  useEffect(() => {
+    setExistencia(null)
+    if (!sede || !f.producto_id) return undefined
+    let vivo = true
+    supabase.from('inventario_sede').select('existencia').eq('sede_id', sede).eq('producto_id', f.producto_id).maybeSingle()
+      .then(({ data, error: e }) => { if (vivo && !e) setExistencia(Number(data?.existencia ?? 0)) })
+    return () => { vivo = false }
+  }, [sede, f.producto_id, hechas.length])
   const pv = proveedores.find(x => x.id === prov)
   const imp = calcularCompra(f)
   const poner = c => setF(x => ({ ...x, ...c }))
+
+  const usarProducto = x => { poner({ producto_id: x.id }); setTimeout(() => cantidad.current?.select(), 0) }
 
   const elegirArchivo = e => {
     const a = e.target.files?.[0]; e.target.value = ''
@@ -73,6 +95,7 @@ export default function CompraIndividual({ sede, sedeNombre, prov, proveedores, 
   const guardar = async () => {
     const falta = faltaEnCompra({ ...f, sede, fecha }, hoyISO())
     if (falta) return toast.error(falta)
+    if (!enCatalogo(p)) return toast.error('El producto no está en el catálogo: elígelo de la lista o dalo de alta')
     // ¿Ya se registró? Mismo folio, o misma fecha y monto.
     const d = { folio: folio.trim() || null, serie: null, fecha, subtotal: imp.subtotal, total: imp.total }
     const filtro = filtroCandidatos(d)
@@ -117,14 +140,17 @@ export default function CompraIndividual({ sede, sedeNombre, prov, proveedores, 
           </div>
         </div>
         <div style={{ display: 'grid', gap: 12 }}>
-          <FormField label="Producto" required>
+          <FormField label="Sucursal donde entra la mercancía" required>
+            <select aria-label="Sucursal" value={sede} onChange={e => onSede(e.target.value)}><option value="">— elige la sucursal —</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+          </FormField>
+          <FormField label="Producto del catálogo" required>
             {p ? (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, border: '1.5px solid var(--accent)', borderRadius: 8, padding: '8px 12px' }}>
                 <div style={{ fontSize: 13 }}><b>{p.sku}</b> · {p.nombre}
                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>{[detalle(p), p.costo_promedio > 0 && `Costo promedio ${moneda(p.costo_promedio)}`, p.precio_lista > 0 && `Precio de venta ${moneda(p.precio_lista)}`].filter(Boolean).join(' · ')}</div></div>
                 <button type="button" className="btn o sm" onClick={() => poner({ producto_id: '' })}>Cambiar</button>
               </div>
-            ) : <BuscarProducto productos={vigentes} cargando={cargando} error={error} entrada={buscar} onElegir={x => { poner({ producto_id: x.id }); setTimeout(() => cantidad.current?.select(), 0) }} />}
+            ) : <BuscarProducto productos={vigentes} cargando={cargando} error={error} entrada={buscar} onAlta={puedeAlta ? setAlta : null} onElegir={usarProducto} />}
           </FormField>
           <div className="row">
             <FormField label="Cantidad" required><input ref={cantidad} aria-label="Cantidad" inputMode="decimal" value={f.cantidad} onChange={e => poner({ cantidad: e.target.value })} /></FormField>
@@ -151,9 +177,10 @@ export default function CompraIndividual({ sede, sedeNombre, prov, proveedores, 
           <button type="submit" className="btn" disabled={ocupado || guardando}><Save size={14} /> {guardando ? 'Registrando…' : 'Registrar compra'}</button>
         </div>
         <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>
-          Entra al inventario de {sedeNombre}. {contado ? 'Pagada de contado: no abre cuenta por pagar.' : pv ? `Abre cuenta por pagar a ${pv.nombre}.` : 'Sin proveedor de la lista no se abre cuenta por pagar.'}
+          {sedeNombre ? `Entra al inventario de ${sedeNombre}` : 'Elige la sucursal'}{sedeNombre && existencia != null && p ? `: hoy hay ${qty(existencia)}${aNumero(f.cantidad) > 0 ? `, quedarán ${qty(existencia + aNumero(f.cantidad))}` : ''}` : ''}. {contado ? 'Pagada de contado: no abre cuenta por pagar.' : pv ? `Abre cuenta por pagar a ${pv.nombre}.` : 'Sin proveedor de la lista no se abre cuenta por pagar.'}
         </div>
       </form>
+      {alta != null && <AltaProductoCompra productos={productos} inicial={alta} onClose={() => setAlta(null)} onListo={x => { setRecien(x); setAlta(null); usarProducto(x) }} />}
       {hechas.length > 0 && (
         <div className="card" style={{ marginTop: 10, overflowX: 'auto' }}>
           <b style={{ fontSize: 13 }}>Registradas ahora</b>

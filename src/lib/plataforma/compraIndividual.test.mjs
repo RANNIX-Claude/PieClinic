@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { aNumero, buscarProductos, calcularCompra, duplicadosRelevantes, faltaEnCompra, productoPorCodigo } from './compraIndividual.js'
+import { aNumero, buscarProductos, calcularCompra, duplicadosRelevantes, enCatalogo, faltaEnAlta, faltaEnCompra, pareceCodigo, productoPorCodigo } from './compraIndividual.js'
 
 const P = [
   { id: 'a', sku: 'BAS-01', nombre: 'Bastón plegable', color: 'Negro', codigo_barras: '7501234567890' },
@@ -39,4 +39,14 @@ test('dice qué falta', () => {
 test('el mismo monto en otra fecha no se avisa', () => {
   assert.equal(duplicadosRelevantes([{ motivos: ['mismo proveedor y mismo monto'], bloquea: false }]).length, 0)
   assert.equal(duplicadosRelevantes([{ motivos: ['mismo proveedor, misma fecha y mismo monto'], bloquea: false }, { motivos: ['misma serie y folio (12)'], bloquea: false }]).length, 2)
+})
+test('solo productos dados de alta en el catálogo', () => {
+  assert.ok(enCatalogo({ estado: 'activo' })); assert.ok(enCatalogo({ estado: 'sin_existencia' }))
+  for (const estado of ['provisional', 'pausado', undefined]) assert.ok(!enCatalogo({ estado }))
+})
+test('sin sucursal no hay compra; alta exige nombre, línea y precio', () => {
+  assert.match(faltaEnCompra({ sede: '', producto_id: 'a', cantidad: '1', precio: '5', fecha: '2026-12-22' }), /sucursal/)
+  const a = { nombre: 'X', categoria: 'Cremas', precio: '10' }
+  assert.equal(faltaEnAlta(a), null); assert.ok(faltaEnAlta({ ...a, nombre: ' ' })); assert.ok(faltaEnAlta({ ...a, categoria: 'Por clasificar' })); assert.ok(faltaEnAlta({ ...a, precio: '0' }))
+  assert.ok(pareceCodigo('7501234567890')); assert.ok(!pareceCodigo('Rodillera'))
 })

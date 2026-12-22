@@ -57,6 +57,7 @@ export default function CargarCompras() {
   const nav = useNavigate()
   const { sedes, organizacion, sedeActivaId } = useApp()
   const puede = usePermiso('compras.editar') && usePermiso('inventario.ver_costos')
+  const puedeAlta = usePermiso('catalogo.editar')
   const { productos, mapa, cargando: cargandoProductos, error: errorProductos } = useProductos()
   const { proveedores } = useProveedores()
   const { correr, ocupado } = useAccion()
@@ -64,7 +65,9 @@ export default function CargarCompras() {
 
   const sedePorOmision = useMemo(() => sedeActivaId ?? sedes.find(s => /centenario/i.test(s.nombre))?.id ?? sedes[0]?.id ?? '', [sedes, sedeActivaId])
   const [sede, setSede] = useState('')
-  useEffect(() => { if (!sede && sedePorOmision) setSede(sedePorOmision) }, [sedePorOmision, sede])
+  const [individual, setIndividual] = useState(false)   // registro de compra individual abierto
+  // En la compra individual la sucursal se elige a mano si arriba dice «Todas»: no se supone ninguna.
+  useEffect(() => { if (!sede && !individual && sedePorOmision) setSede(sedePorOmision) }, [sedePorOmision, sede, individual])
   const [prov, setProv] = useState('')
   const [vence, setVence] = useState('')                // vencimiento del pago; vacío = fecha de la factura + días de crédito del proveedor
   const [contado, setContado] = useState(false)         // ya se pagó de contado: no se abre cuenta por pagar
@@ -91,7 +94,6 @@ export default function CargarCompras() {
   const bloqueaDup = duplicados.some(x => x.bloquea)
   const [lineas, setLineas] = useState([])            // [{ k, clave, descripcion, cantidad, costo, producto_id, via }]
   const [leyendo, setLeyendo] = useState('')
-  const [individual, setIndividual] = useState(false)   // registro de compra individual abierto
   const [modoLectura, setModoLectura] = useState('')
   const [vinculos, setVinculos] = useState([])
 
@@ -155,8 +157,9 @@ export default function CargarCompras() {
   }
 
   const abrirIndividual = () => {
+    if (individual) return
     if (lineas.some(l => l.producto_id || l.descripcion || l.cantidad) && !window.confirm('Se quitará la compra que tienes en pantalla sin registrar. ¿Continuar?')) return
-    setArchivo(null); setFuente(null); setDoc(null); setLineas([]); setModoLectura(''); setIndividual(true)
+    setArchivo(null); setFuente(null); setDoc(null); setLineas([]); setModoLectura(''); setSede(sedeActivaId ?? ''); setIndividual(true)
   }
 
   const sinFactura = () => {
@@ -186,6 +189,7 @@ export default function CargarCompras() {
       if (!window.confirm(`OJO: esta factura parece que YA SE CARGÓ.\n\nCompra registrada el ${fechaHora(r0.created_at)} en ${r0.sede_nombre ?? 'otra sucursal'}: ${[r0.serie, r0.folio].filter(Boolean).join('-') || 'sin folio'} · ${moneda(r0.total)}.\nCoincide en: ${x.motivos.join('; ')}.${duplicados.length > 1 ? `\n(y ${duplicados.length - 1} compra(s) más parecida(s))` : ''}\n\nSi la registras otra vez, la mercancía se sumará DOS veces al inventario.\n¿Deseas cargarla de nuevo?`)) return
     }
     if (!tot.validas.length) return toast.error('No hay renglones ligados a un producto con cantidad y precio')
+    if (fuente === 'manual' && lineas.some(l => !l.producto_id && (l.clave || l.descripcion || l.cantidad || l.costo))) return toast.error('Cada renglón debe estar ligado a un producto del catálogo. Lígalo, dalo de alta o quita el renglón.')
     if (tot.sugeridos && !window.confirm(`${tot.sugeridos} renglón(es) se ligaron por parecido del nombre. ¿Ya los revisaste?`)) return
     if (tot.sinLigar && !window.confirm(`${tot.sinLigar} renglón(es) sin producto NO entrarán al inventario. ¿Continuar?`)) return
     let archivo_path = null
@@ -218,9 +222,9 @@ export default function CargarCompras() {
         acciones={<button className="btn o" onClick={() => nav('/compras/reporte')}><FileText size={14} /> Reporte de compras</button>} />
 
       <div className="card form-suelto" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'end' }}>
-        <label>Sucursal donde entra la mercancía
+        {!individual && <label>Sucursal donde entra la mercancía
           <select value={sede} onChange={e => setSede(e.target.value)}>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
-        </label>
+        </label>}
         <label>Proveedor
           <select value={prov} onChange={e => setProv(e.target.value)}>
             <option value="">— {doc?.emisor?.nombre ? `sin registrar: ${doc.emisor.nombre}` : 'elige'} —</option>
@@ -243,7 +247,7 @@ export default function CargarCompras() {
 
       {leyendo && <div className="card" style={{ marginTop: 10 }}><Sparkles size={14} /> {leyendo}</div>}
 
-      {individual && <CompraIndividual sede={sede} sedeNombre={sedes.find(s => s.id === sede)?.nombre ?? 'la sucursal'} prov={prov} proveedores={proveedores} vence={vence} contado={contado}
+      {individual && <CompraIndividual sede={sede} sedes={sedes} onSede={setSede} puedeAlta={puedeAlta} prov={prov} proveedores={proveedores} vence={vence} contado={contado}
         productos={productos} mapa={mapa} cargando={cargandoProductos} error={errorProductos} organizacionId={organizacion?.id} onVarios={sinFactura} onVer={id => nav(`/compras/reporte?doc=${id}`)} onCerrar={() => setIndividual(false)} />}
 
       {doc && (
