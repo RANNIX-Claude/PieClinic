@@ -195,6 +195,7 @@ export default function Contar() {
 
   return (<>
     <SedeDeTrabajo onCambio={cargar} bloqueado={cola.length ? 'Tienes capturas guardadas en el celular sin enviar: envíalas antes de cambiar de sucursal.' : null} />
+    {ctx.complemento && <div role="note" style={{ background: '#fef3c7', color: '#78350f', border: '1px solid #f59e0b', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px', fontSize: 13.5 }}><b>Captura complementaria.</b> El inventario de esta sucursal ya se autorizó: cuenta <b>solo lo que faltó</b>. Lo que captures se suma a lo que ya está cargado.</div>}
     <h2>{ctx.sede_nombre}</h2>
     <p className="hint">{ctx.contados} productos contados · {ctx.con_foto} con foto{ctx.ciego ? ' · conteo a ciegas' : ''}</p>
     <BandaSinConexion cola={cola} onEnviar={async () => { const r = await enviar(); await refrescarCola(); return r }} onDescartar={async id => { await descartar(id) }} onRevisar={revisarDeCola} />
