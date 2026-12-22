@@ -48,7 +48,7 @@ Acción dominante: **Iniciar consulta** (botón flotante en «Hoy»).
 Acción dominante: ninguna (consulta); sin botón flotante.
 | Tab | Ícono | Pantalla origen | Acción principal | Se simplifica |
 |---|---|---|---|---|
-| Tablero | gráfica | `/analisis/ejecutivo` | Ver mes vs. anterior por sede | Tarjetas KPI + una gráfica; filtro de sede |
+| Tableros | gráfica | `/analisis/tableros` | Captura inicial, inventario, ventas y compras con detalle al tocar una gráfica | Pestañas con scroll, tarjetas KPI, gráficas y detalle en ventana completa (el tablero ejecutivo sigue en «Más») |
 | Agenda | calendario | `/agenda` | Ver ocupación, autorizar sobrecupo | Vista de día por sede |
 | Caja | recibo | `/caja` | Ver turnos, cortes, cancelaciones | Lista de turnos en tarjetas |
 | Alertas | campana | Inicio/alertas | Autorizar, resolver pendientes | Cola única de pendientes |

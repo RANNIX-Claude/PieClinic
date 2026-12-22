@@ -19,13 +19,13 @@ export const TABS_MOVIL = {
     { path: '/pacientes', label: 'Pacientes', icon: 'Users' },
   ],
   administrador: [
-    { path: '/analisis/ejecutivo', label: 'Tablero', icon: 'BarChart3' },
+    { path: '/analisis/tableros', label: 'Tableros', icon: 'BarChart3' },
     { path: '/agenda', label: 'Agenda', icon: 'CalendarDays' },
     { path: '/caja', label: 'Caja', icon: 'Wallet' },
     { path: '/', label: 'Alertas', icon: 'Bell' },       // el inicio del administrador concentra alertas y autorizaciones
   ],
   supervisor: [
-    { path: '/analisis/ejecutivo', label: 'Tablero', icon: 'BarChart3' },
+    { path: '/analisis/tableros', label: 'Tableros', icon: 'BarChart3' },
     { path: '/agenda', label: 'Agenda', icon: 'CalendarDays' },
     { path: '/inventario', label: 'Inventario', icon: 'Package' },
     { path: '/traspasos', label: 'Traspasos', icon: 'Truck' },
@@ -36,7 +36,7 @@ export const TABS_MOVIL = {
   ],
   // Superadministrador = administrador + miembro de RANNIX: la 4.ª pestaña pasa a ser el panel de clínicas.
   superadmin: [
-    { path: '/analisis/ejecutivo', label: 'Tablero', icon: 'BarChart3' },
+    { path: '/analisis/tableros', label: 'Tableros', icon: 'BarChart3' },
     { path: '/agenda', label: 'Agenda', icon: 'CalendarDays' },
     { path: '/caja', label: 'Caja', icon: 'Wallet' },
     { path: '/rannix', label: 'Clínicas', icon: 'Gauge' },

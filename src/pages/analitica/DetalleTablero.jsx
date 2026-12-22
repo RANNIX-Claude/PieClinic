@@ -6,10 +6,10 @@ import { rpc } from '../../lib/api'
 import Modal from '../../components/ui/Modal'
 import { dia, ent, fcorta, mon, num, sumar } from '../../components/ui/GraficasTablero'
 
-export const TIPO_DETALLE = { inicial: 'captura', inventario: 'inventario', ventas: 'ventas', compras: 'compras' }
+export const TIPO_DETALLE = { inicial: 'captura', inventario: 'inventario', ventas: 'ventas', servicios: 'servicios', ingresos: 'ingresos', compras: 'compras' }
 const corto = s => String(s ?? '').replace(/^Pie Clinic\s*/i, '').replace(' (matriz)', '')
 const TIPOS_MOV = { compra: 'Compra', conteo: 'Conteo / ajuste', venta: 'Venta', traspaso_entrada: 'Traspaso entrada', traspaso_salida: 'Traspaso salida' }
-const NOM = { d: 'Fecha', h: 'Hora', sede: 'Sucursal', tipo: 'Tipo', persona: 'Persona', metodo: 'Método', estado: 'Estado', proveedor: 'Proveedor', categoria: 'Línea', metodos: 'Pago', tipos: 'Concepto', conceptos: 'Contiene', folio: 'Folio' }
+const NOM = { rubro: 'Rubro', vendedor: 'Vendió', servicio: 'Servicio', atendio: 'Atendió', linea: 'Línea', d: 'Fecha', h: 'Hora', sede: 'Sucursal', tipo: 'Tipo', persona: 'Persona', metodo: 'Método', estado: 'Estado', proveedor: 'Proveedor', categoria: 'Línea', metodos: 'Pago', tipos: 'Concepto', conceptos: 'Contiene', folio: 'Folio' }
 
 export const parseF = s => Object.fromEntries(String(s || '').split(';').filter(Boolean).map(p => { const i = p.indexOf(':'); return [p.slice(0, i), p.slice(i + 1)] }))
 export const strF = o => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}:${v}`).join(';')
@@ -18,38 +18,52 @@ const aplica = (rows, f, q) => {
   const txt = q.trim().toLowerCase()
   return rows.filter(r => Object.entries(f).every(([k, v]) => {
     const x = valor(r, k)
+    if (v.startsWith('!')) return !v.slice(1).split(',').includes(String(x ?? ''))
+    if (v.startsWith('^')) return String(x ?? '').startsWith(v.slice(1))
     return v.startsWith('~') ? String(x ?? '').toLowerCase().includes(v.slice(1).toLowerCase()) : String(x ?? '') === v
-  }) && (!txt || [r.folio, r.producto, r.codigo, r.conceptos, r.persona, r.proveedor, r.sede, r.nota].some(t => String(t ?? '').toLowerCase().includes(txt))))
+  }) && (!txt || [r.folio, r.producto, r.codigo, r.conceptos, r.persona, r.proveedor, r.sede, r.nota, r.servicio, r.atendio, r.linea].some(t => String(t ?? '').toLowerCase().includes(txt))))
 }
-const rotulo = (k, v) => (v.startsWith('~') ? v.slice(1) : k === 'd' ? fcorta(v) : k === 'h' ? `${v}:00` : k === 'sede' ? corto(v) : k === 'tipo' ? (TIPOS_MOV[v] || v) : v)
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const rotulo = (k, v) => (v.startsWith('!') ? 'otros métodos' : v === '^' ? 'todo el período' : v.startsWith('^') ? `${MESES[+v.slice(6, 8) - 1] ?? ''} ${v.slice(1, 5)}` : v.startsWith('~') ? v.slice(1) : k === 'd' ? fcorta(v) : k === 'h' ? `${v}:00` : k === 'sede' ? corto(v) : k === 'tipo' ? (TIPOS_MOV[v] || v) : v)
 
 // Columnas por concepto. fmt devuelve el texto/elemento; cls = clase de la celda.
 const COLS = {
   captura: [['d', 'Fecha', r => fcorta(r.d)], ['hora', 'Hora', r => r.hora], ['sede', 'Sucursal', r => corto(r.sede)], ['folio', 'Conteo', r => r.folio, 'fo'], ['persona', 'Persona', r => r.persona], ['producto', 'Producto', r => r.producto],
     ['codigo', 'Código', r => r.codigo], ['cantidad', 'Cant.', r => ent(r.cantidad), 'r'], ['precio', 'Precio visto', r => (r.precio != null ? mon(r.precio) : '—'), 'r'], ['metodo', 'Método', r => (r.metodo === 'camara' ? 'Cámara' : 'Manual')]],
-  inventario: [['d', 'Fecha', r => fcorta(r.d)], ['hora', 'Hora', r => r.hora], ['sede', 'Sucursal', r => corto(r.sede)], ['tipo', 'Movimiento', r => <span className="tb-tt">{TIPOS_MOV[r.tipo] || r.tipo}</span>], ['producto', 'Producto', r => r.producto],
-    ['categoria', 'Línea', r => r.categoria], ['cantidad', 'Piezas', r => ent(r.cantidad), 'r'], ['costo', 'Costo', r => (r.costo != null ? mon(r.costo) : '—'), 'r'], ['folio', 'Referencia', r => r.folio || '—', 'fo'], ['persona', 'Registró', r => r.persona]],
+  inventario: [['sede', 'Sucursal', r => corto(r.sede)], ['producto', 'Producto', r => r.producto], ['codigo', 'Código', r => r.codigo], ['linea', 'Línea', r => r.linea], ['tipo', 'Tipo', r => r.tipo], ['proveedor', 'Proveedor', r => r.proveedor],
+    ['piezas', 'Piezas', r => ent(r.piezas), 'r'], ['precio', 'Precio venta', r => mon(r.precio), 'r'], ['valor_venta', 'Valor venta', r => mon(r.valor_venta), 'r im'], ['costo', 'Costo', r => (r.costo != null ? mon(r.costo) : '—'), 'r'], ['valor_costo', 'Valor compra', r => (r.valor_costo != null ? mon(r.valor_costo) : '—'), 'r']],
+  servicios: [['d', 'Fecha', r => fcorta(r.d)], ['folio', 'Nota', r => r.folio, 'fo'], ['sede', 'Sucursal', r => corto(r.sede)], ['servicio', 'Servicio', r => r.servicio], ['categoria', 'Categoría', r => r.categoria], ['atendio', 'Atendió', r => r.atendio],
+    ['cantidad', 'Cant.', r => ent(r.cantidad), 'r'], ['precio', 'Precio', r => mon(r.precio), 'r'], ['importe', 'Importe', r => mon(r.importe), 'r im']],
   ventas: [['d', 'Fecha', r => fcorta(r.d)], ['hora', 'Hora', r => r.hora], ['folio', 'Folio', r => r.folio, 'fo'], ['sede', 'Sucursal', r => corto(r.sede)], ['persona', 'Cajero', r => r.persona], ['estado', 'Estado', r => <span className="tb-tt">{({ cobrada: 'Cobrada', por_cobrar: 'Por cobrar', cuenta_abierta: 'Abierta' })[r.estado] || r.estado}</span>],
     ['metodos', 'Pago', r => r.metodos || '—'], ['conceptos', 'Conceptos', r => r.conceptos, 'cn'], ['total', 'Importe', r => mon(r.total), 'r im']],
-  compras: [['d', 'Fecha factura', r => fcorta(r.d)], ['folio', 'Folio', r => r.folio || '—', 'fo'], ['sede', 'Sucursal', r => corto(r.sede)], ['proveedor', 'Proveedor', r => r.proveedor], ['renglones', 'Renglones', r => ent(r.renglones), 'r'], ['conceptos', 'Conceptos', r => r.conceptos, 'cn'],
+  ingresos: [['d', 'Fecha', r => fcorta(r.d)], ['folio', 'Nota', r => r.folio, 'fo'], ['sede', 'Sucursal', r => corto(r.sede)], ['tipo', 'Tipo', r => r.tipo], ['rubro', 'Rubro', r => r.rubro], ['concepto', 'Concepto', r => r.concepto, 'cn'],
+    ['metodo', 'Forma de pago', r => <span className="tb-tt">{r.metodo}</span>], ['atendio', 'Atendió', r => r.atendio], ['vendedor', 'Vendió', r => r.vendedor], ['monto', 'Ingreso', r => mon(r.monto), 'r im']],
+  compras: [['d', 'Fecha factura', r => fcorta(r.d)], ['folio', 'Folio', r => r.folio || '—', 'fo'], ['sede', 'Sucursal', r => corto(r.sede)], ['proveedor', 'Proveedor', r => r.proveedor], ['renglones', 'Renglones', r => ent(r.renglones), 'r'], ['piezas', 'Piezas', r => ent(r.piezas), 'r'], ['conceptos', 'Conceptos', r => r.conceptos, 'cn'],
     ['subtotal', 'Subtotal', r => mon(r.subtotal), 'r'], ['iva', 'IVA', r => mon(r.iva), 'r'], ['total', 'Total', r => mon(r.total), 'r im']],
 }
-const FILTROS = { captura: ['sede', 'persona', 'metodo'], inventario: ['sede', 'tipo', 'categoria'], ventas: ['sede', 'estado', 'metodos'], compras: ['sede', 'proveedor'] }
-const TITULO = { captura: 'Detalle de capturas', inventario: 'Detalle de movimientos de inventario', ventas: 'Detalle de tickets emitidos', compras: 'Detalle de compras' }
+const FILTROS = { captura: ['sede', 'persona', 'metodo'], inventario: ['sede', 'linea', 'tipo', 'proveedor'], ventas: ['sede', 'estado', 'persona', 'metodos'], servicios: ['sede', 'servicio', 'categoria', 'atendio'], ingresos: ['sede', 'tipo', 'rubro', 'metodo', 'atendio', 'vendedor'], compras: ['sede', 'proveedor'] }
+const TITULO = { captura: 'Detalle de capturas', ingresos: 'Detalle de ingresos (dinero recibido por renglón y forma de pago)', inventario: 'Detalle del inventario (existencias)', servicios: 'Detalle de servicios prestados', ventas: 'Detalle de tickets emitidos', compras: 'Detalle de compras' }
 
 /** Carga el detalle del concepto activo y lo mantiene al día. */
-export function useDetalle(tipo, desde, hasta) {
-  const [est, setEst] = useState({ cargando: true, error: null, data: null })
+// El detalle de ingresos reparte cada pago entre sus renglones y es pesado: se pide solo para períodos de hasta ~3 meses.
+const demasiadoLargo = (tipo, desde, hasta) => tipo === 'ingresos' && (!desde || !hasta || (new Date(hasta) - new Date(desde)) / 864e5 > 92)
+
+export function useDetalle(tipo0, desde, hasta, sede) {
+  const limitado = demasiadoLargo(tipo0, desde, hasta)
+  const tipo = limitado ? null : tipo0
+  const [est0, setEst] = useState({ cargando: true, error: null, data: null })
+  const est = limitado ? { cargando: false, error: null, data: null, limitado: true } : est0
   const cargar = async () => {
-    const { data, error } = await rpc('tablero_detalle', { p_tipo: tipo, p_desde: desde, p_hasta: hasta, p_limite: 5000 })
+    if (!tipo) return
+    const { data, error } = await rpc('tablero_detalle', { p_tipo: tipo, p_desde: desde, p_hasta: hasta, p_sede: sede || null, p_limite: 5000 })
     setEst({ cargando: false, error: error ? (error.message || String(error)) : null, data: error ? null : data })
   }
-  useEffect(() => { setEst(e => ({ ...e, cargando: true })); cargar(); const t = setInterval(cargar, 60000); return () => clearInterval(t) }, [tipo, desde, hasta])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!tipo) return; setEst(e => ({ ...e, cargando: true })); cargar(); const t = setInterval(cargar, 60000); return () => clearInterval(t) }, [tipo, desde, hasta, sede])   // eslint-disable-line react-hooks/exhaustive-deps
   return est
 }
 
 function csv(tipo, rows) {
-  const cols = COLS[tipo].filter(c => c[0] !== 'costo' || rows.some(r => r.costo != null))
+  const cols = COLS[tipo].filter(c => !['costo', 'valor_costo'].includes(c[0]) || rows.some(r => r.costo != null))
   const raw = (r, k) => (k === 'd' ? dia(r.d) : k === 'metodo' ? r.metodo : r[k] ?? '')
   const esc = v => `"${String(v).replace(/"/g, '""')}"`
   const t = [cols.map(c => esc(c[1])).join(','), ...rows.map(r => cols.map(c => esc(raw(r, c[0]))).join(','))].join('\r\n')
@@ -81,12 +95,15 @@ export function PanelDetalle({ tipo, det, inicial = '', alto = 460 }) {
   const filas = det?.data?.filas ?? []
   const vis = useMemo(() => aplica(filas, f, q), [filas, f, q])
   const opc = k => [...new Set(filas.map(r => valor(r, k)).filter(x => x != null && x !== ''))].sort()
-  const totales = tipo === 'ventas' ? [`${ent(vis.length)} tickets`, `${ent(vis.filter(r => r.estado === 'cobrada').length)} cobrados`, mon(sumar(vis, r => r.total))]
-    : tipo === 'compras' ? [`${ent(vis.length)} documentos`, mon(sumar(vis, r => r.total))]
-      : tipo === 'captura' ? [`${ent(vis.length)} capturas`, `${ent(sumar(vis, r => r.cantidad))} piezas`]
-        : [`${ent(vis.length)} movimientos`, `${ent(sumar(vis, r => r.cantidad))} piezas netas`]
-  const cols = COLS[tipo].filter(c => c[0] !== 'costo' || filas.some(r => r.costo != null))
+  const totales = tipo === 'ventas' ? [`${ent(vis.length)} tickets emitidos`, mon(sumar(vis, r => r.total))]
+    : tipo === 'ingresos' ? [`${ent(vis.length)} registros`, mon(sumar(vis, r => r.monto))]
+    : tipo === 'servicios' ? [`${ent(sumar(vis, r => r.cantidad))} servicios`, mon(sumar(vis, r => r.importe))]
+      : tipo === 'inventario' ? [`${ent(vis.length)} artículos`, `${ent(sumar(vis, r => r.piezas))} piezas`, `${mon(sumar(vis, r => r.valor_venta), 0)} a precio de venta`, ...(vis.some(r => r.valor_costo != null) ? [`${mon(sumar(vis, r => r.valor_costo), 0)} a precio de compra`] : [])]
+      : tipo === 'compras' ? [`${ent(vis.length)} documentos`, `${ent(sumar(vis, r => r.piezas))} piezas`, mon(sumar(vis, r => r.total))]
+        : [`${ent(vis.length)} capturas`, `${ent(sumar(vis, r => r.cantidad))} piezas`]
+  const cols = COLS[tipo].filter(c => !['costo', 'valor_costo'].includes(c[0]) || filas.some(r => r.costo != null))
   const ponF = (k, v) => setF(o => { const n = { ...o }; if (v === '') delete n[k]; else n[k] = v; return n })
+  if (det?.limitado) return <div className="tb-vacio">El detalle de ingresos se muestra para períodos de hasta 3 meses: elige un mes o una semana en el filtro de período. Los totales de arriba sí cubren todo el período.</div>
   if (det?.cargando && !det.data) return <div className="tb-vacio">Cargando detalle…</div>
   if (det?.error) return <div className="tb-vacio" style={{ color: 'var(--rj)' }}>{det.error}</div>
   if (sel) return <><button className="tb-btnmo sec" onClick={() => setSel(null)} style={{ marginBottom: 12 }}>← Volver</button><Ficha tipo={tipo} r={sel} /></>
@@ -94,7 +111,7 @@ export function PanelDetalle({ tipo, det, inicial = '', alto = 460 }) {
     <div className="tb-res">{totales.map((t, i) => <b key={i}>{t}</b>)}{det?.data?.truncado && <span style={{ color: 'var(--rj)' }}>Se muestran los 5,000 más recientes de {ent(det.data.total)}: acota el período.</span>}</div>
     <div className="tb-filtros">
       {FILTROS[tipo].map(k => <select key={k} aria-label={NOM[k]} value={f[k] && !f[k].startsWith('~') ? f[k] : ''} onChange={e => ponF(k, e.target.value)}>
-        <option value="">{NOM[k]}: todos</option>{opc(k).map(v => <option key={v} value={v}>{k === 'sede' ? corto(v) : k === 'tipo' ? (TIPOS_MOV[v] || v) : v}</option>)}
+        <option value="">{NOM[k]}: todos</option>{opc(k).map(v => <option key={v} value={v}>{k === 'sede' ? corto(v) : v}</option>)}
       </select>)}
       <input type="search" placeholder="Buscar folio, producto, persona…" value={q} onChange={e => setQ(e.target.value)} style={{ minWidth: 230 }} />
       {Object.entries(f).filter(([k, v]) => !FILTROS[tipo].includes(k) || v.startsWith('~')).map(([k, v]) => <span className="tb-chip" key={k}>{NOM[k] || k}: {rotulo(k, v)}<button aria-label="Quitar filtro" onClick={() => ponF(k, '')}>×</button></span>)}
