@@ -10,7 +10,7 @@ import { moneda } from '../../../lib/formato'
 import { DEBOUNCE_MS, MAX_PANEL, MAX_VISIBLES, moverResaltado, puedeBuscar, textoConteo, textoExplorar } from '../../../lib/plataforma/buscarArticulos'
 import { qty } from './comun'
 
-const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNombre, enLista = {}, restantes = null, onSeleccionar, disabled, modo: presentacion = 'lista' }, ref) {
+const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNombre, enLista = {}, restantes = null, onSeleccionar, onNoEsta, version = 0, disabled, modo: presentacion = 'lista' }, ref) {
   const idLista = useId()
   const entrada = useRef(null)
   const lista = useRef(null)
@@ -36,7 +36,7 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
       setActivo(modo === 'buscar' && data?.filas?.length ? 0 : -1)   // al explorar no se resalta nada: Enter con la caja vacía no agrega por accidente
     }, modo === 'buscar' ? DEBOUNCE_MS : 0)
     return () => { vivo = false; clearTimeout(t) }
-  }, [texto, sedeId, abierto, panel])
+  }, [texto, sedeId, abierto, panel, version])   // version: cambia cuando se da de alta un artículo, para volver a consultar
 
   // al cambiar de sucursal de origen se limpia
   useEffect(() => { setTexto(''); setAbierto(panel) }, [sedeId, panel])
@@ -95,7 +95,8 @@ const BuscadorArticulos = forwardRef(function BuscadorArticulos({ sedeId, sedeNo
             ? { flex: 1, minHeight: 0, marginTop: 8, overflowY: 'auto', background: 'var(--card, #fff)', border: '1px solid var(--border, #ccc)', borderRadius: 8 }
             : { position: 'absolute', zIndex: 30, left: 0, width: 'min(780px, calc(100vw - 64px))', top: '100%', marginTop: 2, maxHeight: 320, overflowY: 'auto', background: 'var(--card, #fff)', border: '1px solid var(--border, #ccc)', borderRadius: 6, boxShadow: '0 6px 18px rgba(0,0,0,.15)' }}>
           {sinCoincidencias
-            ? <div style={{ padding: 12, fontSize: 13, color: 'var(--muted)' }}>No hay artículos con existencia{sedeNombre ? ` en ${sedeNombre}` : ' en el origen'} que coincidan con «{estado.buscado}». Los que no tienen existencia no aparecen.</div>
+            ? <div style={{ padding: 12, fontSize: 13, color: 'var(--muted)' }}>No hay artículos con existencia{sedeNombre ? ` en ${sedeNombre}` : ' en el origen'} que coincidan con «{estado.buscado}». Los que no tienen existencia no aparecen.
+                {onNoEsta && <div style={{ marginTop: 10 }}><button type="button" className="btn sm" onClick={() => onNoEsta(estado.buscado)} data-testid="buscador-no-esta">¿No está? Darlo de alta</button></div>}</div>
             : estado.filas.length === 0
               ? <div style={{ padding: 12, fontSize: 13, color: 'var(--muted)' }}>{estado.cargando ? 'Buscando…' : estado.error ? estado.error : 'Elige la sucursal de origen para ver sus artículos.'}</div>
               : <>{explorando && !panel && <div style={{ padding: '6px 10px', fontSize: 12, color: 'var(--muted)', borderBottom: '1px solid var(--border, #ccc)' }}>Artículos con existencia{sedeNombre ? ` en ${sedeNombre}` : ' en el origen'} (por nombre). Escribe al menos 2 letras para buscar uno en particular.</div>}

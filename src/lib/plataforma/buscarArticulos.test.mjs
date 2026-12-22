@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizarBusqueda, puedeBuscar, textoConteo, textoExplorar, moverResaltado, enPartidas, restante, agregarPartida, topePartida } from './buscarArticulos.js'
+import { normalizarBusqueda, puedeBuscar, textoConteo, textoExplorar, moverResaltado, enPartidas, restante, agregarPartida, topePartida, parecidosCatalogo, faltaAltaTraspaso } from './buscarArticulos.js'
 
 test('normaliza minúsculas, acentos y ñ', () => {
   assert.equal(normalizarBusqueda('  Férula ORTOPÉDICA Niño '), 'ferula ortopedica nino')
@@ -67,4 +67,26 @@ test('texto de la lista sin escribir (explorar)', () => {
   assert.equal(textoExplorar(1), '1 artículo con existencia')
   assert.equal(textoExplorar(417, 20), '417 artículos con existencia · escribe para buscar')
   assert.equal(textoExplorar(8, 8), '8 artículos con existencia')
+})
+
+test('parecidos del catálogo: código exacto primero, todas las palabras, sin pausados', () => {
+  const cat = [
+    { id: 1, estado: 'activo', sku: 'A1', codigo_barras: '7501', nombre: 'Férula nocturna chica' },
+    { id: 2, estado: 'sin_existencia', sku: 'A2', codigo_barras: '7502', nombre: 'Férula nocturna grande' },
+    { id: 3, estado: 'pausado', sku: 'A3', codigo_barras: '7503', nombre: 'Férula nocturna vieja' },
+  ]
+  assert.deepEqual(parecidosCatalogo(cat, { nombre: 'nocturna FERULA' }).map(p => p.id), [1, 2])
+  assert.deepEqual(parecidosCatalogo(cat, { nombre: 'ferula', codigo: '7502' }).map(p => p.id), [2, 1])
+  assert.deepEqual(parecidosCatalogo(cat, { nombre: 'fe' }), [])
+  assert.deepEqual(parecidosCatalogo(cat, {}), [])
+})
+
+test('alta desde traspaso: datos obligatorios', () => {
+  const f = { nombre: 'Bastón', categoria: 'Ortopedia', precio: '100', piezas: '2', motivo: 'Producto omitido' }
+  assert.equal(faltaAltaTraspaso(f), null)
+  assert.match(faltaAltaTraspaso({ ...f, precio: '' }), /precio/)
+  assert.match(faltaAltaTraspaso({ ...f, piezas: '1.5' }), /piezas/)
+  assert.match(faltaAltaTraspaso({ ...f, piezas: '' }), /piezas/)
+  assert.match(faltaAltaTraspaso({ ...f, motivo: ' x ' }), /motivo/)
+  assert.equal(faltaAltaTraspaso({ piezas: 1, motivo: 'Producto omitido' }, true), null)
 })

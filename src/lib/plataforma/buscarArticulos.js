@@ -66,3 +66,30 @@ export function topePartida(lineas, i, existencia) {
   const otras = lineas.reduce((s, x, j) => (j !== i && x.producto_id === l.producto_id ? s + (Number(x.cantidad) || 0) : s), 0)
   return Math.max(0, (Number(existencia) || 0) - otras)
 }
+
+/** Productos del catálogo que se parecen a lo escrito (código exacto primero, luego todas las palabras en el nombre o modelo): se ofrecen antes de crear uno nuevo. */
+export function parecidosCatalogo(productos, { nombre = '', codigo = '' } = {}, max = 6) {
+  const cod = normalizarBusqueda(codigo), palabras = normalizarBusqueda(nombre).split(/\s+/).filter(Boolean)
+  const buscaNombre = palabras.join('').length >= 3
+  const exactos = [], otros = []
+  for (const p of productos) {
+    if (!['activo', 'sin_existencia'].includes(p.estado)) continue
+    const codigos = [p.sku, p.codigo_barras, p.clave_alterna].filter(Boolean).map(normalizarBusqueda)
+    const texto = normalizarBusqueda(`${codigos.join(' ')} ${p.modelo ?? ''} ${p.nombre ?? ''}`)
+    if (cod && codigos.includes(cod)) exactos.push(p)
+    else if (buscaNombre && palabras.every(w => texto.includes(w))) otros.push(p)
+  }
+  return [...exactos, ...otros].slice(0, max)
+}
+
+/** Lo que falta para dar de alta desde un traspaso (null = completo). `existente` = solo se da existencia a un producto del catálogo. */
+export function faltaAltaTraspaso(f, existente = false) {
+  if (!existente) {
+    if (!String(f.nombre ?? '').trim()) return 'Escribe el nombre'
+    if (!String(f.categoria ?? '').trim()) return 'Elige la línea'
+    if (!(Number(f.precio) > 0)) return 'Falta el precio de venta'
+  }
+  if (!Number.isInteger(Number(f.piezas)) || Number(f.piezas) < 1) return 'Indica cuántas piezas hay (entero, 1 o más)'
+  if (String(f.motivo ?? '').trim().length < 5) return 'Escribe el motivo'
+  return null
+}

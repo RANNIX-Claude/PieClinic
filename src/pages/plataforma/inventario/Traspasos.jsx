@@ -23,6 +23,7 @@ import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { colCosto, columnasVisibles } from '../../../lib/plataforma/visibilidadCostos'
 import { useLectura, useProductos, useAccion, msgError, num, qty } from './comun'
 import BuscadorArticulos from './BuscadorArticulos'
+import AltaProductoTraspaso from './AltaProductoTraspaso'
 import { agregarPartida, enPartidas, restante, topePartida } from '../../../lib/plataforma/buscarArticulos'
 import EscanerCamara from '../../../components/ui/EscanerCamara'
 import ValeTraspaso, { folioDeCodigo } from './ValeTraspaso'
@@ -161,7 +162,10 @@ export default function Traspasos() {
 function Editor({ id, sedes, onClose, onVer }) {
   const verCostos = usePermiso('inventario.ver_costos')
   const { sedeActivaId } = useApp()
-  const { mapa } = useProductos()
+  const { mapa, productos } = useProductos()
+  const puedeAlta = usePermiso('inventario.autorizar')   // «¿No está? Darlo de alta» mueve inventario: solo Administración (522)
+  const [alta, setAlta] = useState(null)   // { inicial } = ventana de alta abierta
+  const [version, setVersion] = useState(0)
   const { correr, ocupado } = useAccion()
   const inv = useLectura('tr-inv', 'prp_inventario', { sedeId: null })
   const lotes = useLectura('tr-lotes', 'prp_lotes', { sedeId: null })
@@ -194,13 +198,15 @@ function Editor({ id, sedes, onClose, onVer }) {
   const lotesDe = pid => lotes.filas.filter(l => l.sede_id === f.origen && l.producto_id === pid && num(l.existencia) > 0 && l.estado === 'vigente')
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
   // Elegir un artículo en el buscador lo agrega a las partidas (si ya estaba, suma la cantidad) sin pasarse de la existencia del origen
-  const agregarArticulo = art => {
-    const cant = num(cantNueva) > 0 ? num(cantNueva) : 1
+  const agregarArticulo = (art, piezas = cantNueva) => {
+    const cant = num(piezas) > 0 ? num(piezas) : 1
     const r = agregarPartida(f.lineas, { producto_id: art.producto_id, lote_id: '', cantidad: cant, sku: art.sku, nombre: art.nombre, existencia: art.existencia }, art.existencia)
     if (r.error) { toast.error(r.error); return }
     setF(x => ({ ...x, lineas: r.lineas }))
     setUltimo({ id: art.producto_id, t: Date.now() })
   }
+  // Recién dado de alta: entra al paquete con las «piezas por clic», sin pasarse de lo que hay
+  const altaLista = art => { setAlta(null); setVersion(v => v + 1); agregarArticulo(art, Math.min(num(cantNueva) > 0 ? num(cantNueva) : 1, num(art.existencia))) }
   const restantes = art => restante(art.existencia, f.lineas, art.producto_id)
   const enLista = Object.fromEntries(f.lineas.map(l => [l.producto_id, enPartidas(f.lineas, l.producto_id)]))
   // Cambiar el lote de una partida; si ya hay otra del mismo producto y lote, se juntan (no se duplica)
@@ -268,8 +274,10 @@ function Editor({ id, sedes, onClose, onVer }) {
           <div className="trp-herr">
             <label title="Piezas que se suman al paquete en cada clic; después se ajustan a la derecha">Piezas por clic <input type="number" min="1" step="any" value={cantNueva} onChange={e => setCantNueva(e.target.value)} aria-label="Piezas al agregar" /></label>
             <button className="btn o sm" onClick={sugerir} disabled={!f.origen || !f.destino || f.origen === f.destino} title="Productos del destino por debajo del mínimo que el origen puede surtir">Sugerir según mínimos del destino</button>
+            {puedeAlta && <button className="btn o sm" onClick={() => setAlta({ inicial: '' })} disabled={!f.origen} title="Producto que se omitió en el inventario: se da de alta con su existencia en el origen" data-testid="alta-traspaso">¿No está? Darlo de alta</button>}
           </div>
-          <BuscadorArticulos ref={buscador} modo="panel" sedeId={f.origen || null} sedeNombre={origenNombre} disabled={!f.origen} enLista={enLista} restantes={restantes} onSeleccionar={agregarArticulo} />
+          <BuscadorArticulos ref={buscador} modo="panel" sedeId={f.origen || null} sedeNombre={origenNombre} disabled={!f.origen} enLista={enLista} restantes={restantes} version={version} onSeleccionar={art => agregarArticulo(art)} onNoEsta={puedeAlta ? t => setAlta({ inicial: t }) : undefined} />
+          {alta && <AltaProductoTraspaso sedeId={f.origen} sedeNombre={origenNombre} productos={productos} inicial={alta.inicial} onListo={altaLista} onClose={() => setAlta(null)} />}
         </section>
         {/* DERECHA: el paquete que se va a enviar, como un ticket que se va llenando */}
         <section className="trp-der" aria-label="Paquete a enviar">
