@@ -1,4 +1,5 @@
 // Cargar compras: la factura del proveedor (XML del SAT, PDF, foto o Excel) o la captura a mano cuando no hay factura → entrada al inventario de la sucursal elegida.
+// «Compra individual»: un solo producto en un formulario corto (CompraIndividual.jsx); de ahí se pasa a la tabla para capturar varios sin factura.
 // Pasos: 1) sucursal y proveedor  2) archivo (o «sin factura»)  3) revisar renglones: cada uno se cruza con el catálogo por código de barras, SKU o nombre
 // 4) Registrar: compra_registrar crea el documento, un movimiento «compra» por renglón en el kardex (suma existencia y promedia el costo) y la ficha del proveedor.
 // El PRECIO UNITARIO de la factura (sin IVA) es el PRECIO DE COMPRA. Solo administración. El archivo original se guarda en comprobantes/<org>/compras/.
@@ -21,6 +22,7 @@ import { buscarDuplicados, filtroCandidatos } from '../../../lib/plataforma/comp
 import { fecha as fmtFecha, fechaHora } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import { useProductos, useProveedores, SelectorProducto, useAccion, qty } from './comun'
+import CompraIndividual from './CompraIndividual'
 
 const VIA = { clave: ['Código', 'var(--ok, #15803d)'], nombre: ['Nombre', 'var(--ok, #15803d)'], sugerido: ['Sugerido', '#b45309'], manual: ['Elegido', 'var(--accent)'] }
 const r2 = n => Math.round(n * 100) / 100
@@ -55,7 +57,7 @@ export default function CargarCompras() {
   const nav = useNavigate()
   const { sedes, organizacion, sedeActivaId } = useApp()
   const puede = usePermiso('compras.editar') && usePermiso('inventario.ver_costos')
-  const { productos, mapa } = useProductos()
+  const { productos, mapa, cargando: cargandoProductos, error: errorProductos } = useProductos()
   const { proveedores } = useProveedores()
   const { correr, ocupado } = useAccion()
   const input = useRef(null)
@@ -89,6 +91,7 @@ export default function CargarCompras() {
   const bloqueaDup = duplicados.some(x => x.bloquea)
   const [lineas, setLineas] = useState([])            // [{ k, clave, descripcion, cantidad, costo, producto_id, via }]
   const [leyendo, setLeyendo] = useState('')
+  const [individual, setIndividual] = useState(false)   // registro de compra individual abierto
   const [modoLectura, setModoLectura] = useState('')
   const [vinculos, setVinculos] = useState([])
 
@@ -117,7 +120,7 @@ export default function CargarCompras() {
     const tipo = tipoDe(f)
     if (!tipo) return toast.error('Sube un XML, PDF, foto (JPG/PNG) o Excel/CSV de la factura')
     if (f.size > 15 * 1024 * 1024) return toast.error('El archivo pesa más de 15 MB')
-    setArchivo(f); setFuente(tipo); setDoc(null); setLineas([]); setModoLectura('')
+    setIndividual(false); setArchivo(f); setFuente(tipo); setDoc(null); setLineas([]); setModoLectura('')
     try {
       let d
       if (tipo === 'xml') { setLeyendo('Leyendo el XML…'); d = leerCfdi(await f.text()); setModoLectura('Factura electrónica (XML del SAT)') }
@@ -151,7 +154,13 @@ export default function CargarCompras() {
     } finally { setLeyendo('') }
   }
 
+  const abrirIndividual = () => {
+    if (lineas.some(l => l.producto_id || l.descripcion || l.cantidad) && !window.confirm('Se quitará la compra que tienes en pantalla sin registrar. ¿Continuar?')) return
+    setArchivo(null); setFuente(null); setDoc(null); setLineas([]); setModoLectura(''); setIndividual(true)
+  }
+
   const sinFactura = () => {
+    setIndividual(false)
     setArchivo(null); setFuente('manual'); setModoLectura('Captura manual (compra sin factura)')
     setDoc({ uuid: null, fecha: hoyISO(), serie: '', folio: '', subtotal: null, iva: null, total: null, emisor: { rfc: '', nombre: '' }, errores: [], advertencias: [] })
     setLineas([{ k: `${Date.now()}`, clave: '', descripcion: '', cantidad: '', costo: '', producto_id: '', via: null }])
@@ -205,10 +214,10 @@ export default function CargarCompras() {
 
   return (
     <div>
-      <PageHeader titulo="Cargar compras" subtitulo="Sube la factura del proveedor (XML, PDF, foto o Excel) o captura la compra sin factura. El precio unitario de la factura es el precio de compra y la mercancía entra al inventario de la sucursal."
+      <PageHeader titulo="Cargar compras" subtitulo="Sube la factura del proveedor (XML, PDF, foto o Excel) o registra una compra individual. El precio unitario de la factura es el precio de compra y la mercancía entra al inventario de la sucursal."
         acciones={<button className="btn o" onClick={() => nav('/compras/reporte')}><FileText size={14} /> Reporte de compras</button>} />
 
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'end' }}>
+      <div className="card form-suelto" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'end' }}>
         <label>Sucursal donde entra la mercancía
           <select value={sede} onChange={e => setSede(e.target.value)}>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
         </label>
@@ -222,17 +231,20 @@ export default function CargarCompras() {
           <input type="date" value={vence} disabled={contado} onChange={e => setVence(e.target.value)}
             title="Vacío: la fecha de la factura más los días de crédito del proveedor" />
         </label>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <label style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
           <input type="checkbox" checked={contado} onChange={e => setContado(e.target.checked)} /> Ya se pagó de contado (no abrir cuenta por pagar)
         </label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input ref={input} type="file" hidden accept=".xml,text/xml,application/xml,.pdf,application/pdf,image/*,.xlsx,.xls,.csv" onChange={abrir} />
           <button className="btn" disabled={!!leyendo} onClick={() => input.current?.click()}><Upload size={14} /> Subir factura</button>
-          <button className="btn o" disabled={!!leyendo} onClick={sinFactura}><PencilLine size={14} /> Compra sin factura</button>
+          <button className="btn o" disabled={!!leyendo} onClick={abrirIndividual}><PencilLine size={14} /> Compra individual</button>
         </div>
       </div>
 
       {leyendo && <div className="card" style={{ marginTop: 10 }}><Sparkles size={14} /> {leyendo}</div>}
+
+      {individual && <CompraIndividual sede={sede} sedeNombre={sedes.find(s => s.id === sede)?.nombre ?? 'la sucursal'} prov={prov} proveedores={proveedores} vence={vence} contado={contado}
+        productos={productos} mapa={mapa} cargando={cargandoProductos} error={errorProductos} organizacionId={organizacion?.id} onVarios={sinFactura} onVer={id => nav(`/compras/reporte?doc=${id}`)} onCerrar={() => setIndividual(false)} />}
 
       {doc && (
         <div className="card" style={{ marginTop: 10 }}>
