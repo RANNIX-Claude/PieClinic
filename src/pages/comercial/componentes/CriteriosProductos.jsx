@@ -26,7 +26,7 @@ const etiquetaValor = (k, v, notas) => {
   return v
 }
 
-export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, alcance = 'en las sucursales que puedes ver', conProveedor, extras, notas, onVerNotas, inventario }) {
+export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, alcance = 'en las sucursales que puedes ver', conProveedor, extras, notas, onVerNotas, inventario, cifras }) {
   // Siempre sobre los criterios más recientes (el texto se aplica con retraso y no debe pisar una lista elegida mientras tanto).
   const actual = useRef(criterios)
   actual.current = criterios
@@ -42,8 +42,11 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
   }, [texto]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const opciones = useMemo(() => Object.fromEntries(listas.map(([k]) => [k, opcionesCascada(filas, criterios, ctx, k)])), [filas, criterios, ctx, listas])
-  const m = useMemo(() => metricas(filtradas, ctx), [filtradas, ctx])
-  const total = filas.length
+  // cifras = { existencia(p), alcance, lista }: el catálogo lista todo, pero sus cifras son solo de lo que tiene piezas en la sucursal elegida.
+  const m = useMemo(() => (cifras ? metricas(filtradas.filter(p => cifras.existencia(p)), { ...ctx, existencia: cifras.existencia }) : metricas(filtradas, ctx)), [filtradas, ctx, cifras])
+  const total = useMemo(() => (cifras ? filas.filter(p => cifras.existencia(p)).length : filas.length), [filas, cifras])
+  const conPiezas = inventario || !!cifras
+  const num = v => (cifras && !cifras.lista ? '…' : v)
   const chips = aplicados(criterios)
   const [mas, setMas] = useState(() => chips.some(([k]) => !['texto', 'tipo', 'zona', 'proveedor', 'departamento', 'linea', 'marca', 'color', 'talla', 'compra', 'nota'].includes(k)))
 
@@ -94,13 +97,13 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border, #eee)' }} aria-live="polite">
-        <Cifra titulo="Productos" valor={`${m.productos.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`} nota={`${pct(m.productos, total)} del ${inventario ? 'inventario' : 'catálogo'}`} color="var(--primary, #6d4bb3)" />
+        <Cifra titulo="Productos" valor={num(cifras && m.productos === total ? total.toLocaleString('es-MX') : `${m.productos.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`)} nota={cifras ? `con piezas ${cifras.alcance.replace(/^solo /, '')}` : `${pct(m.productos, total)} del ${inventario ? 'inventario' : 'catálogo'}`} color="var(--primary, #6d4bb3)" />
         {/* En el inventario todo tiene piezas: solo se avisa de lo que quedó en negativo. */}
-        {!inventario && <Cifra titulo="Con existencia" valor={m.conExistencia.toLocaleString('es-MX')} nota={pct(m.conExistencia, m.productos)} color="var(--green)" />}
-        {(!inventario || m.sinExistencia > 0) && <Cifra titulo={inventario ? 'Existencia negativa' : 'Sin existencia'} valor={m.sinExistencia.toLocaleString('es-MX')} nota={pct(m.sinExistencia, m.productos)} color={inventario ? 'var(--red)' : 'var(--gold)'} />}
-        <Cifra titulo="Piezas" valor={m.piezas.toLocaleString('es-MX')} nota={alcance} />
-        <Cifra titulo="Sin precio de lista" valor={m.sinPrecio.toLocaleString('es-MX')} nota={pct(m.sinPrecio, m.productos)} color="var(--red)" />
-        <Cifra titulo="Valor a precio de venta" valor={moneda(m.valorVenta)} nota="piezas × precio vigente" />
+        {!conPiezas && <Cifra titulo="Con existencia" valor={m.conExistencia.toLocaleString('es-MX')} nota={pct(m.conExistencia, m.productos)} color="var(--green)" />}
+        {(!conPiezas || m.sinExistencia > 0) && <Cifra titulo={conPiezas ? 'Existencia negativa' : 'Sin existencia'} valor={m.sinExistencia.toLocaleString('es-MX')} nota={pct(m.sinExistencia, m.productos)} color={conPiezas ? 'var(--red)' : 'var(--gold)'} />}
+        <Cifra titulo="Piezas" valor={num(m.piezas.toLocaleString('es-MX'))} nota={cifras?.alcance ?? alcance} />
+        <Cifra titulo="Sin precio de lista" valor={num(m.sinPrecio.toLocaleString('es-MX'))} nota={pct(m.sinPrecio, m.productos)} color="var(--red)" />
+        <Cifra titulo="Valor a precio de venta" valor={num(moneda(m.valorVenta))} nota="piezas × precio vigente" />
         {extras?.map(x => <Cifra key={x.titulo} {...x} />)}
       </div>
 

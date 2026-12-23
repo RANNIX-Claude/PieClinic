@@ -210,6 +210,11 @@ export default function Catalogo({ modo }) {
   const ctxCriterios = useMemo(() => ({ precio: p => precioSede[p.id] ?? p.precio_lista, existencia: p => existencia[p.id] ?? 0, existenciaSede: p => existenciaSede[p.id] ?? 0, proveedores: p => (proveedoresDe[p.id] ? [proveedoresDe[p.id]] : []), departamento: p => deptoNom[p.departamento_id] ?? '', compras: p => comprasDe.get(p.id)?.notas ?? [] }), [precioSede, existencia, existenciaSede, proveedoresDe, deptoNom, comprasDe])
 
   const programados = hp.filas.filter(p => p.situacion === 'programado').length
+  // Cifras del catálogo: solo lo que tiene piezas en la sucursal elegida arriba (sin elegir, en las que puede ver; en «Por sucursal», en todo el grupo).
+  const cifras = useMemo(() => {
+    const m = deTodas || !sedeActivaId ? existencia : existenciaSede
+    return { existencia: p => m[p.id] ?? 0, lista: !inv.cargando && !inv.error, alcance: deTodas ? alcanceVista : alcanceExistencia(sedes, perfil?.sedes, sedeActiva?.nombre) }
+  }, [deTodas, sedeActivaId, existencia, existenciaSede, inv.cargando, !!inv.error, alcanceVista, sedes, perfil?.sedes, sedeActiva?.nombre]) // eslint-disable-line react-hooks/exhaustive-deps
   const ultimoCambio = hp.filas.reduce((m, p) => (p.cambiado_en > m ? p.cambiado_en : m), '')
   const categorias = [...new Set(serv.filas.map(s => s.categoria))].sort()
 
@@ -303,7 +308,7 @@ export default function Catalogo({ modo }) {
       </div>}
       {!enInv && <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios', oculto: modo === 'productos' }, { id: 'productos', label: 'Productos', oculto: modo === 'servicios' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />}
       {tab === 'productos' && !codigo && <CriteriosProductos inventario={enInv} filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} alcance={alcanceVista} conProveedor={verCostos} notas={verCostos ? notasCompra : null} onVerNotas={verCostos ? () => setVerNotas(true) : null}
-        extras={enInv ? undefined : [{ titulo: 'Precios con vigencia futura', valor: programados, color: 'var(--gold)' }, { titulo: 'Último cambio de precios', valor: ultimoCambio ? fecha(ultimoCambio) : '—' }]} />}
+        cifras={enInv ? undefined : cifras} />}
       {verNotas && <CalidadNotasCompra notas={notasCompra} onClose={() => setVerNotas(false)} onElegir={id => { setVerNotas(false); setCriterios({ ...criterios, nota: id, estatus: '' }) }} />}
       {tab === 'servicios' && (
         <div className="toolbar" style={{ margin: '10px 0' }}>

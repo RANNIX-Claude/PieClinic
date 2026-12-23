@@ -11,6 +11,7 @@ import { usePermiso } from '../../../lib/permisos'
 import { rpc, borrar, actualizar } from '../../../lib/api'
 import { moneda } from '../../../lib/formato'
 import GaleriaProducto from './GaleriaProducto'
+import FotosInventarioInicial from './FotosInventarioInicial'
 import { usePuedeFotos } from '../../../lib/plataforma/fotosCatalogo'
 import { codigoEtiqueta } from '../../../lib/plataforma/etiquetas'
 import Modal from '../../../components/ui/Modal'
@@ -83,7 +84,11 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
         {puedeEditar && <button className="btn o" style={{ color: 'var(--danger, #b91c1c)' }} disabled={ocupado} onClick={eliminar}><Trash2 size={14} /> Borrar</button>}
       </div>}>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <div style={{ flex: '0 0 240px', maxWidth: '100%' }}><GaleriaProducto producto={p} editable={puedeEditar || puedeFotos} alto={220} onCambio={onCambio} /></div>
+        <div style={{ flex: '0 0 240px', maxWidth: '100%' }}>
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Foto del proveedor</div>
+          <GaleriaProducto producto={p} editable={puedeEditar || puedeFotos} alto={220} onCambio={onCambio} />
+          <FotosInventarioInicial producto={p} nombreSede={Object.fromEntries((red?.filas ?? []).map(x => [x.sede_id, x.sede_nombre]))} />
+        </div>
         <div style={{ flex: '1 1 320px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <Dato k="SKU (ID interno)" v={<code>{p.sku}</code>} />
           <Dato k="Código de barras" v={p.codigo_barras ? <code>{p.codigo_barras}</code> : 'Sin código de fábrica'} />

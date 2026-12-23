@@ -24,6 +24,8 @@ import ClaveSupervisorModal from './ClaveSupervisorModal'
 import { parametrosCaja, PARAMETROS_CAJA_OMISION, topeSinClave, precioNecesitaClave } from '../../../lib/comercial/cajaControl'
 import CajaCaracteristicas, { recomponer } from './CajaCaracteristicas'
 import AltaProductoCaja from './AltaProductoCaja'
+import ResultadoProducto from './ResultadoProducto'
+import { buscarProductosCaja, preciosDeSede } from '../../../lib/comercial/buscadorCaja'
 import ConceptoAbiertoCaja from './ConceptoAbiertoCaja'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil } from './comun'
@@ -115,6 +117,10 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const idsAbiertos = useMemo(() => new Set([conceptos?.producto?.id, conceptos?.servicio?.id].filter(Boolean)), [conceptos])
   useEffect(() => { if (navigator.onLine) rpc('caja_conceptos_abiertos').then(({ data }) => data && setConceptosRpc(data)) }, [])
   const prodQ = useLeerOffline('cat-productos', 'prp_productos', { sedeCol: false, filtros: { estado: ['activo', 'sin_existencia'], tipo: ['venta', 'por_encargo'] }, orden: { columna: 'nombre' }, limite: 5000 })
+  // Foto, existencia y precio propio de la sucursal, para distinguir productos parecidos en el buscador. Si alguna lectura falla, la caja sigue cobrando.
+  const exQ = useLeer('caja-existencias', 'prp_inventario', { columnas: 'id,producto_id,existencia', filtros: { existencia: { neq: 0 } }, orden: { columna: 'id' }, limite: 20000 }, !!sedeActivaId)
+  const fotoQ = useLeer('caja-fotos', 'productos', { sedeCol: false, columnas: 'id,foto_inventario_path', filtros: { foto_inventario_path: { neq: '' } }, orden: { columna: 'id' }, limite: 20000 })
+  const precioSedeQ = useLeer('caja-precios-sede', 'prp_precios_historial', { columnas: 'id,item_id,precio,vigente_desde', filtros: { item_tipo: 'producto', situacion: 'vigente' }, orden: { columna: 'id' }, limite: 20000 }, !!sedeActivaId)
   const ofQ = useLeerOffline('cat-ofertas', 'prp_ofertas', { sedeCol: false, filtros: { estado_efectivo: 'activa' }, orden: { columna: 'nombre' }, limite: 300 })
   const antQ = useLeer('anticipos-paciente', 'prp_anticipos', { sedeCol: false, filtros: { paciente_id: paciente?.id, estado: 'pagado', aplicable_en_caja: true }, limite: 20 }, !!paciente?.id)
   const antCuentaQ = useLeer('anticipos-cuenta', 'prp_anticipos', { sedeCol: false, filtros: { venta_cuenta_id: ventaId, estado: 'pagado' }, limite: 20 }, !!ventaId)
@@ -159,17 +165,27 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
 
   // Pendientes de precio (sin precio de catálogo) NO se muestran ni se venden (regla del dueño; el servidor también lo impide, migración 430).
   const prodVendibles = useMemo(() => prodQ.filas.filter(p => Number(p.precio_lista) > 0), [prodQ.filas])
+  const sinExistencias = !sedeActivaId || exQ.cargando || !!exQ.error
+  const existenciaDe = useMemo(() => {
+    if (sinExistencias) return () => null
+    const m = {}
+    for (const i of exQ.filas) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia)
+    return p => m[p.id] ?? 0
+  }, [sinExistencias, sinExistencias ? null : exQ.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fotoDe = useMemo(() => Object.fromEntries(fotoQ.filas.map(f => [f.id, f.foto_inventario_path])), [fotoQ.cargando ? null : fotoQ.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+  const precioSede = useMemo(() => preciosDeSede(precioSedeQ.filas), [precioSedeQ.cargando ? null : precioSedeQ.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   // ── catálogo ─────────────────────────────────────────────────────────────────────────────────────
+  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe), [prodVendibles, busca, existenciaDe])
   const resultados = useMemo(() => {
     const q = normalizarTexto(busca)
     if (q.length < 2) return []
     const m = (...xs) => xs.some(x => normalizarTexto(x).includes(q))   // sin acentos ni mayúsculas
     return [
       ...servVisibles.filter(s => m(s.nombre, s.codigo, s.folio, s.codigo_barras, ...(s.alias ?? []))).slice(0, 6).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s })),
-      ...prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).slice(0, 6).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })),
+      ...encontrados.filas.map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })),
       ...ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).slice(0, 5).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })),
     ]
-  }, [busca, servVisibles, prodVendibles, ofQ.filas])
+  }, [busca, servVisibles, encontrados, ofQ.filas])
 
   // Lector de código de barras o QR (teclado): al llegar el Enter, un folio/código EXACTO de servicio o producto se agrega solo, con su precio vigente.
   function leerCodigo(e) {
@@ -404,6 +420,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       const v = await leerUno('prp_ventas', { id })
       setHecho({ ventaId: id, folio: v.data?.folio, total: v.data?.total })
       toast.success(`Ticket ${v.data?.folio ?? ''} cobrado`)
+      exQ.refetch()   // lo vendido ya bajó de la existencia
       onListo?.()
       if (imprimir) imprimirTicketDe(id, { org: organizacion, sede: sedeActiva })
     } catch (err) { toast.error(textoError(err)) }
@@ -516,7 +533,10 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           {resFiltrados.length > 0 && (
             <div className="cj-res">
               {resFiltrados.map(r => <button type="button" key={r.t + r.id} onClick={() => { agregar(r); buscaRef.current?.focus() }}>
-                <span><span className="bd m" style={{ marginRight: 8 }}>{r.t}</span>{r.nombre}</span><span className="text-muted">{r.extra}</span></button>)}
+                {r.t === 'producto'
+                  ? <ResultadoProducto producto={r.item} precio={precioSede[r.id] ?? r.item.precio_lista} existencia={existenciaDe(r.item)} fotoInventario={fotoDe[r.id]} />
+                  : <><span><span className="bd m" style={{ marginRight: 8 }}>{r.t}</span>{r.nombre}</span><span className="text-muted">{r.extra}</span></>}</button>)}
+              {(!filtro || filtro === 'producto') && encontrados.total > encontrados.filas.length && <div className="cj-res-mas">Se ven {encontrados.filas.length} de {encontrados.total} productos. Escribe otra palabra (marca, talla o color) para acercarte.</div>}
             </div>
           )}
         </div>
