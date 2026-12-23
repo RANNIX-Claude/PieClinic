@@ -1,9 +1,9 @@
 // Utilidades compartidas por las pantallas del área comercial (agenda, caja, facturación, catálogo, portal).
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, WifiOff, FlaskConical } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { leer, esVistaInexistente, rpc } from '../../../lib/api'
+import { leer, leerPorIds, esVistaInexistente, rpc } from '../../../lib/api'
 import { zonaHoraria, offsetZona } from '../../../lib/formato'
 import { useApp } from '../../../context/AppContext'
 import { guardarSnapshot, leerSnapshot } from '../../../lib/offline/almacen'
@@ -21,20 +21,35 @@ export function textoError(e) {
 
 /**
  * Lectura de una vista prp_* con React Query. Devuelve { filas, cargando, error, count, refetch }.
- * La sede activa va en la queryKey. `enabled=false` no consulta.
+ * La sede activa va en la queryKey, salvo si la consulta no depende de ella (sedeCol: false): cambiar de sucursal no la vuelve a bajar.
+ * `enabled=false` no consulta. Sin datos devuelve SIEMPRE la misma lista vacía, para no repetir los cálculos que dependen de ella.
  */
+const VACIO = Object.freeze([])
 export function useLeer(clave, vista, opts = {}, enabled = true) {
   const { sedeActivaId } = useApp()
   const q = useQuery({
-    queryKey: ['comercial', clave, sedeActivaId, JSON.stringify(opts)],
+    queryKey: ['comercial', clave, opts.sedeCol === false ? null : sedeActivaId, JSON.stringify(opts)],
     enabled,
     queryFn: async () => {
       const r = await leer(vista, { sedeId: sedeActivaId, ...opts })
       return r
     },
   })
-  return { filas: q.data?.data ?? [], count: q.data?.count ?? null, cargando: q.isLoading, error: q.data?.error ?? q.error ?? null, refetch: q.refetch, fetching: q.isFetching }
+  return { filas: q.data?.data ?? VACIO, count: q.data?.count ?? null, cargando: q.isLoading, error: q.data?.error ?? q.error ?? null, refetch: q.refetch, fetching: q.isFetching }
 }
+
+/** Como useLeer, pero solo las filas con esos ids (ids = null: todavía no se sabe cuáles, no consulta). */
+export function useLeerPorIds(clave, vista, opts = {}, ids = null) {
+  const q = useQuery({
+    queryKey: ['comercial', clave, 'ids', JSON.stringify(opts), ids?.join() ?? ''],
+    enabled: !!ids?.length, placeholderData: keepPreviousData,
+    queryFn: () => leerPorIds(vista, ids, opts),
+  })
+  return { filas: (ids?.length && q.data?.data) || VACIO, cargando: q.isLoading, error: q.data?.error ?? q.error ?? null, refetch: q.refetch, fetching: q.isFetching }
+}
+
+/** Catálogo completo con lo mínimo para buscar (sin precio ni costos): useLeer(...CATALOGO_LIGERO). */
+export const CATALOGO_LIGERO = ['cat-ligero', 'productos', { sedeCol: false, columnas: 'id,sku,nombre,codigo_barras,clave_alterna,marca,modelo,talla,color,categoria,estado,tipo', orden: { columna: 'sku' }, limite: 5000 }]
 
 /** ¿Hay red? Escucha los eventos online/offline del navegador. */
 export function useEnLinea() {

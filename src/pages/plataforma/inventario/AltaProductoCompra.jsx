@@ -11,7 +11,7 @@ import { faltaEnAlta, pareceCodigo } from '../../../lib/plataforma/compraIndivid
 import { useAccion } from './comun'
 
 /** inicial = lo que se escribió en el buscador. onListo(producto) recibe el producto recién creado o el parecido que se eligió. */
-export default function AltaProductoCompra({ productos, inicial = '', onListo, onClose }) {
+export default function AltaProductoCompra({ productos, inicial = '', textoGuardar = 'Dar de alta y usar en la compra', onListo, onClose }) {
   const { correr, ocupado } = useAccion()
   const [f, setF] = useState(() => {
     const t = inicial.trim(), cod = pareceCodigo(t)
@@ -31,7 +31,7 @@ export default function AltaProductoCompra({ productos, inicial = '', onListo, o
   return (
     <Modal open onClose={() => { if (!ocupado) onClose() }} title="Dar de alta en el catálogo de productos" cerrarAlClicFuera={false}
       footer={<><button type="button" className="btn o" disabled={ocupado} onClick={onClose}>Cancelar</button>
-        <button type="button" className="btn" disabled={ocupado || !!falta} title={falta ?? ''} onClick={guardar} data-testid="alta-compra-guardar">Dar de alta y usar en la compra</button></>}>
+        <button type="button" className="btn" disabled={ocupado || !!falta} title={falta ?? ''} onClick={guardar} data-testid="alta-compra-guardar">{textoGuardar}</button></>}>
       <FormField label="Nombre del producto" required autoFocus value={f.nombre} onChange={set('nombre')} />
       <FormField label="Código de barras (si trae)" value={f.codigo} onChange={set('codigo')} hint="Sin código se le asigna uno interno" />
       {parecidos.length > 0 && (

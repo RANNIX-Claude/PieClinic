@@ -3,6 +3,7 @@
 // esa función, usa las existencias que la base ya entrega a la persona (las de sus sucursales) y lo avisa.
 import { useMemo, useState } from 'react'
 import { agruparMatriz, GRUPOS_MATRIZ, llaveGrupo, matrizExistencias, renglonesMatriz } from '../../../lib/plataforma/matrizExistencias'
+import { moneda } from '../../../lib/formato'
 import DataTable from '../../../components/ui/DataTable'
 import { AvisoError } from './comun'
 
@@ -11,7 +12,7 @@ const corto = s => s.replace(/^pie clinic\s+/i, '')
 
 /** red = respuesta de inv_matriz_existencias: null (cargando) · { sedes, filas } · { error }. Con setPedir (consulta de inventario) agrega
  *  la columna «Solicitar» (pedir = { producto_id: cantidad }) y pone primero la sucursal activa. La pide el catálogo, que con ella también filtra y suma. */
-export default function MatrizSucursales({ red, productos, sedesPropias, invPropio, cargando, criterios, onAbrir, sedeActivaId, pedir, setPedir }) {
+export default function MatrizSucursales({ red, productos, sedesPropias, invPropio, cargando, criterios, onAbrir, precioDe, sedeActivaId, pedir, setPedir }) {
   const parcial = !!red?.error
   const conDatos = useMemo(() => new Set(invPropio.map(i => i.sede_id)), [invPropio])
   const sedes = useMemo(() => {
@@ -39,15 +40,16 @@ export default function MatrizSucursales({ red, productos, sedesPropias, invProp
     ...(setPedir ? [{ key: 'pedir', label: 'Solicitar', align: 'center', clase: 'mz-pedir', sortable: false, exportar: false, render: p => <input type="number" min="0" inputMode="numeric" placeholder="0" value={pedir[p.id] ?? ''} aria-label={`Piezas a solicitar de ${p.sku}`}
         onWheel={e => e.currentTarget.blur()} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onChange={e => { const v = e.target.value; setPedir(x => ({ ...x, [p.id]: v })) }} /> }] : []),
     // El total va antes que las sucursales: así se ve siempre y a su derecha queda cómo se reparte.
-    { key: 'total', label: 'Total', align: 'center', clase: 'mz-total', valor: p => matriz.total[p.id] ?? 0, render: p => <b>{qty(matriz.total[p.id])}</b> },
-    ...sedes.map(s => ({ key: `s_${s.id}`, label: corto(s.nombre), align: 'center', clase: `mz-sede${s.id === sedeActivaId ? ' mz-aqui' : ''}`, valor: p => matriz.porProducto[p.id]?.[s.id] ?? 0,
+    { key: 'total', label: 'Total', sumar: true, align: 'center', clase: 'mz-total', valor: p => matriz.total[p.id] ?? 0, render: p => <b>{qty(matriz.total[p.id])}</b> },
+    { key: 'precio', label: 'Precio de venta', moneda: true, align: 'right', clase: 'mz-precio', valor: precioDe, render: p => { const v = precioDe(p); return v == null ? <span className="mz-cero">Sin precio</span> : moneda(v) } },
+    ...sedes.map(s => ({ key: `s_${s.id}`, sumar: true, label: corto(s.nombre), align: 'center', clase: `mz-sede${s.id === sedeActivaId ? ' mz-aqui' : ''}`, valor: p => matriz.porProducto[p.id]?.[s.id] ?? 0,
       render: p => { const v = matriz.porProducto[p.id]?.[s.id]; return celda(v) } })),
-  ], [sedes, matriz, pedir, setPedir, sedeActivaId])
+  ], [sedes, matriz, pedir, setPedir, sedeActivaId, precioDe])
   const colsGrupo = useMemo(() => [
     ...campos.map((k, i) => ({ key: `g${i}`, label: nombreDe(k), clase: i ? 'mz-g2' : 'mz-prod', valor: g => g.valores[i] || 'Sin dato', render: g => (g.valores[i] ? <span className="mz-nombre">{g.valores[i]}</span> : <span className="text-muted">Sin dato</span>) })),
-    { key: 'productos', label: 'Productos', align: 'center', clase: 'mz-pedir', valor: g => g.productos },
-    { key: 'total', label: 'Total', align: 'center', clase: 'mz-total', valor: g => g.total, render: g => <b>{qty(g.total)}</b> },
-    ...sedes.map(s => ({ key: `s_${s.id}`, label: corto(s.nombre), align: 'center', clase: `mz-sede${s.id === sedeActivaId ? ' mz-aqui' : ''}`, valor: g => g.porSede[s.id] ?? 0, render: g => celda(g.porSede[s.id]) })),
+    { key: 'productos', label: 'Productos', sumar: true, align: 'center', clase: 'mz-pedir', valor: g => g.productos },
+    { key: 'total', label: 'Total', sumar: true, align: 'center', clase: 'mz-total', valor: g => g.total, render: g => <b>{qty(g.total)}</b> },
+    ...sedes.map(s => ({ key: `s_${s.id}`, sumar: true, label: corto(s.nombre), align: 'center', clase: `mz-sede${s.id === sedeActivaId ? ' mz-aqui' : ''}`, valor: g => g.porSede[s.id] ?? 0, render: g => celda(g.porSede[s.id]) })),
   ], [campos, sedes, sedeActivaId]) // eslint-disable-line react-hooks/exhaustive-deps
   const totales = c => c.key === 'productos' ? <b>{qty(r.filas.length)}</b> : c.key === 'nombre' || c.key === 'g0' ? <b>Total de la consulta</b> : c.key === 'total' ? <b>{qty(r.piezas)}</b> : c.key.startsWith('s_') ? <b>{qty(r.porSede[c.key.slice(2)])}</b> : null
 

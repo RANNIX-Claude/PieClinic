@@ -23,3 +23,9 @@ test('nombre de archivo sin acentos ni espacios', () => {
   assert.equal(nombreArchivo('Catálogo de productos'), 'catalogo-de-productos')
   assert.equal(nombreArchivo(''), 'datos')
 })
+
+test('PDF: precio en pesos y renglón de totales', () => {
+  const h = htmlPdf({ titulo: 'X', columnas: ['Producto', 'Total', 'Precio'], filas: [['A', 3, 800], ['B', 4, null]], moneda: [false, false, true], totales: [null, 7, null] })
+  assert.match(h, /\$800\.00/); assert.match(h, /<tr class="t"><td>Total<\/td><td class="n">7<\/td><td><\/td><\/tr>/)
+  assert.doesNotMatch(htmlPdf({ titulo: 'X', columnas: ['A'], filas: [['a']] }), /class="t"/)
+})

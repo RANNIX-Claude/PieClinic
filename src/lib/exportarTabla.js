@@ -28,11 +28,13 @@ function descargar(blob, archivo) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-const esc = s => texto(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+export const esc = s => texto(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const numMx = v => (typeof v === 'number' ? v.toLocaleString('es-MX', { maximumFractionDigits: 2 }) : texto(v))
 
-/** HTML de la hoja imprimible (se prueba sin navegador). */
-export function htmlPdf({ titulo, columnas, filas, criterios, organizacion, sede, usuario, logo }) {
+const pesos = v => v.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+
+/** HTML de la hoja imprimible (se prueba sin navegador). moneda: [bool] por columna; totales: [número|null] por columna, renglón final. */
+export function htmlPdf({ titulo, columnas, filas, moneda = [], totales, criterios, organizacion, sede, usuario, logo }) {
   const horizontal = columnas.length > 6
   const meta = [organizacion, sede, `${filas.length} registro${filas.length === 1 ? '' : 's'}`, new Date().toLocaleString('es-MX'), usuario && `por ${usuario}`].filter(Boolean).join(' · ')
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
@@ -44,11 +46,12 @@ h1 { font-size: 15px; margin: 0; } .meta { color: #444; font-size: 9px; } .crit 
 table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; }
 th { background: #F2EEFA; text-align: left; font-size: 9px; } th, td { border: 1px solid #ccc; padding: 3px 4px; vertical-align: top; }
 td.n { text-align: right; white-space: nowrap; } tr { page-break-inside: avoid; }
+.t td { font-weight: bold; background: #F7F5FB; }
 </style></head><body><header>${logo ? `<img src="${esc(logo)}" alt="">` : ''}<div><h1>${esc(titulo)}</h1><div class="meta">${esc(meta)}</div></div></header>
 ${criterios ? `<p class="crit"><b>Criterios:</b> ${esc(criterios)}</p>` : ''}
 <table><thead><tr>${columnas.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
-${filas.map(r => `<tr>${r.map(v => `<td${typeof v === 'number' ? ' class="n"' : ''}>${esc(numMx(v))}</td>`).join('')}</tr>`).join('\n')}
-</tbody></table></body></html>`
+${filas.map(r => `<tr>${r.map((v, i) => `<td${typeof v === 'number' ? ' class="n"' : ''}>${esc(moneda[i] && typeof v === 'number' ? pesos(v) : numMx(v))}</td>`).join('')}</tr>`).join('\n')}
+${totales ? `<tr class="t">${totales.map((v, i) => `<td${v == null ? '' : ' class="n"'}>${v == null ? (i ? '' : 'Total') : esc(numMx(v))}</td>`).join('')}</tr>\n` : ''}</tbody></table></body></html>`
 }
 
 function imprimirHtml(html) {

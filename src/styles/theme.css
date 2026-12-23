@@ -674,6 +674,7 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .mz .mz-pedir input { width: 58px; text-align: center; border: 1px solid var(--accent); border-radius: 8px; padding: 5px 4px; background: var(--card, #fff); }
 .mz .mz-total { width: 58px; border-right: 2px solid var(--border); }
 .mz td.mz-total { font-size: 15px; }
+.mz .mz-precio { width: 88px; white-space: nowrap; }
 .mz .mz-sede { width: 82px; border-left: 1px solid var(--row-line, #eee); }
 .mz th.mz-sede > span, .mz th.mz-total > span { flex-direction: column !important; align-items: center; }
 .mz th.mz-sede button { justify-content: center; text-align: center; }

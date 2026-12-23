@@ -1,6 +1,7 @@
 // Pantalla 21 · Inventario por sucursal. Existencias por producto y sede, matriz «¿qué hay en cada tienda?», lotes y caducidad, kardex.
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, ShoppingCart, ClipboardCheck, Plus, Package, AlertTriangle, Clock, Wallet } from 'lucide-react'
 import { useApp } from '../../../context/AppContext'
 import { usePermiso } from '../../../lib/permisos'
@@ -17,10 +18,12 @@ import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 import { colCosto, columnasVisibles, kpiValorInventario } from '../../../lib/plataforma/visibilidadCostos'
 import InventarioConFoto from './InventarioConFoto'
-import { useLectura, useProductos, useAccion, msgError, BadgeExist, etiquetaEstadoExist, PRIORIDAD_EXIST, TIPO_MOV, ACCION_LOTE, ESTADO_LOTE, SelectorProducto, num, qty } from './comun'
+import AgregarProductoInventario from '../../comercial/componentes/AgregarProductoInventario'
+import { CLAVE, useLectura, useProductos, useAccion, msgError, BadgeExist, etiquetaEstadoExist, PRIORIDAD_EXIST, TIPO_MOV, ACCION_LOTE, ESTADO_LOTE, SelectorProducto, num, qty } from './comun'
 
 export default function Inventario() {
   const nav = useNavigate()
+  const qc = useQueryClient()
   const { sedes, sedeActivaId } = useApp()
   const [sp, setSp] = useSearchParams()
   const tab = sp.get('tab') || 'existencias'
@@ -31,6 +34,7 @@ export default function Inventario() {
   const inv = useLectura('inventario', 'prp_inventario')
   const lotes = useLectura('lotes', 'prp_lotes')
   const [asignar, setAsignar] = useState(false)
+  const [agregar, setAgregar] = useState(false)
   const [editar, setEditar] = useState(null) // producto_id
 
   const sedesVista = sedeActivaId ? sedes.filter(s => s.id === sedeActivaId) : sedes
@@ -53,7 +57,8 @@ export default function Inventario() {
           <button className="btn o" onClick={() => nav('/traspasos')}><ArrowRightLeft size={14} /> Traspaso</button>
           <button className="btn o" onClick={() => nav('/compras')}><ShoppingCart size={14} /> Orden de compra</button>
           <button className="btn o" onClick={() => nav('/mermas-conteos')}><ClipboardCheck size={14} /> Conteo / merma</button>
-          {puedeMinimos && <button className="btn" onClick={() => setAsignar(true)}><Plus size={14} /> Producto en sede</button>}
+          {puedeMinimos && <button className="btn o" onClick={() => setAsignar(true)}><Plus size={14} /> Producto en sede</button>}
+          {puedeMinimos && <button className="btn" onClick={() => setAgregar(true)}><Plus size={14} /> Agregar producto</button>}
         </>} />
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
         <KPICard title="Productos con existencia" value={`${kpis.conExist} de ${kpis.total}`} subtitle={`${kpis.sinExist} producto-sede sin existencia`} icon={Package} loading={inv.cargando || cp} />
@@ -73,6 +78,7 @@ export default function Inventario() {
       {tab === 'fotos' && puedeMinimos && <InventarioConFoto {...{ productos, inv, sedesVista, nav, cargando: inv.cargando || cp }} />}
       {tab === 'kardex' && <Kardex {...{ mapa, productos, verCostos }} />}
       {editar && <ModalMinimos productoId={editar} producto={mapa[editar]} inv={inv.filas} sedes={sedes} onClose={() => setEditar(null)} />}
+      {agregar && <AgregarProductoInventario onClose={() => setAgregar(false)} onListo={() => qc.invalidateQueries({ queryKey: [CLAVE] })} />}
       {asignar && <ModalAsignar productos={productos} sedes={sedes} inv={inv.filas} onClose={() => setAsignar(false)} />}
     </div>
   )

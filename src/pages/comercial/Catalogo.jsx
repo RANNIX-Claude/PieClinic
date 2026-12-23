@@ -12,11 +12,12 @@ import { estadoCodigo } from '../../lib/textoProducto'
 import FotoMini from '../../components/ui/FotoMini'
 import MatrizSucursales from './componentes/MatrizSucursales'
 import PiezasPorSucursal from './componentes/PiezasPorSucursal'
+import AgregarProductoInventario from './componentes/AgregarProductoInventario'
 import { fotoInventarioPorProducto } from '../../lib/plataforma/inventarioConFoto'
 import { alcanceExistencia } from '../../lib/sedeActiva'
 import { usePermiso } from '../../lib/permisos'
 import { colCosto, columnasVisibles } from '../../lib/plataforma/visibilidadCostos'
-import { actualizar, insertar, leer } from '../../lib/api'
+import { actualizar, insertar, leer, leerPorIds } from '../../lib/api'
 import { fecha, hoyISO, moneda } from '../../lib/formato'
 import PageHeader from '../../components/ui/PageHeader'
 import KPICard from '../../components/ui/KPICard'
@@ -26,7 +27,7 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import Modal from '../../components/ui/Modal'
 import FormField from '../../components/ui/FormField'
 import { nuevaVersionPrecio, situacionPrecio } from '../../lib/comercial/precios'
-import { useLeer, AvisoError, ejecutar, textoError } from './componentes/comun'
+import { CATALOGO_LIGERO, useLeer, useLeerPorIds, AvisoError, ejecutar, textoError } from './componentes/comun'
 import FichaProducto from '../plataforma/inventario/FichaProducto'
 import SolicitudTraspaso from '../plataforma/inventario/SolicitudTraspaso'
 import { CLAVE as CLAVE_INV } from '../plataforma/inventario/comun'
@@ -75,6 +76,12 @@ const CATEGORIAS = ['Quiropodia', 'Ungueal', 'Pie en riesgo', 'Biomecánica', 'D
 
 /** modo: 'servicios' | 'productos' | 'inventario' | undefined (ambos, como antes). 'inventario' (/inventario/consulta) = los productos con piezas en la
  *  sucursal elegida arriba, o en «Todas», con las mismas vistas y columnas; en «Por sucursal» se solicitan traspasos. Los productos viven en su sección PRODUCTOS (/productos/catalogo). */
+// Datos por producto: todo el catálogo o, en el inventario, solo los productos con piezas (ids; null = aún no se sabe cuáles).
+function useDeProductos(clave, vista, opts, enInv, ids, activa = true) {
+  const a = useLeer(clave, vista, opts, activa && !enInv)
+  const b = useLeerPorIds(clave, vista, { columnas: opts.columnas }, enInv && activa ? ids : null)
+  return enInv ? b : a
+}
 const VISTAS = ['tabla', 'mosaico', 'inventario', 'sucursales', 'qr']
 export default function Catalogo({ modo }) {
   const enInv = modo === 'inventario'
@@ -92,6 +99,8 @@ export default function Catalogo({ modo }) {
   const [filtro, setFiltro] = useState({ cat: sp.get('categoria') || '', tipo: '', estado: 'activo', sede: '' })
   const [edit, setEdit] = useState(null)       // { kind:'servicio'|'producto', fila }
   const [hist, setHist] = useState(null)
+  const puedePiezas = usePermiso('inventario.autorizar')
+  const [agregar, setAgregar] = useState(false)   // inventario: dar piezas a un producto que ya está en el catálogo
   const [ficha, setFicha] = useState(null)     // producto abierto en la ventana de detalle (todos la ven; editar/borrar solo administración)
   // Búsqueda por código: lector USB (escribe el código y Enter) o cámara. Busca por código de barras, SKU y clave alterna, en cualquier estatus.
   const [codigo, setCodigo] = useState('')
@@ -123,9 +132,11 @@ export default function Catalogo({ modo }) {
       const r = await rpc('producto_por_codigo', { p_codigo: c })
       const id = (Array.isArray(r.data) ? r.data[0] : r.data)?.id ?? (Array.isArray(r.data) ? r.data[0] : r.data)?.producto_id
       if (id) hits = todos.filter(p => p.id === id)
+      if (id && !hits.length && enInv) hits = (await leerPorIds('prp_productos', [id])).data   // está en el catálogo, sin piezas
     }
     // No es un código exacto: si lo escrito aparece en algún nombre, modelo o código, se queda como búsqueda y la tabla muestra las coincidencias.
-    if (!hits.length && busquedaRapida(todos, txt).length) { setCodigo(''); setEntradaCodigo(txt); setRapida(String(txt).trim()); return }
+    // En el inventario, si no hay ninguna, la pantalla dice si existe en el catálogo sin piezas.
+    if (!hits.length && (enInv || busquedaRapida(todos, txt).length)) { setCodigo(''); setEntradaCodigo(txt); setRapida(String(txt).trim()); return }
     setEntradaCodigo('')
     if (!hits.length) { setCodigo(''); toast.error(`No hay ningún producto con «${String(txt).trim()}»`); return }
     setCodigo(c)
@@ -133,13 +144,18 @@ export default function Catalogo({ modo }) {
   }
   const refrescar = () => qc.invalidateQueries({ queryKey: ['comercial'] })
 
-  const serv = useLeer('cat-serv', 'prp_servicios', { sedeCol: false, orden: { columna: 'codigo' }, limite: 1000 })
-  const prodBase = useLeer('cat-prod', 'prp_productos', { sedeCol: false, orden: { columna: 'sku' }, limite: 5000 })
+  const serv = useLeer('cat-serv', 'prp_servicios', { sedeCol: false, orden: { columna: 'codigo' }, limite: 1000 }, !enInv)
+  // Piezas de las sucursales de cada quien, sin los ceros: con todas cargadas pasaban de 5,000 renglones y el total salía corto. De la tabla: la vista prp_inventario tarda diez veces más.
+  const inv = useLeer('cat-inv', 'inventario_sede', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', filtros: { existencia: { neq: 0 } }, orden: { columna: 'id' }, limite: 20000 })
+  const [red, setRed] = useState(null)   // piezas de TODO el grupo (vista «Por sucursal»)
+  // El inventario baja SOLO los productos con piezas, no el catálogo entero (bajarlo para mostrar una cuarta parte tardaba más de 20 segundos).
+  const idsInv = useMemo(() => (enInv && !inv.cargando && !inv.error ? [...new Set([...inv.filas, ...(red?.filas ?? [])].map(i => i.producto_id))].sort() : null), [enInv, inv.cargando, inv.error, inv.filas, red])
+  const prodBase = useDeProductos('cat-prod', 'prp_productos', { sedeCol: false, orden: { columna: 'sku' }, limite: 5000 }, enInv, idsInv)
   // Tipo de producto (371/373): se lee directo de productos.tipo_producto_id para no depender de la versión de la vista prp_productos.
-  const prodTipo = useLeer('cat-prod-tipo', 'productos', { sedeCol: false, columnas: 'id,tipo_producto_id', limite: 5000 }, modo !== 'servicios')
+  const prodTipo = useDeProductos('cat-prod-tipo', 'productos', { sedeCol: false, columnas: 'id,tipo_producto_id', limite: 5000 }, enInv, idsInv, modo !== 'servicios')
   const tiposProd = useLeer('cat-tipos', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,activo,orden', orden: [{ columna: 'orden' }, { columna: 'nombre' }], limite: 500 }, modo !== 'servicios')
   // Zona del cuerpo (434): aparte, para que un ambiente sin la columna no rompa el tipo (la consulta falla y simplemente no hay zona).
-  const prodZona = useLeer('cat-prod-zona', 'productos', { sedeCol: false, columnas: 'id,zona_cuerpo', limite: 10000 }, modo !== 'servicios')
+  const prodZona = useDeProductos('cat-prod-zona', 'productos', { sedeCol: false, columnas: 'id,zona_cuerpo', limite: 10000 }, enInv, idsInv, modo !== 'servicios')
   const prodFilas = useMemo(() => {
     const zonaDe = Object.fromEntries(prodZona.filas.map(x => [x.id, x.zona_cuerpo]))
     const tipoDe = Object.fromEntries(prodTipo.filas.map(x => [x.id, x.tipo_producto_id]))
@@ -147,18 +163,19 @@ export default function Catalogo({ modo }) {
     return prodBase.filas.map(p => { const t = tipoDe[p.id] ?? p.tipo_producto_id ?? null; return { ...p, tipo_producto_id: t, tipo_producto: t ? nombreTipo[t] ?? p.tipo_producto ?? null : null, zona_cuerpo: zonaDe[p.id] ?? p.zona_cuerpo ?? null } })
   }, [prodBase, prodTipo, tiposProd, prodZona].map(q => (q.filas.length ? q.filas : SIN))) // eslint-disable-line react-hooks/exhaustive-deps
   const todos = prodFilas
-  const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', filtros: { existencia: { neq: 0 } }, orden: { columna: 'id' }, limite: 20000 })   // sin los ceros: con todas las sucursales cargadas pasaban de 5,000 renglones y el total salía corto
-  const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 })
+  // En el inventario solo hacen falta los precios propios de la sucursal elegida, no el historial completo.
+  const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, ...(enInv && { filtros: { situacion: 'vigente', item_tipo: 'producto', sede_id: sedeActivaId } }), orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 }, !enInv || !!sedeActivaId)
   // Levantamiento de las sucursales (inventario móvil): lo capturado por producto, aún sin aprobar. Solo lo ven quienes ven costos (administrador, supervisor).
   const [lev, setLev] = useState([])
-  // (Una consulta apagada devuelve una lista vacía nueva en cada vuelta: sin SIN de arriba, en «Catálogo de servicios» esto se pedía sin parar.)
-  useEffect(() => { if (verCostos && modo !== 'servicios') rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 }).then(r => setLev(r.data ?? [])) }, [verCostos, todos, modo])
+  // Una vez al terminar de cargar los productos y otra cuando se refrescan (antes se pedía con cada tanda que llegaba).
+  const listos = !prodBase.cargando && !prodBase.fetching
+  useEffect(() => { if (listos && verCostos && modo !== 'servicios') rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 }).then(r => setLev(r.data ?? [])) }, [verCostos, listos, modo])
   const levPorProd = useMemo(() => { const m = {}; for (const x of lev) (m[x.producto_id] ??= []).push(x); return m }, [lev])
   // Precio de venta de la sucursal activa (precio propio vigente; si no tiene, el de lista).
   const precioSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const h of hp.filas) if (h.item_tipo === 'producto' && h.situacion === 'vigente' && h.sede_id === sedeActivaId) m[h.item_id] = Number(h.precio); return m }, [hp.filas, sedeActivaId])
+  const precioDe = useMemo(() => p => Number(precioSede[p.id] ?? p.precio_lista) || null, [precioSede])
   // «Por sucursal» trabaja con las piezas de TODAS las sucursales: ahí también los filtros de existencia y las cifras de arriba son de todo el grupo.
   // (Con las de la sucursal propia, «Con existencia» escondía lo que solo hay en otra.)
-  const [red, setRed] = useState(null)
   const [versionRed, setVersionRed] = useState(0)   // sube al cambiar piezas en el editor: la matriz se vuelve a leer
   useEffect(() => {
     if (vista !== 'sucursales') return
@@ -230,9 +247,10 @@ export default function Catalogo({ modo }) {
   // Lo buscado existe pero los criterios lo esconden: se avisa en vez de solo decir que no hay.
   const ocultos = useMemo(() => (rapida && !codigo && !productos.length && !(vista === 'sucursales' && red === null) ? busquedaRapida(filtrarProductos(prod.filas, CRITERIOS_VACIOS, ctxCriterios), rapida).length : 0), [rapida, codigo, productos, prod.filas, ctxCriterios, vista, red])
 
-  // Inventario: lo buscado está en el catálogo pero no tiene piezas en lo que se está viendo.
-  const sinPiezas = useMemo(() => (!enInv || productos.length || ocultos || inv.cargando || (vista === 'sucursales' && red === null) ? 0
-    : codigo ? todos.filter(p => productoCoincideCodigo(p, codigo)).length : rapida ? busquedaRapida(todos, rapida).length : 0), [enInv, productos, ocultos, inv.cargando, vista, red, codigo, rapida, todos])
+  // Inventario: lo buscado está en el catálogo pero no tiene piezas en lo que se está viendo. El catálogo (ligero) solo se baja si hace falta.
+  const buscarFuera = enInv && !!(codigo || rapida) && !productos.length && !ocultos && !prod.cargando && !(vista === 'sucursales' && red === null)
+  const catalogo = useLeer(...CATALOGO_LIGERO, buscarFuera).filas
+  const sinPiezas = useMemo(() => (!buscarFuera ? 0 : codigo ? catalogo.filter(p => productoCoincideCodigo(p, codigo)).length : busquedaRapida(catalogo, rapida).length), [buscarFuera, codigo, rapida, catalogo])
   // Renglones de la solicitud de traspaso, con lo que hay en cada sucursal.
   const lineasPedir = useMemo(() => {
     const ped = Object.entries(pedir).filter(([, c]) => Number(c) > 0)
@@ -298,11 +316,11 @@ export default function Catalogo({ modo }) {
 
   return (
     <div className="pagina">
-      <PageHeader titulo={enInv ? 'Consulta de producto' : modo === 'productos' ? 'Catálogo de productos' : modo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo y precios'}
+      <PageHeader titulo={enInv ? 'Consulta de Inventario' : modo === 'productos' ? 'Catálogo de productos' : modo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo y precios'}
         subtitulo={enInv ? `Inventario: productos con piezas ${alcanceVista.replace(/^solo /, '')}. Para pedir piezas a otra sucursal, usa la vista «Por sucursal».`
           : modo === 'productos' ? `Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia ${alcanceVista}`
           : modo === 'servicios' ? 'Servicios · tipos de precio, vigencia, histórico y precio por sucursal' : 'Servicios y productos · tipos de precio, vigencia, histórico y precio por sucursal'}
-        acciones={puedeEditar && !enInv && <>{modo !== 'productos' && <button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button>}{modo !== 'servicios' && <button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button>}</>} />
+        acciones={enInv ? puedePiezas && <button className="btn" onClick={() => setAgregar(true)}><Plus size={14} /> Agregar producto</button> : puedeEditar && <>{modo !== 'productos' && <button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button>}{modo !== 'servicios' && <button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button>}</>} />
       {modo !== 'productos' && !enInv && <div className="grid-kpis" style={{ marginBottom: 12 }}>
         {modo !== 'productos' && <KPICard title="Servicios activos" value={serv.filas.filter(s => s.estado === 'activo').length} subtitle={`${serv.filas.filter(s => s.estado === 'pausado').length} pausados`} loading={serv.cargando} />}
         {modo !== 'servicios' && <KPICard title="Productos activos" value={prod.filas.filter(p => p.estado !== 'pausado').length} subtitle={`${prod.filas.filter(p => p.estado === 'sin_existencia').length} sin existencia`} color="var(--green)" loading={prod.cargando} />}
@@ -349,7 +367,7 @@ export default function Catalogo({ modo }) {
           {sinPiezas > 0 && <div style={{ margin: '0 12px 10px', padding: '8px 12px', borderRadius: 8, background: '#fffbeb', color: '#92400e', fontSize: 13, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <span>«{codigo || rapida}» está en el catálogo ({sinPiezas} producto{sinPiezas === 1 ? '' : 's'}), pero sin piezas {alcanceVista.replace(/^solo /, '')}.</span>
             {vista !== 'sucursales' && <button type="button" className="btn o sm" onClick={() => setVista('sucursales')}>Buscar en todas las sucursales</button>}</div>}
-          {vista === 'sucursales' && <MatrizSucursales red={red} productos={productos} sedesPropias={sedes} invPropio={inv.filas} cargando={prod.cargando || inv.cargando} criterios={textoCriterios()} onAbrir={p => setFicha(p)} sedeActivaId={enInv ? sedeActivaId : null} pedir={pedir} setPedir={enInv ? setPedir : undefined} />}
+          {vista === 'sucursales' && <MatrizSucursales red={red} productos={productos} sedesPropias={sedes} invPropio={inv.filas} cargando={prod.cargando || inv.cargando} criterios={textoCriterios()} onAbrir={p => setFicha(p)} precioDe={precioDe} sedeActivaId={enInv ? sedeActivaId : null} pedir={pedir} setPedir={enInv ? setPedir : undefined} />}
           {vista === 'sucursales' ? null : vista !== 'tabla' ? <>{vista === 'inventario' && <AvisoError error={fotoProd.error ? capt.error : null} />}<VistasProductos vista={vista} productos={productos} fotosInventario={fotosInventario} cargando={prod.cargando || (vista === 'inventario' && cargandoFotos)} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} alcance={alcance} onAbrir={p => setFicha(p)} /></> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre={enInv ? 'inventario' : 'productos'} criterios={textoCriterios()} onFila={p => setFicha(p)}
             vacio={prod.filas.length ? { title: 'Ningún producto cumple los criterios', description: codigo ? `No hay productos con el código ${codigo}.` : rapida ? `Nada coincide con «${rapida}»${aplicados(criterios).length ? ' dentro de los criterios elegidos arriba' : ' entre los productos activos'}.` : 'Quita o cambia algún criterio de arriba (las listas solo ofrecen valores que sí tienen productos).' } : enInv ? { title: 'Sin piezas en inventario', description: `No hay productos con piezas ${alcance.replace(/^solo /, '')}.` } : { title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} />}</>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
@@ -362,6 +380,7 @@ export default function Catalogo({ modo }) {
       {lineasPedir.length > 0 && <SolicitudTraspaso lineas={lineasPedir} sedes={sedes} sedesRed={red?.sedes} sedeActivaId={sedeActivaId} onLimpiar={() => setPedir({})}
         onListo={() => { setPedir({}); qc.invalidateQueries({ queryKey: [CLAVE_INV] }); toast.success('Solicitud enviada: la autoriza la supervisora o un propietario; sigue su avance en Traspasos'); nav('/traspasos') }} />}
       {edit && <EditorItem tiposProducto={tiposProd.filas} kind={edit.kind} fila={edit.fila} lev={edit.kind === 'producto' ? levPorProd[edit.fila?.id] : null} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar(); setVersionRed(v => v + 1) }} />}
+      {agregar && <AgregarProductoInventario onClose={() => setAgregar(false)} onListo={() => { refrescar(); setVersionRed(v => v + 1) }} />}
       {hist && <Historial item={hist} onClose={() => setHist(null)} />}
       {ficha && <FichaProducto producto={ficha} borrarAlAbrir={!!ficha._borrar} onClose={() => setFicha(null)} onEditar={p => { setFicha(null); setEdit({ kind: 'producto', fila: p }) }} onCambio={refrescar} />}
     </div>

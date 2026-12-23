@@ -3,8 +3,9 @@ export default {
   items: [
     { label: 'Tablero de inventario', path: '/inventario/tablero', icon: 'LayoutDashboard', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Revisión de inventario', path: '/inventario/revision', icon: 'ClipboardCheck', roles: ['administrador'] },   // conflictos por sucursal y corrección directa; el supervisor entra por RUTAS_SUPERVISOR
-    { label: 'Consulta de producto', path: '/inventario/consulta', icon: 'Search', roles: ['administrador', 'podologo', 'recepcion'] },
+    { label: 'Consulta de Inventario', path: '/inventario/consulta', icon: 'Search', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Inventario', path: '/inventario', icon: 'Package', roles: ['administrador', 'podologo', 'recepcion'] },
+    { label: 'Validación física', path: '/inventario/validacion', icon: 'ClipboardCheck', roles: ['administrador'] },   // hoja impresa para palomear en el piso; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Captura de precios', path: '/inventario/precios', icon: 'Tags', roles: ['administrador'] },
     { label: 'Movimientos', path: '/inventario/movimientos', icon: 'History', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Cargar compras', path: '/compras/cargar', icon: 'Upload', roles: ['administrador'] },

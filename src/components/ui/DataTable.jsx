@@ -18,6 +18,7 @@ import { puedeExportar } from '../../lib/exportarPermiso'
  *              align: 'left'|'right'|'center', filtro: true (lista de valores distintos), ancho, anchoMin, sortable=true, exportar=true,
  *              junto: 'clave' (columnas seguidas con la misma clave comparten UNA celda, en dos columnas de datos; cada dato conserva
  *              su orden, su filtro y su columna al exportar), corto: etiqueta breve para esa celda,
+ *              sumar: true = su total sale al pie del PDF, moneda: true = en el PDF va con signo de pesos,
  *              clase: clase CSS de su encabezado y sus celdas, soloExportar: true = no se ve en pantalla pero sale al exportar }]
  * resumen(filasVisibles) → franja entre los filtros y la tabla, calculada con TODO lo filtrado (no solo la página). Solo modo cliente.
  * clase: clase CSS de la tabla. filaTotales(columna) → contenido de un renglón de totales fijo bajo los encabezados.
@@ -98,7 +99,8 @@ export default function DataTable({
   }
 
   const colsExp = columnas.filter(c => c.exportar !== false && c.label)
-  const obtenerExport = () => ({ columnas: colsExp.map(c => c.label), filas: visibles.map(f => colsExp.map(c => valorDe(c, f))) })
+  const obtenerExport = () => ({ columnas: colsExp.map(c => c.label), filas: visibles.map(f => colsExp.map(c => valorDe(c, f))),
+    moneda: colsExp.map(c => !!c.moneda), totales: colsExp.some(c => c.sumar) ? colsExp.map(c => (c.sumar ? visibles.reduce((t, f) => t + (Number(valorDe(c, f)) || 0), 0) : null)) : null })
   const textoCriterios = () => [
     criterios,
     (servidor ? servidor.buscar : busqueda)?.trim() && `búsqueda «${(servidor ? servidor.buscar : busqueda).trim()}»`,

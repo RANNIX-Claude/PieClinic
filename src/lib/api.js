@@ -27,6 +27,7 @@ export const esVistaInexistente = e =>
 // El servidor (PostgREST de Supabase) devuelve como máximo 1,000 filas por consulta, aunque se pida más. Un `limite` mayor se trae en tandas de 1,000
 // (antes Caja pedía 5,000 productos y recibía solo los primeros 1,000 en orden alfabético: el resto no se podía escanear ni buscar).
 export const MAX_FILAS_SERVIDOR = 1000
+const TANDAS_JUNTAS = 3
 
 export async function leer(vista, o = {}) {
   const { sedeId, sedeCol = 'sede_id', filtros = {}, buscar, orden, pagina, tamano = 25, contar = false, columnas = '*', limite } = o
@@ -51,14 +52,18 @@ export async function leer(vista, o = {}) {
     return q
   }
   if (pagina == null && limite > MAX_FILAS_SERVIDOR) {
+    // La primera tanda dice si hay más; las siguientes se piden de tres en tres (una tras otra, el catálogo completo tardaba más de 15 s).
     const filas = []; let total = null
-    for (let desde = 0; desde < limite; desde += MAX_FILAS_SERVIDOR) {
-      const hasta = Math.min(desde + MAX_FILAS_SERVIDOR, limite) - 1
-      const { data, error, count } = await armar(contar && desde === 0).range(desde, hasta)
-      if (error) return { data: filas, error, count: total }
-      if (desde === 0) total = count ?? null
-      filas.push(...(data ?? []))
-      if ((data ?? []).length < hasta - desde + 1) break
+    const tanda = desde => armar(contar && desde === 0).range(desde, Math.min(desde + MAX_FILAS_SERVIDOR, limite) - 1)
+    for (let desde = 0, juntas = 1; desde < limite; desde += juntas * MAX_FILAS_SERVIDOR, juntas = TANDAS_JUNTAS) {
+      const inicios = Array.from({ length: juntas }, (_, i) => desde + i * MAX_FILAS_SERVIDOR).filter(x => x < limite)
+      const partes = await Promise.all(inicios.map(tanda))
+      for (const [i, { data, error, count }] of partes.entries()) {
+        if (error) return { data: filas, error, count: total }
+        if (inicios[i] === 0) total = count ?? null
+        filas.push(...(data ?? []))
+        if ((data ?? []).length < Math.min(MAX_FILAS_SERVIDOR, limite - inicios[i])) return { data: filas, error: null, count: total }
+      }
     }
     return { data: filas, error: null, count: total }
   }
@@ -67,6 +72,14 @@ export async function leer(vista, o = {}) {
   else if (limite) q = q.limit(limite)
   const { data, error, count } = await q
   return { data: data ?? [], error: error ?? null, count: count ?? null }
+}
+
+/** Lee solo las filas con esos ids, en grupos simultáneos (una lista larga no cabe en la dirección de una consulta). */
+export async function leerPorIds(vista, ids, o = {}, grupo = 120) {
+  const partes = []
+  for (let i = 0; i < ids.length; i += grupo) partes.push(ids.slice(i, i + grupo))
+  const r = await Promise.all(partes.map(p => leer(vista, { ...o, sedeCol: false, filtros: { ...o.filtros, id: p }, limite: MAX_FILAS_SERVIDOR })))
+  return { data: r.flatMap(x => x.data), error: r.find(x => x.error)?.error ?? null }
 }
 
 /** Una sola fila (por id u otro filtro). */

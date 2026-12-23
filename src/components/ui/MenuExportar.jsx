@@ -37,12 +37,12 @@ export default function MenuExportar({ obtener, titulo, nombre, criterios, entid
     setAbierto(null); setOcupado(true)
     try {
       if (formato === 'xlsx' && onExcel) { await onExcel(); return }
-      const { columnas, filas } = obtener()
+      const { columnas, filas, moneda, totales } = obtener()
       if (!filas.length) { toast('No hay registros que exportar con estos criterios'); return }
       const t = (typeof titulo === 'function' ? titulo() : titulo) || tituloPantalla()
       const crit = typeof criterios === 'function' ? criterios() : criterios
       await exportarTabla(formato, {
-        titulo: t, nombre, columnas, filas, criterios: crit,
+        titulo: t, nombre, columnas, filas, moneda, totales, criterios: crit,
         organizacion: organizacion?.nombre, sede: sedeActiva?.nombre ?? 'Todas las sedes',
         usuario: perfil ? [perfil.nombre, perfil.apellidos].filter(Boolean).join(' ') : user?.email,
         logo: `${location.origin}${import.meta.env.BASE_URL}logo.png`,
