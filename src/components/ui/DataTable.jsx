@@ -17,7 +17,9 @@ import { puedeExportar } from '../../lib/exportarPermiso'
  * columnas: [{ key, label, render?(fila), valor?(fila) → texto/número para ordenar, buscar y exportar,
  *              align: 'left'|'right'|'center', filtro: true (lista de valores distintos), ancho, anchoMin, sortable=true, exportar=true,
  *              junto: 'clave' (columnas seguidas con la misma clave comparten UNA celda, en dos columnas de datos; cada dato conserva
- *              su orden, su filtro y su columna al exportar), corto: etiqueta breve para esa celda }]
+ *              su orden, su filtro y su columna al exportar), corto: etiqueta breve para esa celda,
+ *              clase: clase CSS de su encabezado y sus celdas, soloExportar: true = no se ve en pantalla pero sale al exportar }]
+ * clase: clase CSS de la tabla. filaTotales(columna) → contenido de un renglón de totales fijo bajo los encabezados.
  *
  * MODO CLIENTE (por defecto): recibe todas las filas y ordena/filtra/pagina en el navegador (hasta unos miles).
  * MODO SERVIDOR: pasa `servidor={{ total, pagina, onPagina, orden, onOrden, buscar, onBuscar }}`; la tabla solo muestra lo
@@ -33,7 +35,7 @@ const cmp = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : 
 
 export default function DataTable({
   columnas, filas = [], cargando, error, vacio, tamanoPagina = 25, buscador = true, placeholderBusqueda = 'Buscar…',
-  exportarNombre, onFila, filaKey = 'id', servidor, sinPaginacion, acciones, compacto, exportar = true, criterios, titulo,
+  exportarNombre, onFila, filaKey = 'id', servidor, sinPaginacion, acciones, compacto, exportar = true, criterios, titulo, clase, filaTotales,
 }) {
   const [orden, setOrden] = useState(null)       // { key, dir }
   const [busqueda, setBusqueda] = useState('')
@@ -108,6 +110,7 @@ export default function DataTable({
   // Celdas visibles: una por columna, o una sola para las columnas seguidas que comparten `junto`.
   const celdas = []
   columnas.forEach((c, i) => {
+    if (c.soloExportar) return
     const previa = celdas[celdas.length - 1]
     if (c.junto && previa?.junto === c.junto) previa.cols.push([c, i])
     else celdas.push({ key: c.junto ?? c.key, junto: c.junto, cols: [[c, i]] })
@@ -154,7 +157,7 @@ export default function DataTable({
         <EmptyState {...(vacio ?? {})} />
       ) : (
         <div className="tabla-wrap">
-          <table>
+          <table className={clase}>
             <thead>
               <tr>
                 {celdas.map(({ key, junto, cols }) => junto ? (
@@ -166,16 +169,17 @@ export default function DataTable({
                     </div>
                   </th>
                 ) : cols.map(([c, i]) => !servidor && c.label && c.sortable !== false ? (
-                  <ThOrdenable key={c.key} col={colsOF[i]} tabla={tabla} filasBase={baseCol} heredar
+                  <ThOrdenable key={c.key} col={colsOF[i]} tabla={tabla} filasBase={baseCol} heredar className={c.clase}
                     style={{ width: c.ancho, minWidth: c.anchoMin, padding: padY ? `${padY}px 14px` : undefined }} />
                 ) : (
-                  <th key={c.key} onClick={() => alternarOrden(c)} style={{ textAlign: c.align ?? 'left', width: c.ancho, cursor: c.sortable === false ? 'default' : 'pointer', userSelect: 'none', padding: padY ? `${padY}px 14px` : undefined }}
+                  <th key={c.key} className={c.clase} onClick={() => alternarOrden(c)} style={{ textAlign: c.align ?? 'left', width: c.ancho, cursor: c.sortable === false ? 'default' : 'pointer', userSelect: 'none', padding: padY ? `${padY}px 14px` : undefined }}
                     aria-sort={orden?.key === c.key ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                     {c.label}
                     {orden?.key === c.key && (orden.dir === 'asc' ? <ArrowUp size={11} style={{ marginLeft: 4, verticalAlign: -1 }} /> : <ArrowDown size={11} style={{ marginLeft: 4, verticalAlign: -1 }} />)}
                   </th>
                 )))}
               </tr>
+              {filaTotales && <tr className="fila-totales">{celdas.map(({ key, cols }) => <td key={key} className={cols[0][0].clase} style={{ textAlign: cols[0][0].align ?? 'left' }}>{filaTotales(cols[0][0])}</td>)}</tr>}
             </thead>
             <tbody>
               {pagina_filas.map((f, i) => (
@@ -191,7 +195,7 @@ export default function DataTable({
                       </div>
                     </td>
                   ) : cols.map(([c]) => (
-                    <td key={c.key} style={{ textAlign: c.align ?? 'left', padding: padY ? `${padY}px 14px` : undefined }}>
+                    <td key={c.key} className={c.clase} style={{ textAlign: c.align ?? 'left', padding: padY ? `${padY}px 14px` : undefined }}>
                       {contenido(c, f)}
                     </td>
                   )))}

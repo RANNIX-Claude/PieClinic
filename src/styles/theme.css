@@ -631,3 +631,30 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .cj-desc-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); }
 .cj-desc-grid select, .cj-desc-grid input { width: 100%; min-width: 0; box-sizing: border-box; }
 .cj-desc-grid .field { min-width: 0; }
+
+/* Matriz producto × sucursal (Consulta de producto y Catálogo › Por sucursal): columnas angostas para que quepan todas las sucursales */
+.mz th, .mz td { padding: 7px 6px; }
+.mz th { white-space: normal !important; vertical-align: bottom; line-height: 1.2; letter-spacing: 0 !important; text-transform: none !important; font-size: 12px !important; }
+.mz th > span { flex-wrap: wrap; justify-content: inherit; row-gap: 2px; }
+.mz th.mz-prod, .mz td.mz-prod { min-width: 200px; padding-left: 14px; }
+.mz .mz-nombre { display: block; line-height: 1.3; }
+.mz .mz-cod { display: block; color: var(--muted); font-size: 11.5px; }
+.mz .mz-movil { display: none; }
+.mz .mz-attr { width: 76px; font-size: 12.5px; }
+.mz .mz-pedir { width: 74px; }
+.mz .mz-pedir input { width: 58px; text-align: center; border: 1px solid var(--accent); border-radius: 8px; padding: 5px 4px; background: var(--card, #fff); }
+.mz .mz-total { width: 58px; border-right: 2px solid var(--border); }
+.mz td.mz-total { font-size: 15px; }
+.mz .mz-sede { width: 82px; border-left: 1px solid var(--row-line, #eee); }
+.mz th.mz-sede > span, .mz th.mz-total > span { flex-direction: column !important; align-items: center; }
+.mz th.mz-sede button { justify-content: center; text-align: center; }
+.mz td.mz-aqui, .mz th.mz-aqui { background: var(--accent-light); }
+.mz .mz-hay { display: inline-block; min-width: 30px; padding: 2px 7px; border-radius: 7px; background: #dcf5e8; color: #0b6b43; font-size: 14.5px; }
+.mz .mz-neg { color: var(--red); }
+.mz .mz-cero { color: var(--muted); opacity: .55; }
+.mz .fila-totales td { background: var(--row-alt, #f7f5fb); border-bottom: 2px solid var(--border); font-size: 13.5px; }
+@media (max-width: 760px) {
+  .mz .mz-attr { display: none; }
+  .mz .mz-movil { display: block; }
+  .mz th.mz-prod, .mz td.mz-prod { position: sticky; left: 0; z-index: 2; min-width: 150px; max-width: 170px; background: var(--card, #fff); box-shadow: 2px 0 4px rgba(0,0,0,.06); overflow-wrap: anywhere; }
+}
