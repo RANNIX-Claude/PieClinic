@@ -585,6 +585,10 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .cj-metodo b { font-size: 13.5px; color: var(--text); }
 .cj-metodo span { font-size: 11px; color: var(--muted); }
 .cj-metodo.on { border-color: var(--green); background: #E3F5EC; }
+.cj-metodo.cj-favor { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 8px; padding: 9px 12px; }
+.cj-metodo.cj-favor span { font-size: 13px; }
+.cj-metodo.cj-favor.hay { border-color: var(--green); } .cj-metodo.cj-favor.hay span { color: var(--green); font-weight: 700; }
+.cj-metodo.cj-favor:disabled { cursor: default; border-style: dashed; opacity: .75; }
 .cj-otros { align-self: stretch; border-radius: 12px; font-size: 13px; }
 .cj-pago-fila { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .cj-pago-cab { display: flex; gap: 8px; align-items: center; }

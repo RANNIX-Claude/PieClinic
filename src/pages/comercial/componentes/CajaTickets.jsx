@@ -1,5 +1,5 @@
 // Pestaña «Tickets del día»: lista, reimpresión marcada «copia», cancelación con motivo, retomar cuentas abiertas y facturar.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
@@ -11,6 +11,7 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import KPICard from '../../../components/ui/KPICard'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
 import { suma } from '../../../lib/comercial/dinero'
+import { busquedaValida, coincideTicket, filtrosTicket } from '../../../lib/comercial/buscarTicket'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, AvisoError, textoError, rangoDias } from './comun'
 import CajaCancelacion from './CajaCancelacion'
@@ -18,11 +19,17 @@ import CajaTicketDetalle from './CajaTicketDetalle'
 import CajaDevolucion from './CajaDevolucion'
 import { cancelacionRequiere, cancelacionesPendientes, parametrosCaja, PARAMETROS_CAJA_OMISION } from '../../../lib/comercial/cajaControl'
 
+const TOPE_BUSQUEDA = 1000
+
 export default function CajaTickets({ turno, onCambio, onRetomar }) {
   const { organizacion, sedeActiva, sedeActivaId } = useApp()
   const qc = useQueryClient()
   const puedeCancelar = usePermiso('ventas.cancelar')
   const [dia, setDia] = useState(hoyISO())
+  const [texto, setTexto] = useState('')                            // cliente o folio: busca en todas las fechas de esta sucursal
+  const [buscado, setBuscado] = useState('')
+  useEffect(() => { const t = setTimeout(() => setBuscado(texto.trim()), 350); return () => clearTimeout(t) }, [texto])
+  const buscando = busquedaValida(buscado)
   const [cancelar, setCancelar] = useState(null)
   const [detalle, setDetalle] = useState(null)                       // ticket cuyo detalle se consulta para validarlo
   const [ocupado, setOcupado] = useState(false)
@@ -33,6 +40,8 @@ export default function CajaTickets({ turno, onCambio, onRetomar }) {
   const [r0, r1] = rangoDias(dia, dia)
   const dia_ = useLeer('tickets-dia', 'prp_ventas', { filtros: { created_at: { gte: r0, lte: r1 } }, orden: { columna: 'created_at', asc: false }, limite: 500 })
   const abiertos = useLeer('tickets-abiertos', 'prp_ventas', { filtros: { estado: ['por_cobrar', 'cuenta_abierta'] }, orden: { columna: 'created_at', asc: false }, limite: 100 })
+  const hallados = useLeer('tickets-buscar', 'prp_ventas', { filtros: buscando ? filtrosTicket(buscado) : {}, orden: { columna: 'created_at', asc: false }, limite: TOPE_BUSQUEDA }, buscando)
+  const encontrados = useMemo(() => (buscando ? hallados.filas.filter(v => coincideTicket(v, buscado)) : []), [hallados.filas, buscando, buscado])
   const filas = [...abiertos.filas.filter(a => !dia_.filas.some(d => d.id === a.id)), ...dia_.filas]
   const cobradas = filas.filter(v => ['cobrada', 'por_facturar', 'facturada'].includes(v.estado))
   const refrescar = () => { qc.invalidateQueries({ queryKey: ['comercial'] }); onCambio?.() }
@@ -96,15 +105,23 @@ export default function CajaTickets({ turno, onCambio, onRetomar }) {
         <KPICard title="Cuentas abiertas" value={abiertos.filas.length} color="var(--gold)" loading={abiertos.cargando} />
         <KPICard title="Cancelados" value={filas.filter(v => v.estado === 'cancelada').length} color="var(--red)" loading={dia_.cargando} />
       </div>
-      <div className="toolbar" style={{ marginBottom: 8 }}><label style={{ fontSize: 13 }}>Día <input type="date" value={dia} onChange={e => e.target.value && setDia(e.target.value)} /></label>
+      <div className="toolbar" style={{ marginBottom: 8 }}>
+        <input type="search" value={texto} onChange={e => setTexto(e.target.value)} placeholder="Buscar compra por cliente o folio (cualquier fecha)…" aria-label="Buscar ticket por cliente o folio" style={{ flex: '1 1 280px', maxWidth: 420, padding: '8px 10px' }} />
+        <label style={{ fontSize: 13 }}>Día <input type="date" value={dia} onChange={e => { if (e.target.value) { setDia(e.target.value); setTexto(''); setBuscado('') } }} /></label>
         {turno && <span className="text-muted" style={{ fontSize: 12.5 }}>Tu turno: {turno.caja} · {turno.num_ventas} tickets</span>}</div>
       {pendientes.length > 0 && (
         <div className="cj-hecho-off" role="status" style={{ background: '#FFF4D6', border: '1px solid #E5B93C', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 8 }}>
           {pendientes.length} cancelación(es) esperan validación — la pieza todavía NO vuelve al inventario y la venta sigue firme: {pendientes.map(p => <button key={p.id} type="button" className="btn o" style={{ marginLeft: 6, padding: '1px 8px' }} onClick={() => setValidar({ id: p.venta_id, folio: p.ticket, sede_id: p.sucursal_id })}>{p.ticket} · {p.estado === 'pendiente_de_validacion' ? 'vencida' : 'validar'}</button>)}
         </div>)}
-      <AvisoError error={dia_.error ?? abiertos.error} titulo="No se pudieron cargar los tickets" />
+      <AvisoError error={buscando ? hallados.error : dia_.error ?? abiertos.error} titulo={buscando ? 'No se pudo buscar' : 'No se pudieron cargar los tickets'} />
+      {buscando && !hallados.cargando && !hallados.error && (
+        <div role="status" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, marginBottom: 8 }}>
+          <span><b>{encontrados.length}</b> {encontrados.length === 1 ? 'ticket' : 'tickets'} de «{buscado}» en esta sucursal, de cualquier fecha.{hallados.filas.length >= TOPE_BUSQUEDA ? ' Hay muchos: escribe también el apellido.' : ''}</span>
+          <button type="button" className="btn o sm" onClick={() => { setTexto(''); setBuscado('') }}>Volver al día</button>
+        </div>)}
       <div className="card" style={{ padding: 0 }}>
-        <DataTable columnas={columnas} filas={filas} cargando={dia_.cargando} exportarNombre={`tickets-${dia}`} vacio={{ title: 'Sin tickets', description: 'No hay tickets en este día.' }} />
+        <DataTable columnas={columnas} filas={buscando ? encontrados : filas} cargando={buscando ? hallados.cargando : dia_.cargando} exportarNombre={buscando ? 'tickets-busqueda' : `tickets-${dia}`}
+          vacio={buscando ? { title: 'Sin tickets con ese cliente o folio', description: 'Si compró sin dar su nombre, búscalo por folio o por día. Si compró en otra sucursal, se busca desde esa sucursal.' } : { title: 'Sin tickets', description: 'No hay tickets en este día.' }} />
       </div>
       <ConfirmDialog open={!!cancelar} titulo={`Cancelar ticket ${cancelar?.folio ?? ''}`} peligro pedirMotivo ocupado={ocupado} textoConfirmar="Cancelar ticket"
         mensaje="El ticket no se borra: queda cancelado con su motivo, se revierten inventario y comisiones y los anticipos vuelven a estar disponibles. Si tiene CFDI vigente, cancélalo o acredítalo primero. Tras cerrar el turno solo Administración puede cancelar."

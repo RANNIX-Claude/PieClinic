@@ -38,7 +38,7 @@ import { imprimirComprobanteAnticipo } from './anticipoComprobante'
 import { encolarTicket, nuevoUuid, folioProvisional } from '../../../lib/offline/cola'
 import { guardarSnapshot, leerSnapshot } from '../../../lib/offline/almacen'
 
-const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['monedero', 'Monedero del cliente'], ['cortesia', 'Cortesía (sin cobro)']]
+const METODOS = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta (terminal)'], ['transferencia', 'Transferencia SPEI'], ['clip', 'Clip (liga / terminal)'], ['gift_card', 'Gift card'], ['monedero', 'Saldo a favor (monedero)'], ['cortesia', 'Cortesía (sin cobro)']]
 const MOTIVOS = ['Cortesía', 'Promoción', 'Cliente frecuente', 'Adulto mayor (INAPAM)', 'Otro']
 let _k = 0
 const nuevaClave = () => `l${++_k}`
@@ -558,6 +558,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   }
 
   const METODO_ICONO = { efectivo: Banknote, tarjeta: CreditCard, transferencia: Landmark, gift_card: Gift }
+  const usaMonedero = pagos.some(p => p.metodo === 'monedero')
+  const textoSaldo = !paciente?.id ? 'Elige al cliente para ver si tiene' : !navigator.onLine ? 'Sin internet no se puede consultar' : monQ.cargando ? 'Consultando…' : monQ.error ? 'No se pudo consultar'
+    : saldoMonedero > 0 ? `${moneda(saldoMonedero)} disponible` : 'Este cliente no tiene saldo'
   const hayPagoRapido = ['efectivo', 'tarjeta', 'transferencia']
 
   return (
@@ -761,10 +764,12 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <div className="cj-metodos">
             {hayPagoRapido.map((m, i) => { const I = METODO_ICONO[m]; const act = pagos.some(p => p.metodo === m); return (
               <button key={m} type="button" className={`cj-metodo ${act ? 'on' : ''}`} onClick={() => pagarCon(m)}><I size={26} /><b>{METODOS.find(x => x[0] === m)[1].split(' (')[0]}</b>{i < 2 && <span>F{7 + i}</span>}</button>) })}
-            {(saldoMonedero > 0 || pagos.some(p => p.metodo === 'monedero')) && <button type="button" className={`cj-metodo ${pagos.some(p => p.metodo === 'monedero') ? 'on' : ''}`} onClick={() => pagarCon('monedero')} title="Saldo a favor del cliente (vale en todas las sucursales)"><Wallet size={26} /><b>Monedero</b><span>{moneda(saldoMonedero)} disponible</span></button>}
             <select className="cj-otros" value="" onChange={e => e.target.value && pagarCon(e.target.value)} aria-label="Otro método de pago">
               <option value="">Otro…</option>{METODOS.filter(([m]) => !hayPagoRapido.includes(m) && m !== 'monedero').map(([m, l]) => <option key={m} value={m}>{l}</option>)}
             </select>
+            {/* siempre a la vista: la cajera ve si el cliente trae saldo a favor (devoluciones) y lo toma de aquí */}
+            <button type="button" className={`cj-metodo cj-favor ${usaMonedero ? 'on' : ''} ${saldoMonedero > 0 ? 'hay' : ''}`} disabled={!usaMonedero && !(saldoMonedero > 0)} onClick={() => pagarCon('monedero')} title="Saldo a favor del cliente (vale en todas las sucursales)">
+              <Wallet size={22} /><b>Saldo a favor</b><span>{textoSaldo}</span></button>
           </div>
 
           {pagos.map(p => (
