@@ -502,9 +502,10 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .hoja-print { display: none; }
 @media print {
   @page { size: A4; margin: 14mm; }
-  body.imprimiendo-hoja #root, body.imprimiendo-hoja .toast { display: none !important; }
+  /* Solo sale la hoja: las ventanas (Modal) y los avisos se montan en <body>, fuera de #root, y tapaban la impresión */
+  body.imprimiendo-hoja > :not(.hoja-print) { display: none !important; }
   body.imprimiendo-hoja .hoja-print { display: block !important; color: #000; background: #fff; font-size: 12px; }
-  body.imprimiendo-hoja { background: #fff; }
+  body.imprimiendo-hoja { background: #fff; overflow: visible !important; }
 }
 .hoja-print .hoja-enc { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #5A4080; padding-bottom: 8px; margin-bottom: 14px; }
 .hoja-print .hoja-enc img { height: 44px; }

@@ -5,6 +5,7 @@ import { fijarZonaHoraria } from '../lib/formato'
 import { registrarBitacora } from '../lib/bitacora'
 import { fijarSuperadmin, fijarResponsable } from '../lib/permisos'
 import { borrarSnapshots } from '../lib/offline/almacen'
+import { resolverSedeActiva } from '../lib/sedeActiva'
 
 export const AppContext = createContext(null)
 
@@ -146,8 +147,8 @@ export function AppProvider({ children }) {
   const estadoClinica = organizacion?.estado ?? null
   const soloLectura = estadoClinica === 'suspendida' || estadoClinica === 'baja'
 
-  // La sede activa debe ser una de las accesibles; si no, vuelve a «todas»
-  const sedeActivaId = sedeId && sedes.some(s => s.id === sedeId) ? sedeId : null
+  // La sede activa debe ser una de las accesibles; si no, vuelve a «todas». Con una sola sucursal, siempre es esa.
+  const sedeActivaId = resolverSedeActiva(sedeId, sedes)
   const sedeActiva = sedes.find(s => s.id === sedeActivaId) ?? null
   const setSedeActiva = id => { setSedeId(id || null); ls.set(LS_SEDE, id || null) }
 
