@@ -22,6 +22,9 @@ import CajaPedidos from '../plataforma/pedidos/CajaPedidos'
 import CajaPorCobrar from './componentes/CajaPorCobrar'
 import { puedeVender, entregaPendiente, avisoEntregaPendiente } from '../../lib/comercial/cajaControl'
 
+// Lista cerrada: con texto libre el navegador sugería lo tecleado en otros campos (marcas, líneas) como si fueran turnos.
+const TURNOS = ['Matutino', 'Vespertino', 'Día completo'].map(t => ({ value: t, label: t }))
+
 export default function Caja() {
   const { user, sedes, sedeActivaId, sedeActiva, soloLectura } = useApp()
   const qc = useQueryClient()
@@ -94,8 +97,8 @@ export default function Caja() {
               <h3 style={{ marginBottom: 8 }}><Lock size={16} style={{ verticalAlign: -3 }} /> Abrir turno de caja</h3>
               <div className="text-muted" style={{ fontSize: 12.5, marginBottom: 8 }}>Un turno por caja y cajero. Sin turno abierto no se puede cobrar, pero sí consultar tickets.</div>
               <div className="grid3">
-                <FormField label="Caja" value={apertura.caja} onChange={e => setApertura(a => ({ ...a, caja: e.target.value }))} />
-                <FormField label="Turno" placeholder="Matutino" value={apertura.nombre} onChange={e => setApertura(a => ({ ...a, nombre: e.target.value }))} />
+                <FormField label="Caja" name="pf-caja" autoComplete="off" value={apertura.caja} onChange={e => setApertura(a => ({ ...a, caja: e.target.value }))} />
+                <FormField label="Turno" as="select" placeholder="Elige el turno…" options={TURNOS} value={apertura.nombre} onChange={e => setApertura(a => ({ ...a, nombre: e.target.value }))} />
                 <FormField label="Fondo inicial" type="number" min="0" step="0.01" value={apertura.fondo} onChange={e => setApertura(a => ({ ...a, fondo: e.target.value }))} />
               </div>
               {puedeTurno && !soloLectura ? <button className="btn" disabled={ocupado} onClick={abrir}>Abrir turno</button> : <div className="text-muted">Tu rol no abre turnos de caja.</div>}
