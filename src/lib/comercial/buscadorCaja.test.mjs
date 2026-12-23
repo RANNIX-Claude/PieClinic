@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buscarProductosCaja, preciosDeSede, textoExistencia } from './buscadorCaja.js'
+import { buscarProductosCaja, preciosDeSede, textoExistencia, existenciasEnOtras, textoOtras } from './buscadorCaja.js'
 
 const P = [
   { id: 'r', nombre: 'RECIPIENTE CON TAPA PARA SILLA COMODO L35', sku: 'L50-UNI' },
@@ -13,6 +13,16 @@ const ids = (t, ex, max) => buscarProductosCaja(P, t, ex, max).filas.map(p => p.
 test('primero lo que empieza con lo escrito; el recipiente para silla queda al final', () => assert.deepEqual(ids('SILLA'), ['a', 'b', 'c', 'r']))
 test('dentro del mismo grupo, primero lo que hay en la sucursal; tener piezas no adelanta a una peor coincidencia', () =>
   assert.deepEqual(ids('silla', p => ({ c: 2, r: 9 }[p.id] ?? 0)), ['c', 'a', 'b', 'r']))
+test('sin piezas aquí, va antes lo que hay en otra sucursal; lo que hay aquí sigue primero', () =>
+  assert.deepEqual(buscarProductosCaja(P, 'silla', p => (p.id === 'b' ? 1 : 0), 8, p => (p.id === 'c' ? [{ sede: 'X', piezas: 2 }] : [])).filas.map(p => p.id), ['b', 'c', 'a', 'r']))
+test('existencias en otras sucursales: sin la propia, sin ceros ni negativos, de más a menos', () => {
+  const red = { sedes: [{ id: 1, nombre: 'Centenario (matriz)' }, { id: 2, nombre: 'Pie Clinic Pabellón del Valle' }, { id: 3, nombre: 'Pie Clinic Chalco Centro' }, { id: 4, nombre: 'Sendero' }],
+    filas: [{ producto_id: 'a', sede_id: 1, existencia: 9 }, { producto_id: 'a', sede_id: 3, existencia: 1 }, { producto_id: 'a', sede_id: 2, existencia: '2' }, { producto_id: 'a', sede_id: 4, existencia: 1 }, { producto_id: 'b', sede_id: 2, existencia: -1 }] }
+  const m = existenciasEnOtras(red, 1)
+  assert.deepEqual(Object.keys(m), ['a'])
+  assert.equal(textoOtras(m.a), '2 en Pabellón del Valle · 1 en Chalco Centro · y en 1 más')
+  assert.deepEqual([existenciasEnOtras(null, 1), textoOtras(undefined)], [{}, ''])
+})
 test('código exacto primero, aunque otro empiece igual', () => {
   assert.deepEqual(ids('l35-uni'), ['b'])
   assert.deepEqual(ids('l35'), ['b', 'r'])

@@ -25,7 +25,7 @@ import { parametrosCaja, PARAMETROS_CAJA_OMISION, topeSinClave, precioNecesitaCl
 import CajaCaracteristicas, { recomponer } from './CajaCaracteristicas'
 import AltaProductoCaja from './AltaProductoCaja'
 import ResultadoProducto from './ResultadoProducto'
-import { buscarProductosCaja, preciosDeSede } from '../../../lib/comercial/buscadorCaja'
+import { buscarProductosCaja, preciosDeSede, existenciasEnOtras } from '../../../lib/comercial/buscadorCaja'
 import ConceptoAbiertoCaja from './ConceptoAbiertoCaja'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil } from './comun'
@@ -175,7 +175,16 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const fotoDe = useMemo(() => Object.fromEntries(fotoQ.filas.map(f => [f.id, f.foto_inventario_path])), [fotoQ.cargando ? null : fotoQ.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   const precioSede = useMemo(() => preciosDeSede(precioSedeQ.filas), [precioSedeQ.cargando ? null : precioSedeQ.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   // ── catálogo ─────────────────────────────────────────────────────────────────────────────────────
-  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe), [prodVendibles, busca, existenciaDe])
+  // Piezas en las demás sucursales (560, sin costos): si aquí no hay, se dice dónde sí. Sin respuesta, el buscador trabaja igual y no avisa.
+  const [otras, setOtras] = useState({})
+  useEffect(() => {
+    setOtras({})
+    if (!sedeActivaId || !navigator.onLine) return
+    let vivo = true
+    rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo && !error) setOtras(existenciasEnOtras(data, sedeActivaId)) })
+    return () => { vivo = false }
+  }, [sedeActivaId])
+  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe, undefined, p => otras[p.id] ?? []), [prodVendibles, busca, existenciaDe, otras])
   const resultados = useMemo(() => {
     const q = normalizarTexto(busca)
     if (q.length < 2) return []
@@ -534,7 +543,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
             <div className="cj-res">
               {resFiltrados.map(r => <button type="button" key={r.t + r.id} onClick={() => { agregar(r); buscaRef.current?.focus() }}>
                 {r.t === 'producto'
-                  ? <ResultadoProducto producto={r.item} precio={precioSede[r.id] ?? r.item.precio_lista} existencia={existenciaDe(r.item)} fotoInventario={fotoDe[r.id]} />
+                  ? <ResultadoProducto producto={r.item} precio={precioSede[r.id] ?? r.item.precio_lista} existencia={existenciaDe(r.item)} fotoInventario={fotoDe[r.id]} otras={otras[r.id]} />
                   : <><span><span className="bd m" style={{ marginRight: 8 }}>{r.t}</span>{r.nombre}</span><span className="text-muted">{r.extra}</span></>}</button>)}
               {(!filtro || filtro === 'producto') && encontrados.total > encontrados.filas.length && <div className="cj-res-mas">Se ven {encontrados.filas.length} de {encontrados.total} productos. Escribe otra palabra (marca, talla o color) para acercarte.</div>}
             </div>

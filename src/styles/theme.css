@@ -529,6 +529,7 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .cj-prod-txt { flex: 1; min-width: 0; }
 .cj-prod-txt b { display: block; font-weight: 600; line-height: 1.25; }
 .cj-prod-txt small { color: var(--muted); font-size: 12.5px; }
+.cj-prod-txt small.cj-prod-otras { display: block; color: var(--accent-dark); font-weight: 600; }
 .cj-prod-num { text-align: right; white-space: nowrap; }
 .cj-prod-num b { display: block; font-size: 16px; }
 .cj-prod-num small { font-size: 12.5px; color: var(--muted); }
