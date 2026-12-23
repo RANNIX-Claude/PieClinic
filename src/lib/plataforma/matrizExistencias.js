@@ -25,3 +25,23 @@ export function renglonesMatriz(productos, sedes, matriz) {
   const porSede = Object.fromEntries((sedes ?? []).map(s => [s.id, filas.reduce((t, p) => t + n(matriz.porProducto[p.id][s.id]), 0)]))
   return { filas, porSede, piezas: filas.reduce((t, p) => t + matriz.total[p.id], 0), sinPiezas: (productos ?? []).length - filas.length }
 }
+
+/** Por qué se puede agrupar la matriz (tabla dinámica): [campo del producto, nombre]. */
+export const GRUPOS_MATRIZ = [['tipo_producto', 'Tipo de producto'], ['categoria', 'Línea'], ['marca', 'Fabricante (marca)'], ['zona_cuerpo', 'Zona del cuerpo'], ['talla', 'Talla'], ['color', 'Color']]
+// «Negro», «NEGRO» y « negro » son el mismo grupo.
+const llave = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+export const llaveGrupo = (p, campos) => campos.map(k => llave(p[k])).join('|')
+
+/** Junta los renglones de la matriz por uno o dos campos → [{ id, valores, productos, total, porSede }], de más a menos piezas; lo que no tiene dato, al final. */
+export function agruparMatriz(filas, campos, sedes, matriz) {
+  const g = new Map()
+  for (const p of filas ?? []) {
+    const id = llaveGrupo(p, campos)
+    if (!g.has(id)) g.set(id, { id, valores: campos.map(k => String(p[k] ?? '').trim()), productos: 0, total: 0, porSede: {} })
+    const r = g.get(id)
+    r.productos++
+    r.total += n(matriz.total[p.id])
+    for (const s of sedes) r.porSede[s.id] = (r.porSede[s.id] ?? 0) + n(matriz.porProducto[p.id]?.[s.id])
+  }
+  return [...g.values()].sort((a, b) => !a.valores[0] - !b.valores[0] || b.total - a.total || a.id.localeCompare(b.id, 'es'))
+}

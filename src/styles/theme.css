@@ -653,6 +653,9 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
 .mz .mz-neg { color: var(--red); }
 .mz .mz-cero { color: var(--muted); opacity: .55; }
 .mz .fila-totales td { background: var(--row-alt, #f7f5fb); border-bottom: 2px solid var(--border); font-size: 13.5px; }
+.mz .mz-g2 { min-width: 110px; }
+.mz-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 4px 12px 10px; font-size: 13px; }
+.mz-barra select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card, #fff); font-size: 13px; }
 @media (max-width: 760px) {
   .mz .mz-attr { display: none; }
   .mz .mz-movil { display: block; }
