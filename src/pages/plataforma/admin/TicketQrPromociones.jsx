@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { QrCode } from 'lucide-react'
 import { leer, actualizar } from '../../../lib/api'
+import { esSuperadmin } from '../../../lib/permisos'
 import FormField from '../../../components/ui/FormField'
 import { ESPACIO_CORTE_DEFECTO, urlValida } from '../../../lib/comercial/promocionesTicket'
 import { useDatos, errMsg, EstadoConsulta } from './comun'
@@ -47,7 +48,7 @@ export default function TicketQrPromociones() {
   return (
     <div className="card" style={{ maxWidth: 560, marginTop: 16 }}>
       <h3 style={{ marginTop: 0 }}><QrCode size={16} style={{ verticalAlign: -3 }} /> Ticket: QR y espacio de corte</h3>
-      <div className="hint" style={{ marginBottom: 6 }}>Las promociones se crean y consultan en <Link to="/promociones">la sección Promociones</Link>.</div>
+      {esSuperadmin() && <div className="hint" style={{ marginBottom: 6 }}>Las promociones se crean y consultan en <Link to="/promociones">la sección Promociones</Link>.</div>}
       <EstadoConsulta q={qs} />
       {(qs.data?.data ?? []).map(s => <SucursalQr key={s.id + (s.updated_at ?? '')} sede={s} onGuardado={() => qc.invalidateQueries({ queryKey: ['ticket-sedes-qr'] })} />)}
     </div>
