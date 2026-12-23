@@ -1,8 +1,7 @@
 // Catálogo › «Por sucursal»: matriz de producto contra sucursal. Cada renglón dice cómo se reparte el total de un producto entre las sucursales.
 // Existencias de TODO el grupo y sin costos (inv_matriz_existencias, 560: misma regla que la consulta de producto). Si el ambiente aún no tiene
 // esa función, usa las existencias que la base ya entrega a la persona (las de sus sucursales) y lo avisa.
-import { useEffect, useMemo, useState } from 'react'
-import { rpc } from '../../../lib/api'
+import { useMemo } from 'react'
 import { matrizExistencias, renglonesMatriz } from '../../../lib/plataforma/matrizExistencias'
 import DataTable from '../../../components/ui/DataTable'
 import { AvisoError } from './comun'
@@ -10,13 +9,8 @@ import { AvisoError } from './comun'
 const qty = v => Number(v ?? 0).toLocaleString('es-MX', { maximumFractionDigits: 2 })
 const corto = s => s.replace(/^pie clinic\s+/i, '')
 
-export default function MatrizSucursales({ productos, sedesPropias, invPropio, cargando, criterios, onAbrir }) {
-  const [red, setRed] = useState(null)   // { sedes, filas } | { error }
-  useEffect(() => {
-    let vivo = true
-    rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo) setRed(error || !data ? { error: error ?? {} } : data) })
-    return () => { vivo = false }
-  }, [])
+/** red = respuesta de inv_matriz_existencias: null (cargando) · { sedes, filas } · { error }. La pide el catálogo, que con ella también filtra y suma. */
+export default function MatrizSucursales({ red, productos, sedesPropias, invPropio, cargando, criterios, onAbrir }) {
   const parcial = !!red?.error
   const conDatos = useMemo(() => new Set(invPropio.map(i => i.sede_id)), [invPropio])
   const sedes = useMemo(() => (parcial ? sedesPropias.filter(s => conDatos.has(s.id)) : red?.sedes ?? []), [parcial, red, sedesPropias, conDatos])

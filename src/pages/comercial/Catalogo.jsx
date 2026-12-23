@@ -34,7 +34,7 @@ import { rpc } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
-import { filtrar as filtrarProductos, busquedaRapida, desdeURL, aURL, aplicados, ETIQUETAS } from '../../lib/comercial/criteriosProductos'
+import { filtrar as filtrarProductos, CRITERIOS_VACIOS, busquedaRapida, desdeURL, aURL, aplicados, ETIQUETAS } from '../../lib/comercial/criteriosProductos'
 import { indexarCompras, calidadNotas } from '../../lib/comercial/comprasProducto'
 import CalidadNotasCompra from './componentes/CalidadNotasCompra'
 import MenuExportar from '../../components/ui/MenuExportar'
@@ -137,7 +137,18 @@ export default function Catalogo({ modo }) {
   const levPorProd = useMemo(() => { const m = {}; for (const x of lev) (m[x.producto_id] ??= []).push(x); return m }, [lev])
   // Precio de venta de la sucursal activa (precio propio vigente; si no tiene, el de lista).
   const precioSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const h of hp.filas) if (h.item_tipo === 'producto' && h.situacion === 'vigente' && h.sede_id === sedeActivaId) m[h.item_id] = Number(h.precio); return m }, [hp.filas, sedeActivaId])
-  const existencia = useMemo(() => { const m = {}; for (const i of inv.filas) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas])
+  // «Por sucursal» trabaja con las piezas de TODAS las sucursales: ahí también los filtros de existencia y las cifras de arriba son de todo el grupo.
+  // (Con las de la sucursal propia, «Con existencia» escondía lo que solo hay en otra.)
+  const [red, setRed] = useState(null)
+  useEffect(() => {
+    if (vista !== 'sucursales') return
+    let vivo = true
+    rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo) setRed(error || !data ? { error: error ?? {} } : data) })
+    return () => { vivo = false }
+  }, [vista])
+  const deTodas = vista === 'sucursales' && !!red?.filas
+  const alcanceVista = deTodas ? 'en todas las sucursales' : alcance
+  const existencia = useMemo(() => { const m = {}; for (const i of deTodas ? red.filas : inv.filas) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas, deTodas, red])
   // Foto de REFERENCIA del inventario inicial (560): vive en el producto (la de Centenario o, si ahí no hay, la de otra sucursal), aparte de la oficial.
   // Donde la base aún no tiene esas columnas se toma de las capturas que cada quien puede ver.
   const conFotos = modo !== 'servicios'
@@ -186,6 +197,9 @@ export default function Catalogo({ modo }) {
   // Texto de los criterios aplicados (encabezado del PDF y hoja «Criterios» del Excel).
   const textoCriterios = () => (codigo ? `Código: ${codigo}` : [...(rapida ? [`Búsqueda: ${rapida}`] : []), ...aplicados(criterios).map(([k, v]) => `${ETIQUETAS[k] ?? k}: ${v === '' ? 'todos' : v}`)].join(' · '))
   const productos = useMemo(() => (codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : busquedaRapida(filtrarProductos(prod.filas, criterios, ctxCriterios), rapida)), [codigo, rapida, prod.filas, criterios, ctxCriterios])
+
+  // Lo buscado existe pero los criterios lo esconden: se avisa en vez de solo decir que no hay.
+  const ocultos = useMemo(() => (rapida && !codigo && !productos.length && !(vista === 'sucursales' && red === null) ? busquedaRapida(filtrarProductos(prod.filas, CRITERIOS_VACIOS, ctxCriterios), rapida).length : 0), [rapida, codigo, productos, prod.filas, ctxCriterios, vista, red])
 
   const alternar = async (kind, f) => {
     const tabla = kind === 'servicio' ? 'servicios' : 'productos'
@@ -244,7 +258,7 @@ export default function Catalogo({ modo }) {
   return (
     <div className="pagina">
       <PageHeader titulo={modo === 'productos' ? 'Catálogo de productos' : modo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo y precios'}
-        subtitulo={modo === 'productos' ? `Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia ${alcance}`
+        subtitulo={modo === 'productos' ? `Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia ${alcanceVista}`
           : modo === 'servicios' ? 'Servicios · tipos de precio, vigencia, histórico y precio por sucursal' : 'Servicios y productos · tipos de precio, vigencia, histórico y precio por sucursal'}
         acciones={puedeEditar && <>{modo !== 'productos' && <button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button>}{modo !== 'servicios' && <button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button>}</>} />
       {modo !== 'productos' && <div className="grid-kpis" style={{ marginBottom: 12 }}>
@@ -255,7 +269,7 @@ export default function Catalogo({ modo }) {
         <KPICard title="Último cambio de precios" value={ultimoCambio ? fecha(ultimoCambio) : '—'} loading={hp.cargando} />
       </div>}
       <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios', oculto: modo === 'productos' }, { id: 'productos', label: 'Productos', oculto: modo === 'servicios' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />
-      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} alcance={alcance} conProveedor={verCostos} notas={verCostos ? notasCompra : null} onVerNotas={verCostos ? () => setVerNotas(true) : null}
+      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} alcance={alcanceVista} conProveedor={verCostos} notas={verCostos ? notasCompra : null} onVerNotas={verCostos ? () => setVerNotas(true) : null}
         extras={[{ titulo: 'Precios con vigencia futura', valor: programados, color: 'var(--gold)' }, { titulo: 'Último cambio de precios', valor: ultimoCambio ? fecha(ultimoCambio) : '—' }]} />}
       {verNotas && <CalidadNotasCompra notas={notasCompra} onClose={() => setVerNotas(false)} onElegir={id => { setVerNotas(false); setCriterios({ ...criterios, nota: id, estatus: '' }) }} />}
       {tab === 'servicios' && (
@@ -287,7 +301,10 @@ export default function Catalogo({ modo }) {
           </div>
           {camara && <div className="card" style={{ marginBottom: 10 }}><div style={{ fontSize: 13 }}>Apunta la cámara al código de barras del producto.</div>
             <EscanerCamara onError={m => { toast.error(m); setCamara(false) }} onCodigo={txt => { setCamara(false); buscarCodigo(txt) }} /></div>}
-          {vista === 'sucursales' && <MatrizSucursales productos={productos} sedesPropias={sedes} invPropio={inv.filas} cargando={prod.cargando || inv.cargando} criterios={textoCriterios()} onAbrir={p => setFicha(p)} />}
+          {ocultos > 0 && <div style={{ margin: '0 12px 10px', padding: '8px 12px', borderRadius: 8, background: '#fffbeb', color: '#92400e', fontSize: 13, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>Hay {ocultos} producto{ocultos === 1 ? '' : 's'} con «{rapida}», pero los filtros de arriba {ocultos === 1 ? 'lo oculta' : 'los oculta'}n.</span>
+            <button type="button" className="btn o sm" onClick={() => setCriterios({ ...CRITERIOS_VACIOS })}>Quitar filtros y verlos</button></div>}
+          {vista === 'sucursales' && <MatrizSucursales red={red} productos={productos} sedesPropias={sedes} invPropio={inv.filas} cargando={prod.cargando || inv.cargando} criterios={textoCriterios()} onAbrir={p => setFicha(p)} />}
           {vista === 'sucursales' ? null : vista !== 'tabla' ? <>{vista === 'inventario' && <AvisoError error={fotoProd.error ? capt.error : null} />}<VistasProductos vista={vista} productos={productos} fotosInventario={fotosInventario} cargando={prod.cargando || (vista === 'inventario' && cargandoFotos)} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} alcance={alcance} onAbrir={p => setFicha(p)} /></> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" criterios={textoCriterios()} onFila={p => setFicha(p)}
             vacio={prod.filas.length ? { title: 'Ningún producto cumple los criterios', description: codigo ? `No hay productos con el código ${codigo}.` : rapida ? `Nada coincide con «${rapida}»${aplicados(criterios).length ? ' dentro de los criterios elegidos arriba' : ' entre los productos activos'}.` : 'Quita o cambia algún criterio de arriba (las listas solo ofrecen valores que sí tienen productos).' } : { title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} />}</>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
