@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Stethoscope, CalendarPlus, Pencil, Printer, ClipboardList, Lock, Eye, FileText, Upload, Gavel } from 'lucide-react'
+import { Stethoscope, CalendarPlus, Pencil, Printer, ClipboardList, Lock, Eye, FileText, Upload, Gavel, ListChecks } from 'lucide-react'
+import FirmarAviso from './componentes/ConsentimientosFirma'
 import PageHeader from '../../components/ui/PageHeader'
 import Tabs from '../../components/ui/Tabs'
 import DataTable from '../../components/ui/DataTable'
@@ -35,6 +36,7 @@ export default function Expediente() {
   const paciente = usePaciente(id)
   const [aviso, setAviso] = useState(null)
   const abierto = useRef(null)
+  const [firmar, setFirmar] = useState(false)
 
   // P-002: cada apertura queda en bitácora; si la sede del paciente es distinta, se marca para Administración
   useEffect(() => {
@@ -72,13 +74,15 @@ export default function Expediente() {
           {p['consultas.escribir'] && <Link to={`/consultas/nueva?paciente=${id}`} className="btn" style={{ textDecoration: 'none' }}><Stethoscope size={14} style={{ verticalAlign: -3 }} /> Nueva consulta</Link>}
           {p['agenda.editar'] && <Link to={`/agenda/nueva?paciente=${id}`} className="btn o" style={{ textDecoration: 'none' }}><CalendarPlus size={14} style={{ verticalAlign: -3 }} /> Cita</Link>}
           {p['pacientes.editar'] && <Link to={`/pacientes/${id}/editar`} className="btn o" style={{ textDecoration: 'none' }}><Pencil size={14} style={{ verticalAlign: -3 }} /> Editar ficha</Link>}
+          {clinico && <Link to={`/pacientes/${id}/preguntas`} className="btn o" style={{ textDecoration: 'none' }}><ListChecks size={14} style={{ verticalAlign: -3 }} /> Preguntas de salud</Link>}
           {clinico && <Link to={`/pacientes/${id}/historia`} className="btn o" style={{ textDecoration: 'none' }}><ClipboardList size={14} style={{ verticalAlign: -3 }} /> Historia clínica</Link>}
           {clinico && <Link to={`/pacientes/${id}/imprimir`} className="btn o" style={{ textDecoration: 'none' }}><Printer size={14} style={{ verticalAlign: -3 }} /> Imprimir / PDF</Link>}
         </>} />
       {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
       {pac.estado === 'fusionado' && <Aviso tipo="err">Este expediente fue fusionado en otro. <Link to={`/pacientes/${pac.fusionado_en}`}>Abrir el expediente vigente</Link>.</Aviso>}
       {pac.alta_rapida && <Aviso>Alta rápida: la ficha está incompleta y no se puede abrir una consulta hasta completarla (P-003). {p['pacientes.editar'] && <Link to={`/pacientes/${id}/editar`}>Completar ficha</Link>}</Aviso>}
-      {!pac.aviso_privacidad_firmado && <Aviso>Falta el aviso de privacidad firmado: la consulta podrá atenderse pero no cerrarse sin la excepción de Administración (P-004).</Aviso>}
+      {!pac.aviso_privacidad_firmado && <Aviso>Falta el aviso de privacidad firmado: la consulta podrá atenderse pero no cerrarse sin la excepción de Administración (P-004). {p['pacientes.editar'] && pac.estado !== 'fusionado' && <button type="button" className="btn sm" onClick={() => setFirmar(true)}>Firmar ahora</button>}</Aviso>}
+      {firmar && <FirmarAviso paciente={pac} onClose={() => setFirmar(false)} />}
 
       <div className="card" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
         <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'var(--accent-light)', color: 'var(--accent-dark)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 18 }}>

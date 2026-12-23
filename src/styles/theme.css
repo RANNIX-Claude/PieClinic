@@ -665,3 +665,25 @@ tr.clickable:hover td { background: var(--row-hover); cursor: pointer; }
   .mz .mz-movil { display: block; }
   .mz th.mz-prod, .mz td.mz-prod { position: sticky; left: 0; z-index: 2; min-width: 150px; max-width: 170px; background: var(--card, #fff); box-shadow: 2px 0 4px rgba(0,0,0,.06); overflow-wrap: anywhere; }
 }
+
+/* Alta corta y preguntas de salud de un toque (primera visita) */
+.consent-fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; font-size: 13.5px; }
+.consent-fila label { display: flex; gap: 10px; align-items: center; min-height: 32px; flex: 0 1 auto; cursor: pointer; }
+.consent-fila input { width: 20px; height: 20px; flex: none; }
+.btn.mas-datos { white-space: normal; display: flex; align-items: center; gap: 8px; width: 100%; justify-content: center; margin-bottom: 14px; min-height: 44px; }
+.ps-pagina { max-width: 720px; margin: 0 auto; padding-bottom: 90px; }
+.ps-cab { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; } .ps-cab h2 { font-size: 21px; margin: 0; }
+.ps-preg { background: #fff; border: 2px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.ps-preg.ok { border-color: var(--green); }
+.ps-preg textarea, .ps-agregar input { width: 100%; font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.ps-texto { display: block; font-size: 17px; font-weight: 700; margin-bottom: 8px; color: var(--text); }
+.ps-ayuda { font-size: 13px; color: var(--muted); margin: -4px 0 8px; }
+.ps-ops { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ps-op { min-height: 56px; font-size: 17px; font-weight: 700; border: 2px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); cursor: pointer; }
+.ps-op.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ps-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; } .ps-extra .chip { min-height: 44px; font-size: 14.5px; padding: 6px 14px; }
+.ps-item { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-light); border-radius: 10px; padding: 4px 4px 4px 12px; font-size: 14.5px; }
+.ps-item button { border: 0; background: none; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; color: var(--accent-dark); }
+.ps-agregar { display: flex; gap: 8px; flex: 1 1 100%; } .ps-agregar input { flex: 1; min-width: 0; font-size: 16px; min-height: 44px; }
+.ps-pie { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; font-size: 14px; box-shadow: 0 -4px 14px rgba(0, 0, 0, .08); z-index: 5; }
+.ps-pie .btn { min-height: 48px; font-size: 15.5px; }

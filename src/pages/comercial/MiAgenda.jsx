@@ -2,9 +2,10 @@
 // Sin conexión: muestra la última agenda cargada (solo consulta; se guarda en sessionStorage, no en el disco del equipo).
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Phone, MessageCircle, UserRound, Video, Wifi, WifiOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListChecks, Phone, MessageCircle, UserRound, Video, Wifi, WifiOff } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../context/AppContext'
+import { usePermiso } from '../../lib/permisos'
 import { actualizar, leer } from '../../lib/api'
 import { hoyISO, hora, telefono } from '../../lib/formato'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -21,6 +22,7 @@ const leerLocal = k => { try { return JSON.parse(sessionStorage.getItem(`${CLAVE
 export default function MiAgenda() {
   const { perfil, rol, sedeActivaId, sedeActiva } = useApp()
   const nav = useNavigate()
+  const veSalud = usePermiso('expediente.ver')
   const qc = useQueryClient()
   const [dia, setDia] = useState(hoyISO())
   const [enLinea, setEnLinea] = useState(navigator.onLine)
@@ -82,9 +84,12 @@ export default function MiAgenda() {
               {c.tipo_atencion === 'domicilio' && c.direccion_visita ? ` · ${c.direccion_visita}` : ''}
             </div>
             {c.anticipo_requerido > 0 && c.anticipo_estado !== 'pagado' && c.anticipo_estado !== 'aplicado' && <span className="bd a" style={{ marginRight: 6 }}>Anticipo {c.anticipo_estado === 'sin_anticipo' ? 'pendiente' : c.anticipo_estado} {moneda(c.anticipo_requerido)}</span>}
+            {c.primera_vez && <span className="bd b">Primera vez</span>}
+            {c.motivo_consulta && <div style={{ fontSize: 13, margin: '4px 0' }}><b>Viene por:</b> {c.motivo_consulta}</div>}
             {c.notas && <div style={{ fontSize: 12.5, margin: '4px 0' }}>📝 {c.notas}</div>}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
               <button className="btn" onClick={() => nav(`/pacientes/${c.paciente_id}`)}><UserRound size={14} /> Expediente</button>
+              {veSalud && c.estado !== 'atendida' && <button className={c.primera_vez ? 'btn green' : 'btn o'} onClick={() => nav(`/pacientes/${c.paciente_id}/preguntas`, { state: { cita: { id: c.id, motivo: c.motivo_consulta } } })}><ListChecks size={14} /> Preguntas de salud</button>}
               {c.tipo_atencion === 'videoconsulta' && <button className="btn" onClick={() => nav(`/pacientes/${c.paciente_id}`)}><Video size={14} /> Sala</button>}
               {c.paciente_celular && <a className="btn o" href={`tel:${c.paciente_celular}`} aria-label={`Llamar ${telefono(c.paciente_celular)}`}><Phone size={14} /></a>}
               {c.paciente_celular && <a className="btn o" target="_blank" rel="noreferrer" href={enlaceWa(c.paciente_celular, `Hola ${(c.paciente_nombre ?? '').split(' ')[0]}, te esperamos a las ${hora(c.inicio)}.`)} aria-label="WhatsApp"><MessageCircle size={14} /></a>}

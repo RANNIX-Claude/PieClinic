@@ -12,6 +12,7 @@ export default [
   { path: '/pacientes/:id/editar', element: L(() => import('../pages/clinico/PacienteNuevo.jsx')), roles: rolesCon('pacientes.editar'), cap: 'pacientes.editar', titulo: 'Editar paciente' },
   { path: '/pacientes/:id', element: L(() => import('../pages/clinico/Expediente.jsx')), roles: rolesCon('pacientes.ver'), cap: 'pacientes.ver', titulo: 'Expediente del paciente' },
   { path: '/pacientes/:id/historia', element: L(() => import('../pages/clinico/HistoriaClinica.jsx')), roles: clin, cap: 'expediente.ver', titulo: 'Historia clínica' },
+  { path: '/pacientes/:id/preguntas', element: L(() => import('../pages/clinico/PreguntasSalud.jsx')), roles: clin, cap: 'expediente.ver', titulo: 'Preguntas de salud' },
   { path: '/pacientes/:id/imprimir', element: L(() => import('../pages/clinico/ImprimirHistoria.jsx')), roles: clin, cap: 'expediente.ver', titulo: 'Imprimir historia clínica' },
   { path: '/pacientes/:id/fotos', element: L(() => import('../pages/clinico/CompararFotos.jsx')), roles: rolesCon('fotos.ver'), cap: 'fotos.ver', titulo: 'Fotos de evolución' },
   { path: '/seguimiento', element: L(() => import('../pages/clinico/Seguimiento.jsx')), roles: rolesCon('crm.ver'), cap: 'crm.ver', titulo: 'Seguimiento de pacientes' },

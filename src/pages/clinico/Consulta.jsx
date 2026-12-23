@@ -75,6 +75,7 @@ function Nueva() {
       <Seccion titulo="Datos de la consulta">
         <PacienteBuscador seleccionado={paciente} onElegir={setPaciente} />
         {paciente?.alta_rapida && <Aviso tipo="err">La ficha del paciente es de alta rápida: complétala antes de la primera consulta (P-003). <Link to={`/pacientes/${paciente.id}/editar`}>Completar ficha</Link></Aviso>}
+        {paciente && !paciente.alta_rapida && <Aviso tipo="sim">¿Ya le hiciste las <Link to={`/pacientes/${paciente.id}/preguntas`} state={{ cita: f.cita_id ? { id: f.cita_id, motivo: cita.data?.motivo_consulta } : null }}>preguntas de salud</Link>? Contéstalas antes: la consulta se abre con esos datos.</Aviso>}
         <div className="row">
           <FormField label="Sede" required as="select" options={sedes.map(s => ({ value: s.id, label: s.nombre }))} value={f.sede_id} onChange={e => setF(s => ({ ...s, sede_id: e.target.value, cabina_id: '' }))} />
           <FormField label="Cabina" as="select" options={(cabinas.data?.filas ?? []).map(c => ({ value: c.id, label: c.nombre }))} value={f.cabina_id} onChange={e => setF(s => ({ ...s, cabina_id: e.target.value }))} />

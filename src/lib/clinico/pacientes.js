@@ -56,5 +56,8 @@ export function consentimientosFaltantes({ aviso, datosSalud, firmaVacia }) {
   return f
 }
 
+/** Al guardar la ficha con la validación completa, ¿deja de ser alta rápida? Un «solo cliente» no tiene expediente y sigue igual (150). */
+export const fichaCompletada = p => !!p?.alta_rapida && p.tipo_registro !== 'cliente'
+
 /** Número de expediente manual (migración N-08): se conserva el vigente; vacío = lo asigna la BD. */
 export const expedienteManualValido = v => !v || /^[A-Za-z0-9][A-Za-z0-9\-_/.]{1,39}$/.test(String(v).trim())

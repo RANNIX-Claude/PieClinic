@@ -1,7 +1,7 @@
 // Nueva cita (mockup 11): paciente, servicio, podólogo, sede, horario con disponibilidad, tipo de atención, anticipo,
 // recordatorios (parámetros de la clínica), origen y alta en lista de espera si no hay lugar.
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useApp } from '../../context/AppContext'
@@ -26,12 +26,13 @@ export default function CitaNueva() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const [sp] = useSearchParams()
+  const { state: llega } = useLocation()   // desde «Registrar paciente»: primera vez y a qué viene
   const puede = usePermiso('agenda.editar')
   const parametros = organizacion?.parametros ?? {}
   const [f, setF] = useState({
     paciente: null, servicioId: sp.get('servicio') ?? '', podologoId: sp.get('podologo') ?? '', sedeId: sedeActivaId ?? sedes[0]?.id ?? '',
     fecha: sp.get('fecha') ?? hoyISO(), hora: sp.get('hora') ?? '', duracion: '', cabinaId: sp.get('cabina') ?? '', tipo: 'presencial', direccion: '', viaticos: '', zona: '',
-    sobrecupo: false, seguimiento: false, primeraVez: false, notas: '', origen: 'presencial', precio: '', anticipo: '', metodo: 'clip', pedirConfirmacion: true, sobrecupoAut: null,
+    sobrecupo: false, seguimiento: false, primeraVez: !!llega?.primeraVez, motivo: llega?.motivo ?? '', notas: '', origen: 'presencial', precio: '', anticipo: '', metodo: 'clip', pedirConfirmacion: true, sobrecupoAut: null,
   })
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
   const [pin, setPin] = useState(false)
@@ -110,7 +111,7 @@ export default function CitaNueva() {
       sede_id: f.sedeId, paciente_id: f.paciente.id, servicio_id: f.servicioId, podologo_id: f.podologoId, cabina_id: f.tipo === 'presencial' ? f.cabinaId || null : null,
       inicio: inicioISO, fin: finISO, duracion_min: duracion, tipo_atencion: f.tipo,
       direccion_visita: f.tipo === 'domicilio' ? f.direccion.trim() : null, zona_domicilio: f.tipo === 'domicilio' ? f.zona || null : null, viaticos: f.tipo === 'domicilio' && f.viaticos !== '' ? Number(f.viaticos) : null,
-      sobrecupo: f.sobrecupo, sobrecupo_autorizacion_id: f.sobrecupoAut, seguimiento_garantia: f.seguimiento, primera_vez: f.primeraVez,
+      sobrecupo: f.sobrecupo, sobrecupo_autorizacion_id: f.sobrecupoAut, seguimiento_garantia: f.seguimiento, primera_vez: f.primeraVez, motivo_consulta: f.motivo.trim() || null,
       notas: f.notas || null, precio_servicio: f.seguimiento ? 0 : Number(f.precio) || 0, anticipo_requerido: f.seguimiento ? 0 : Number(f.anticipo) || 0, origen: f.origen,
     }
     const { data, error } = await insertar('citas', cita).catch(e => ({ data: null, error: e }))
@@ -165,6 +166,7 @@ export default function CitaNueva() {
         <div className="card">
           <h3 style={{ marginBottom: 10 }}>Datos de la cita</h3>
           <FormField label="Paciente" required><PacienteBuscador valor={f.paciente} onElegir={p => set('paciente', p)} /></FormField>
+          {!f.paciente && <div style={{ fontSize: 13, margin: '-4px 0 10px' }}>¿Es su primera vez? <Link to="/pacientes/nuevo">Regístralo con su expediente y firma</Link></div>}
           <FormField label="Servicio" required as="select" value={f.servicioId} onChange={e => set('servicioId', e.target.value)}
             options={serviciosQ.filas.map(s => ({ value: s.id, label: `${s.nombre} · ${s.duracion_min} min` }))} />
           <div className="grid2">
@@ -201,6 +203,7 @@ export default function CitaNueva() {
             <label><input type="checkbox" checked={f.seguimiento} onChange={e => set('seguimiento', e.target.checked)} /> Seguimiento / garantía (sin costo)</label>
             <label><input type="checkbox" checked={f.primeraVez} onChange={e => set('primeraVez', e.target.checked)} /> Primera vez</label>
           </div>
+          <FormField label="¿A qué viene?" value={f.motivo} onChange={e => set('motivo', e.target.value)} placeholder="Uña enterrada, callos, dolor al caminar…" />
           <FormField label="Notas de la cita (visibles al podólogo)" as="textarea" rows={3} value={f.notas} onChange={e => set('notas', e.target.value)} />
         </div>
 
