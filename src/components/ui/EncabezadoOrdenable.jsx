@@ -275,8 +275,9 @@ function MenuColumna({ col, tabla, filasBase, ctx, ancla, onCerrar }) {
 /**
  * <th> con orden por clic y menú de filtro. `filasBase` son las filas antes de
  * aplicar los filtros de columna (para listar los valores posibles).
+ * `como="div"` lo dibuja sin <th>, para poner varios encabezados dentro de una misma celda.
  */
-export function ThOrdenable({ col, tabla, filasBase, ctx, style, heredar, className, colSpan, rowSpan }) {
+export function ThOrdenable({ col, tabla, filasBase, ctx, style, heredar, className, colSpan, rowSpan, como: Celda = 'th' }) {
   const [ancla, setAncla] = useState(null)
   const cerrar = useCallback(() => setAncla(null), [])
   const dir = tabla.orden?.key === col.key ? tabla.orden.dir : null
@@ -285,7 +286,7 @@ export function ThOrdenable({ col, tabla, filasBase, ctx, style, heredar, classN
   const centro = col.align === 'center'
 
   return (
-    <th aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'} className={className} colSpan={colSpan} rowSpan={rowSpan}
+    <Celda {...(Celda === 'th' ? { 'aria-sort': dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none', colSpan, rowSpan } : {})} className={className}
       style={heredar
         ? { textAlign: derecha ? 'right' : centro ? 'center' : 'left', whiteSpace:'nowrap', userSelect:'none', ...(dir || filtrada ? { color:'#0A66C2' } : {}), ...style }
         : { padding:'10px 14px', fontSize:'11px', fontWeight:700, color: dir || filtrada ? '#0A66C2' : 'var(--color-text-light)', textAlign: derecha ? 'right' : centro ? 'center' : 'left', textTransform:'uppercase', letterSpacing:'0.04em', whiteSpace:'nowrap', userSelect:'none', ...style }}>
@@ -306,7 +307,7 @@ export function ThOrdenable({ col, tabla, filasBase, ctx, style, heredar, classN
         {col.ayuda && <BtnAyuda texto={col.ayuda} />}
       </span>
       {ancla && <MenuColumna col={col} tabla={tabla} filasBase={filasBase} ctx={ctx} ancla={ancla} onCerrar={cerrar} />}
-    </th>
+    </Celda>
   )
 }
 

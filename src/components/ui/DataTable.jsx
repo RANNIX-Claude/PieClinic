@@ -15,7 +15,9 @@ import { puedeExportar } from '../../lib/exportarPermiso'
  * de los filtros externos de la pantalla al encabezado del PDF y a la hoja «Criterios» del Excel.
  *
  * columnas: [{ key, label, render?(fila), valor?(fila) → texto/número para ordenar, buscar y exportar,
- *              align: 'left'|'right'|'center', filtro: true (lista de valores distintos), ancho, sortable=true, exportar=true }]
+ *              align: 'left'|'right'|'center', filtro: true (lista de valores distintos), ancho, anchoMin, sortable=true, exportar=true,
+ *              junto: 'clave' (columnas seguidas con la misma clave comparten UNA celda, en dos columnas de datos; cada dato conserva
+ *              su orden, su filtro y su columna al exportar), corto: etiqueta breve para esa celda }]
  *
  * MODO CLIENTE (por defecto): recibe todas las filas y ordena/filtra/pagina en el navegador (hasta unos miles).
  * MODO SERVIDOR: pasa `servidor={{ total, pagina, onPagina, orden, onOrden, buscar, onBuscar }}`; la tabla solo muestra lo
@@ -103,6 +105,15 @@ export default function DataTable({
   ].filter(Boolean).join(' · ')
 
   const padY = compacto ? 6 : undefined
+  // Celdas visibles: una por columna, o una sola para las columnas seguidas que comparten `junto`.
+  const celdas = []
+  columnas.forEach((c, i) => {
+    const previa = celdas[celdas.length - 1]
+    if (c.junto && previa?.junto === c.junto) previa.cols.push([c, i])
+    else celdas.push({ key: c.junto ?? c.key, junto: c.junto, cols: [[c, i]] })
+  })
+  const contenido = (c, f) => (c.render ? c.render(f) : (valorDe(c, f) ?? '—'))
+  const rejilla = { display: 'grid', gridTemplateColumns: 'minmax(96px, auto) auto', justifyContent: 'start', columnGap: 14, rowGap: 2 }
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-exportable>
       {(buscador || exportar || acciones || tabla.hayCambios || Object.keys(opciones).length > 0) && (
@@ -146,26 +157,44 @@ export default function DataTable({
           <table>
             <thead>
               <tr>
-                {columnas.map((c, i) => !servidor && c.label && c.sortable !== false ? (
+                {celdas.map(({ key, junto, cols }) => junto ? (
+                  <th key={key} style={{ padding: padY ? `${padY}px 14px` : undefined }}>
+                    <div style={rejilla}>
+                      {cols.map(([c, i]) => servidor || c.sortable === false ? <div key={c.key}>{c.corto ?? c.label}</div> : (
+                        <ThOrdenable key={c.key} como="div" col={{ ...colsOF[i], label: c.corto ?? c.label, align: 'left' }} tabla={tabla} filasBase={baseCol} heredar />
+                      ))}
+                    </div>
+                  </th>
+                ) : cols.map(([c, i]) => !servidor && c.label && c.sortable !== false ? (
                   <ThOrdenable key={c.key} col={colsOF[i]} tabla={tabla} filasBase={baseCol} heredar
-                    style={{ width: c.ancho, padding: padY ? `${padY}px 14px` : undefined }} />
+                    style={{ width: c.ancho, minWidth: c.anchoMin, padding: padY ? `${padY}px 14px` : undefined }} />
                 ) : (
                   <th key={c.key} onClick={() => alternarOrden(c)} style={{ textAlign: c.align ?? 'left', width: c.ancho, cursor: c.sortable === false ? 'default' : 'pointer', userSelect: 'none', padding: padY ? `${padY}px 14px` : undefined }}
                     aria-sort={orden?.key === c.key ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                     {c.label}
                     {orden?.key === c.key && (orden.dir === 'asc' ? <ArrowUp size={11} style={{ marginLeft: 4, verticalAlign: -1 }} /> : <ArrowDown size={11} style={{ marginLeft: 4, verticalAlign: -1 }} />)}
                   </th>
-                ))}
+                )))}
               </tr>
             </thead>
             <tbody>
               {pagina_filas.map((f, i) => (
                 <tr key={f[filaKey] ?? i} className={onFila ? 'clickable' : undefined} onClick={onFila ? () => onFila(f) : undefined}>
-                  {columnas.map(c => (
-                    <td key={c.key} style={{ textAlign: c.align ?? 'left', padding: padY ? `${padY}px 14px` : undefined }}>
-                      {c.render ? c.render(f) : (valorDe(c, f) ?? '—')}
+                  {celdas.map(({ key, junto, cols }) => junto ? (
+                    <td key={key} style={{ padding: padY ? `${padY}px 14px` : undefined }}>
+                      <div style={{ ...rejilla, lineHeight: 1.35 }}>
+                        {cols.map(([c]) => (
+                          <div key={c.key} style={{ whiteSpace: 'nowrap' }}>
+                            <small style={{ color: 'var(--muted)' }}>{c.corto ?? c.label}: </small>{contenido(c, f)}
+                          </div>
+                        ))}
+                      </div>
                     </td>
-                  ))}
+                  ) : cols.map(([c]) => (
+                    <td key={c.key} style={{ textAlign: c.align ?? 'left', padding: padY ? `${padY}px 14px` : undefined }}>
+                      {contenido(c, f)}
+                    </td>
+                  )))}
                 </tr>
               ))}
             </tbody>

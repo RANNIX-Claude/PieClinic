@@ -26,7 +26,7 @@ const etiquetaValor = (k, v, notas) => {
   return v
 }
 
-export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, conProveedor, extras, notas, onVerNotas }) {
+export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, alcance = 'en las sucursales que puedes ver', conProveedor, extras, notas, onVerNotas }) {
   // Siempre sobre los criterios más recientes (el texto se aplica con retraso y no debe pisar una lista elegida mientras tanto).
   const actual = useRef(criterios)
   actual.current = criterios
@@ -97,7 +97,7 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
         <Cifra titulo="Productos" valor={`${m.productos.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`} nota={`${pct(m.productos, total)} del catálogo`} color="var(--primary, #6d4bb3)" />
         <Cifra titulo="Con existencia" valor={m.conExistencia.toLocaleString('es-MX')} nota={pct(m.conExistencia, m.productos)} color="var(--green)" />
         <Cifra titulo="Sin existencia" valor={m.sinExistencia.toLocaleString('es-MX')} nota={pct(m.sinExistencia, m.productos)} color="var(--gold)" />
-        <Cifra titulo="Piezas" valor={m.piezas.toLocaleString('es-MX')} nota="en todas las sucursales" />
+        <Cifra titulo="Piezas" valor={m.piezas.toLocaleString('es-MX')} nota={alcance} />
         <Cifra titulo="Sin precio de lista" valor={m.sinPrecio.toLocaleString('es-MX')} nota={pct(m.sinPrecio, m.productos)} color="var(--red)" />
         <Cifra titulo="Valor a precio de venta" valor={moneda(m.valorVenta)} nota="piezas × precio vigente" />
         {extras?.map(x => <Cifra key={x.titulo} {...x} />)}

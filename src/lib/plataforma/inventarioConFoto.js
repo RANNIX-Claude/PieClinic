@@ -48,3 +48,14 @@ export function filtrarConFoto(filas, { q = '', conExistencia = true, soloDifier
     && (!t || [f.nombre, f.sku, f.codigo, f.categoria, f.marca].some(v => String(v ?? '').toLowerCase().includes(t))))
     .sort((a, b) => String(a.nombre ?? '').localeCompare(String(b.nombre ?? ''), 'es'))
 }
+
+/** conteo_capturas (con foto) → { producto_id: { path, atras, sede_id, hora } }: de cada producto, la captura más reciente. */
+export function fotoInventarioPorProducto(capturas) {
+  const m = {}
+  for (const c of capturas ?? []) {
+    if (!c.foto_path) continue
+    const hora = c.actualizado_en ?? ''
+    if (!m[c.producto_id] || hora > m[c.producto_id].hora) m[c.producto_id] = { path: c.foto_path, atras: c.foto_atras_path || null, sede_id: c.sede_id, hora }
+  }
+  return m
+}

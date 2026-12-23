@@ -48,3 +48,15 @@ test('filtrarConFoto', () => {
   assert.deepEqual(filtrarConFoto(r, { q: 'fajas' }).map(x => x.id), ['a'])
   assert.deepEqual(filtrarConFoto(r, { conExistencia: false, soloConFoto: true }).map(x => x.id).sort(), ['a', 'b'])
 })
+
+test('foto del inventario inicial: una por producto, la más reciente, sin las capturas sin foto', async () => {
+  const { fotoInventarioPorProducto } = await import('./inventarioConFoto.js')
+  const m = fotoInventarioPorProducto([
+    { producto_id: 1, foto_path: 'a', sede_id: 's1', actualizado_en: '2026-12-10T10:00:00Z' },
+    { producto_id: 1, foto_path: 'b', sede_id: 's2', actualizado_en: '2026-12-12T10:00:00Z' },
+    { producto_id: 1, foto_path: null, sede_id: 's2', actualizado_en: '2026-12-13T10:00:00Z' },
+    { producto_id: 2, foto_path: '', sede_id: 's1' },
+  ])
+  assert.equal(m[1].path, 'b'); assert.equal(m[1].sede_id, 's2'); assert.equal(m[2], undefined)
+  assert.deepEqual(fotoInventarioPorProducto(null), {})
+})

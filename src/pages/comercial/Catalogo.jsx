@@ -7,6 +7,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Plus, Eye, Pencil, Trash2, History } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
+import { estadoCodigo } from '../../lib/textoProducto'
+import FotoMini from '../../components/ui/FotoMini'
+import MatrizSucursales from './componentes/MatrizSucursales'
+import { fotoInventarioPorProducto } from '../../lib/plataforma/inventarioConFoto'
+import { alcanceExistencia } from '../../lib/sedeActiva'
 import { usePermiso } from '../../lib/permisos'
 import { colCosto, columnasVisibles } from '../../lib/plataforma/visibilidadCostos'
 import { actualizar, insertar, leer } from '../../lib/api'
@@ -24,12 +29,12 @@ import FichaProducto from '../plataforma/inventario/FichaProducto'
 import GaleriaProducto from '../plataforma/inventario/GaleriaProducto'
 import LimpiarBusqueda, { teclaLimpiar } from '../../components/ui/LimpiarBusqueda'
 import EscanerCamara from '../../components/ui/EscanerCamara'
-import { ScanLine, X, List, LayoutGrid, Barcode } from 'lucide-react'
+import { ScanLine, X, List, LayoutGrid, Barcode, Camera, Table2 } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
 import { urlFirmada, BUCKETS } from '../../lib/urlFirmada'
 import { productoCoincideCodigo, normalizarCodigo } from '../../lib/plataforma/etiquetas'
-import { filtrar as filtrarProductos, desdeURL, aURL, aplicados, ETIQUETAS } from '../../lib/comercial/criteriosProductos'
+import { filtrar as filtrarProductos, busquedaRapida, desdeURL, aURL, aplicados, ETIQUETAS } from '../../lib/comercial/criteriosProductos'
 import { indexarCompras, calidadNotas } from '../../lib/comercial/comprasProducto'
 import CalidadNotasCompra from './componentes/CalidadNotasCompra'
 import MenuExportar from '../../components/ui/MenuExportar'
@@ -60,6 +65,7 @@ const COLS_IMPORT = [
   columna('resultado', 'Resultado', f => f.error ?? 'OK'),
 ]
 const IVA = [['exento', 'Exento'], ['16', '16 %'], ['tasa0', 'Tasa 0 %']]
+const B_OFICIAL = [BUCKETS.catalogo, BUCKETS.documentos], B_INVENTARIO = [BUCKETS.invMovil]
 const CATEGORIAS = ['Quiropodia', 'Ungueal', 'Pie en riesgo', 'Biomecánica', 'Domicilio', 'General']
 
 /** modo: 'servicios' | 'productos' | undefined (ambos, como antes). Los productos viven en su sección PRODUCTOS (/productos/catalogo). */
@@ -68,7 +74,8 @@ export default function Catalogo({ modo }) {
   // Criterios de consulta de productos: viven en la URL para poder compartir la consulta o regresar a ella.
   const criterios = useMemo(() => desdeURL(sp), [sp])
   const setCriterios = c => setSp(aURL(c), { replace: true })
-  const { sedes, sedeActivaId, sedeActiva } = useApp()
+  const { sedes, sedeActivaId, sedeActiva, perfil } = useApp()
+  const alcance = alcanceExistencia(sedes, perfil?.sedes)   // la base solo entrega las existencias de las sucursales de cada quien
   const qc = useQueryClient()
   const puedeEditar = usePermiso('catalogo.editar')
   const verCostos = usePermiso('inventario.ver_costos')   // recepción ve el precio de venta; costo y margen solo dueños y supervisor
@@ -80,21 +87,29 @@ export default function Catalogo({ modo }) {
   // Búsqueda por código: lector USB (escribe el código y Enter) o cámara. Busca por código de barras, SKU y clave alterna, en cualquier estatus.
   const [codigo, setCodigo] = useState('')
   const [entradaCodigo, setEntradaCodigo] = useState('')
+  // Mientras se escribe, el mismo campo filtra la tabla por parte del nombre, código o SKU (200 ms después de la última tecla).
+  const [rapida, setRapida] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setRapida(entradaCodigo.trim()), entradaCodigo.trim() ? 200 : 0)
+    return () => clearTimeout(t)
+  }, [entradaCodigo])
   const [camara, setCamara] = useState(false)
   // Forma de ver los productos: tabla, mosaico (con fotografía) o códigos de barras (clave 'qr', se conserva por lo guardado). Se recuerda en este equipo.
   const [vista, setVistaEstado] = useState(() => localStorage.getItem('pf-catalogo-vista') || 'tabla')
   const setVista = v => { setVistaEstado(v); localStorage.setItem('pf-catalogo-vista', v) }
   const buscarCodigo = async txt => {
     const c = normalizarCodigo(txt)
-    setEntradaCodigo('')
     if (!c) return
     let hits = prod.filas.filter(p => productoCoincideCodigo(p, c))
-    if (!hits.length) {
+    if (!hits.length && /\d/.test(c)) {
       const r = await rpc('producto_por_codigo', { p_codigo: c })
       const id = (Array.isArray(r.data) ? r.data[0] : r.data)?.id ?? (Array.isArray(r.data) ? r.data[0] : r.data)?.producto_id
       if (id) hits = prod.filas.filter(p => p.id === id)
     }
-    if (!hits.length) { setCodigo(''); toast.error(`No hay ningún producto con el código ${c}`); return }
+    // No es un código exacto: si lo escrito aparece en algún nombre, modelo o código, se queda como búsqueda y la tabla muestra las coincidencias.
+    if (!hits.length && busquedaRapida(prod.filas, txt).length) { setCodigo(''); setEntradaCodigo(txt); setRapida(String(txt).trim()); return }
+    setEntradaCodigo('')
+    if (!hits.length) { setCodigo(''); toast.error(`No hay ningún producto con «${String(txt).trim()}»`); return }
     setCodigo(c)
     if (hits.length === 1) setFicha(hits[0])
   }
@@ -114,7 +129,7 @@ export default function Catalogo({ modo }) {
     return prodBase.filas.map(p => { const t = tipoDe[p.id] ?? p.tipo_producto_id ?? null; return { ...p, tipo_producto_id: t, tipo_producto: t ? nombreTipo[t] ?? p.tipo_producto ?? null : null, zona_cuerpo: zonaDe[p.id] ?? p.zona_cuerpo ?? null } })
   }, [prodBase.cargando ? SIN : prodBase.filas, prodTipo.cargando ? SIN : prodTipo.filas, tiposProd.cargando ? SIN : tiposProd.filas, prodZona.cargando ? SIN : prodZona.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   const prod = { ...prodBase, filas: prodFilas }
-  const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', limite: 5000 })
+  const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', filtros: { existencia: { neq: 0 } }, orden: { columna: 'id' }, limite: 20000 })   // sin los ceros: con todas las sucursales cargadas pasaban de 5,000 renglones y el total salía corto
   const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 })
   // Levantamiento de las sucursales (inventario móvil): lo capturado por producto, aún sin aprobar. Solo lo ven quienes ven costos (administrador, supervisor).
   const [lev, setLev] = useState([])
@@ -123,6 +138,19 @@ export default function Catalogo({ modo }) {
   // Precio de venta de la sucursal activa (precio propio vigente; si no tiene, el de lista).
   const precioSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const h of hp.filas) if (h.item_tipo === 'producto' && h.situacion === 'vigente' && h.sede_id === sedeActivaId) m[h.item_id] = Number(h.precio); return m }, [hp.filas, sedeActivaId])
   const existencia = useMemo(() => { const m = {}; for (const i of inv.filas) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas])
+  // Foto de REFERENCIA del inventario inicial (560): vive en el producto (la de Centenario o, si ahí no hay, la de otra sucursal), aparte de la oficial.
+  // Donde la base aún no tiene esas columnas se toma de las capturas que cada quien puede ver.
+  const conFotos = modo !== 'servicios'
+  const fotoProd = useLeer('cat-foto-inv', 'productos', { sedeCol: false, columnas: 'id,foto_inventario_path,foto_inventario_atras_path,foto_inventario_sede_id', filtros: { foto_inventario_path: { neq: '' } }, orden: { columna: 'id' }, limite: 20000 }, conFotos)
+  const capt = useLeer('cat-fotos-capt', 'conteo_capturas', { sedeCol: false, columnas: 'producto_id,foto_path,foto_atras_path,sede_id,actualizado_en', filtros: { foto_path: { neq: '' } }, orden: [{ columna: 'actualizado_en', asc: false }, { columna: 'id' }], limite: 20000 }, conFotos && !!fotoProd.error)
+  const cargandoFotos = fotoProd.cargando || (!!fotoProd.error && capt.cargando)
+  const fotosInventario = useMemo(() => {
+    const nombre = Object.fromEntries(sedes.map(s => [s.id, s.nombre]))
+    if (!fotoProd.error) return Object.fromEntries(fotoProd.filas.map(f => [f.id, { path: f.foto_inventario_path, atras: f.foto_inventario_atras_path, sede: nombre[f.foto_inventario_sede_id] }]))
+    const prodDe = Object.fromEntries(prodBase.filas.map(p => [p.id, p]))
+    return Object.fromEntries(Object.entries(fotoInventarioPorProducto(capt.filas)).map(([id, f]) => [id, { ...f, sede: nombre[f.sede_id],
+      atras: estadoCodigo(prodDe[id]?.codigo_barras, prodDe[id]?.sku).estado === 'valido' ? null : f.atras }]))   // el reverso, solo si hay que ver el código
+  }, [!!fotoProd.error, fotoProd.filas.length ? fotoProd.filas : SIN, capt.filas.length ? capt.filas : SIN, sedes, prodBase.cargando ? SIN : prodBase.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   const existenciaSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const i of inv.filas) if (i.sede_id === sedeActivaId) m[i.producto_id] = (m[i.producto_id] ?? 0) + Number(i.existencia); return m }, [inv.filas, sedeActivaId])
   // PROVEEDOR ACTUAL de cada producto = el mayorista que se lo vende hoy a la clínica: el de la compra más reciente en proveedor_productos
   // (los anteriores quedan en el expediente). No confundir con la MARCA, que es el fabricante. Solo administrador y supervisor (regla de costos).
@@ -156,8 +184,8 @@ export default function Catalogo({ modo }) {
 
   const servicios = serv.filas.filter(s => (!filtro.cat || s.categoria === filtro.cat) && (!filtro.tipo || s.tipo_precio === filtro.tipo) && (!filtro.estado || s.estado === filtro.estado) && (!filtro.sede || s.precio_por_sede))
   // Texto de los criterios aplicados (encabezado del PDF y hoja «Criterios» del Excel).
-  const textoCriterios = () => (codigo ? `Código: ${codigo}` : aplicados(criterios).map(([k, v]) => `${ETIQUETAS[k] ?? k}: ${v === '' ? 'todos' : v}`).join(' · '))
-  const productos = useMemo(() => (codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : filtrarProductos(prod.filas, criterios, ctxCriterios)), [codigo, prod.filas, criterios, ctxCriterios])
+  const textoCriterios = () => (codigo ? `Código: ${codigo}` : [...(rapida ? [`Búsqueda: ${rapida}`] : []), ...aplicados(criterios).map(([k, v]) => `${ETIQUETAS[k] ?? k}: ${v === '' ? 'todos' : v}`)].join(' · '))
+  const productos = useMemo(() => (codigo ? prod.filas.filter(p => productoCoincideCodigo(p, codigo)) : busquedaRapida(filtrarProductos(prod.filas, criterios, ctxCriterios), rapida)), [codigo, rapida, prod.filas, criterios, ctxCriterios])
 
   const alternar = async (kind, f) => {
     const tabla = kind === 'servicio' ? 'servicios' : 'productos'
@@ -179,22 +207,29 @@ export default function Catalogo({ modo }) {
         {puedeEditar && <button className="btn o" onClick={() => alternar('servicio', s)}>{s.estado === 'pausado' ? 'Reactivar' : 'Pausar'}</button>}</div>) },
   ]
   const colProd = columnasVisibles([
-    { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto' }, { key: 'color', label: 'Color' }, { key: 'talla', label: 'Talla' },
-    { key: 'tipo_producto', label: 'Tipo', render: p => p.tipo_producto ?? <span style={{ color: 'var(--muted)' }}>Sin tipo</span>, valor: p => p.tipo_producto ?? '' },
+    { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—', valor: p => [p.codigo_barras, p.clave_alterna].filter(Boolean).join(' ') }, { key: 'modelo', label: 'Modelo' }, { key: 'nombre', label: 'Producto', anchoMin: 320 },
+    // Tres fotos: la oficial y las dos de referencia del inventario inicial (el reverso solo si no hay código de fábrica válido).
+    { key: 'foto_oficial', label: 'Foto oficial', render: p => <FotoMini buckets={B_OFICIAL} ruta={p.imagen_path} alt={`Foto oficial: ${p.nombre}`} />, valor: p => (p.imagen_path ? 'Sí' : 'No') },
+    { key: 'foto_inv', label: 'Inventario: frente', ayuda: 'Foto tomada al contar el inventario inicial: la de Centenario o, si ahí no hay, la de otra sucursal.', render: p => <FotoMini buckets={B_INVENTARIO} ruta={fotosInventario[p.id]?.path} alt={`Inventario inicial${fotosInventario[p.id]?.sede ? ` (${fotosInventario[p.id].sede})` : ''}: ${p.nombre}`} />, valor: p => (fotosInventario[p.id]?.path ? 'Sí' : 'No') },
+    { key: 'foto_inv_atras', label: 'Inventario: reverso', ayuda: 'Solo en productos sin código de fábrica válido, para verlo en la foto.', render: p => <FotoMini buckets={B_INVENTARIO} ruta={fotosInventario[p.id]?.atras} alt={`Reverso: ${p.nombre}`} />, valor: p => (fotosInventario[p.id]?.atras ? 'Sí' : 'No') },
+    // Color, talla y existencia comparten una celda para que quepan más productos por pantalla; el precio va en su columna para ordenar por él (pedidos del dueño, 2026-12-23).
+    { key: 'color', label: 'Color', junto: 'datos' }, { key: 'talla', label: 'Talla', junto: 'datos' },
+    { key: 'existencia', label: 'Existencia', corto: 'Exist.', junto: 'datos', align: 'right', render: p => { const pend = p.estado === 'provisional' ? (levPorProd[p.id] ?? []).reduce((t, x) => t + Number(x.cantidad), 0) : 0; return <>{existencia[p.id] ?? (inv.error ? '—' : 0)}{pend > 0 && <small title={`Capturado en ${levPorProd[p.id].map(x => x.sede).join(', ')}; entra al inventario al aprobar el conteo`} style={{ color: 'var(--bd-a-fg, #b45309)' }}> (+{pend} por aprobar)</small>}</> }, valor: p => existencia[p.id] ?? 0 },
+    { key: 'precio_lista', label: 'Precio de venta', ayuda: sedeActiva ? `Precio vigente en ${sedeActiva.nombre}; si la sucursal no tiene precio propio, el de lista. Los productos sin precio quedan al final al ordenar.` : 'Precio de lista vigente. Los productos sin precio quedan al final al ordenar.', align: 'right', render: p => {
+      const v = precioSede[p.id] ?? p.precio_lista
+      const visto = levPorProd[p.id]?.find(x => x.precio_observado != null)
+      return !(Number(v) > 0) && visto ? <span title="Precio que vio el inventarista; falta aprobarlo" style={{ fontStyle: 'italic', color: 'var(--muted)' }}>≈ {moneda(visto.precio_observado)} (visto)</span> : <>{moneda(v)}{precioSede[p.id] != null && <small style={{ color: 'var(--muted)' }}> propio</small>}</>
+    }, valor: p => Number(precioSede[p.id] ?? p.precio_lista) || null },
+    { key: 'tipo_producto', label: 'Tipo', anchoMin: 180, render: p => p.tipo_producto ?? <span style={{ color: 'var(--muted)' }}>Sin tipo</span>, valor: p => p.tipo_producto ?? '' },
     { key: 'zona_cuerpo', label: 'Zona del cuerpo', render: p => p.zona_cuerpo ?? <span style={{ color: 'var(--muted)' }}>—</span>, valor: p => p.zona_cuerpo ?? '' },
-    { key: 'categoria', label: 'Línea' }, { key: 'marca', label: 'Fabricante (marca)' },
+    { key: 'categoria', label: 'Línea', anchoMin: 130 }, { key: 'marca', label: 'Fabricante (marca)' },
     colCosto({ key: 'comprado', label: 'Comprado', render: p => { const c = comprasDe.get(p.id); return c ? <span style={{ color: 'var(--green)', fontWeight: 600 }}>Sí · {c.notas.length} nota{c.notas.length === 1 ? '' : 's'}</span> : <span style={{ color: 'var(--muted)' }}>No</span> }, valor: p => (comprasDe.get(p.id) ? `Sí` : 'No') }),
     colCosto({ key: 'nota_compra', label: 'Nota de compra', render: p => { const c = comprasDe.get(p.id); return c ? <span title={c.notas.map(n => `${n.ref} · ${n.fecha} · ${n.proveedor} · ${n.cantidad} pzas`).join('\n')}>{c.ultimaRef}{c.notas.length > 1 && <small style={{ color: 'var(--muted)' }}> +{c.notas.length - 1}</small>}<br /><small style={{ color: 'var(--muted)' }}>{c.ultimaFecha}</small></span> : '—' }, valor: p => (comprasDe.get(p.id)?.notas ?? []).map(n => n.ref).join(', ') }),
     colCosto({ key: 'costo_compra', label: 'Costo última compra', align: 'right', render: p => { const v = comprasDe.get(p.id)?.ultimoCosto; return v == null ? '—' : moneda(v) }, valor: p => Number(comprasDe.get(p.id)?.ultimoCosto ?? 0) }),
     colCosto({ key: 'proveedor', label: 'Proveedor actual', render: p => proveedoresDe[p.id] ?? '—', valor: p => proveedoresDe[p.id] ?? '' }),
-    { key: 'precio_lista', label: sedeActiva ? `Precio venta · ${sedeActiva.nombre}` : 'Precio venta', align: 'right', render: p => {
-      const v = precioSede[p.id] ?? p.precio_lista
-      const visto = levPorProd[p.id]?.find(x => x.precio_observado != null)
-      return !(Number(v) > 0) && visto ? <span title="Precio que vio el inventarista; falta aprobarlo" style={{ fontStyle: 'italic', color: 'var(--muted)' }}>≈ {moneda(visto.precio_observado)} (visto)</span> : <>{moneda(v)}{precioSede[p.id] != null && <small style={{ color: 'var(--muted)' }}> propio</small>}</>
-    }, valor: p => Number(precioSede[p.id] ?? p.precio_lista ?? 0) }, colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
+    colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
     colCosto({ key: 'margen_pct', label: 'Margen', align: 'right', render: p => (p.margen_pct == null ? '—' : `${Math.round(p.margen_pct)} %`), valor: p => Number(p.margen_pct ?? 0) }),
     { key: 'iva_tipo', label: 'IVA', render: p => IVA.find(i => i[0] === p.iva_tipo)?.[1] },
-    { key: 'existencia', label: 'Existencia', align: 'right', render: p => { const pend = p.estado === 'provisional' ? (levPorProd[p.id] ?? []).reduce((t, x) => t + Number(x.cantidad), 0) : 0; return <>{existencia[p.id] ?? (inv.error ? '—' : 0)}{pend > 0 && <small title={`Capturado en ${levPorProd[p.id].map(x => x.sede).join(', ')}; entra al inventario al aprobar el conteo`} style={{ color: 'var(--bd-a-fg, #b45309)' }}> (+{pend} por aprobar)</small>}</> }, valor: p => existencia[p.id] ?? 0 },
     { key: 'precio_por_sede', label: 'Precio por sede', render: p => (p.precio_por_sede ? 'Sí' : 'No') },
     { key: 'estado', label: 'Estatus', render: p => <StatusBadge estado={p.estado} /> },
     { key: 'acc', label: '', sortable: false, exportar: false, render: p => (
@@ -209,7 +244,7 @@ export default function Catalogo({ modo }) {
   return (
     <div className="pagina">
       <PageHeader titulo={modo === 'productos' ? 'Catálogo de productos' : modo === 'servicios' ? 'Catálogo de servicios' : 'Catálogo y precios'}
-        subtitulo={modo === 'productos' ? 'Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia total'
+        subtitulo={modo === 'productos' ? `Un solo catálogo para todas las sucursales · precio vigente, histórico de precios y existencia ${alcance}`
           : modo === 'servicios' ? 'Servicios · tipos de precio, vigencia, histórico y precio por sucursal' : 'Servicios y productos · tipos de precio, vigencia, histórico y precio por sucursal'}
         acciones={puedeEditar && <>{modo !== 'productos' && <button className="btn" onClick={() => setEdit({ kind: 'servicio', fila: null })}><Plus size={14} /> Nuevo servicio</button>}{modo !== 'servicios' && <button className="btn" onClick={() => setEdit({ kind: 'producto', fila: null })}><Plus size={14} /> Nuevo producto</button>}</>} />
       {modo !== 'productos' && <div className="grid-kpis" style={{ marginBottom: 12 }}>
@@ -220,7 +255,7 @@ export default function Catalogo({ modo }) {
         <KPICard title="Último cambio de precios" value={ultimoCambio ? fecha(ultimoCambio) : '—'} loading={hp.cargando} />
       </div>}
       <Tabs value={tab} onChange={setTab} items={[{ id: 'servicios', label: 'Servicios', oculto: modo === 'productos' }, { id: 'productos', label: 'Productos', oculto: modo === 'servicios' }, { id: 'historico', label: 'Histórico de precios' }, { id: 'importar', label: 'Importar lista de precios', oculto: !puedeEditar }]} />
-      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} conProveedor={verCostos} notas={verCostos ? notasCompra : null} onVerNotas={verCostos ? () => setVerNotas(true) : null}
+      {tab === 'productos' && !codigo && <CriteriosProductos filas={prod.filas} filtradas={productos} criterios={criterios} onCambio={setCriterios} ctx={ctxCriterios} sedeNombre={sedeActiva?.nombre} alcance={alcance} conProveedor={verCostos} notas={verCostos ? notasCompra : null} onVerNotas={verCostos ? () => setVerNotas(true) : null}
         extras={[{ titulo: 'Precios con vigencia futura', valor: programados, color: 'var(--gold)' }, { titulo: 'Último cambio de precios', valor: ultimoCambio ? fecha(ultimoCambio) : '—' }]} />}
       {verNotas && <CalidadNotasCompra notas={notasCompra} onClose={() => setVerNotas(false)} onElegir={id => { setVerNotas(false); setCriterios({ ...criterios, nota: id, estatus: '' }) }} />}
       {tab === 'servicios' && (
@@ -237,23 +272,24 @@ export default function Catalogo({ modo }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
             <div style={{ position: 'relative' }}>
               <ScanLine size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-              <input value={entradaCodigo} onChange={e => setEntradaCodigo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscarCodigo(entradaCodigo) } else if (e.key === 'Escape') { setEntradaCodigo(''); setCodigo('') } }}
-                placeholder="Escanea o escribe el código y Enter" aria-label="Buscar por código de barras o SKU" style={{ paddingLeft: 32, paddingRight: 36, minWidth: 280 }} />
+              <input value={entradaCodigo} onChange={e => { setEntradaCodigo(e.target.value); if (codigo) setCodigo('') }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); buscarCodigo(entradaCodigo) } else if (e.key === 'Escape') { setEntradaCodigo(''); setCodigo('') } }}
+                placeholder="Nombre, código de barras o SKU" aria-label="Buscar producto por nombre, código de barras o SKU" style={{ paddingLeft: 32, paddingRight: 36, width: 380, maxWidth: '100%' }} />
               <LimpiarBusqueda valor={entradaCodigo || codigo} onLimpiar={() => { setEntradaCodigo(''); setCodigo('') }} />
             </div>
             <button className="btn o" onClick={() => setCamara(v => !v)}><ScanLine size={14} style={{ verticalAlign: -3 }} /> {camara ? 'Cerrar cámara' : 'Escanear con cámara'}</button>
             {codigo && <span style={{ fontSize: 13, background: 'rgba(0,0,0,.06)', borderRadius: 14, padding: '4px 10px' }}>Código: <b>{codigo}</b> <button className="btn o sm" aria-label="Quitar código" onClick={() => setCodigo('')}><X size={12} /></button></span>}
             <div role="group" aria-label="Forma de ver los productos" style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-              {vista !== 'tabla' && <MenuExportar nombre="productos" entidad="productos" criterios={textoCriterios} deshabilitado={!productos.length}
+              {vista !== 'tabla' && vista !== 'sucursales' && <MenuExportar nombre="productos" entidad="productos" criterios={textoCriterios} deshabilitado={!productos.length}
                 obtener={() => { const cs = colProd.filter(c => c.exportar !== false && c.label); return { columnas: cs.map(c => c.label), filas: productos.map(p => cs.map(c => (c.valor ? c.valor(p) : p[c.key]))) } }} />}
-              {[['tabla', 'Tabla', List], ['mosaico', 'Mosaico', LayoutGrid], ['qr', 'Códigos', Barcode]].map(([v, l, Ic]) => (
-                <button key={v} type="button" className={`btn ${vista === v ? '' : 'o'} sm`} aria-pressed={vista === v} title={`Ver en ${l.toLowerCase()}`} onClick={() => setVista(v)}><Ic size={13} style={{ verticalAlign: -2 }} /> {l}</button>))}
+              {[['tabla', 'Tabla', List], ['mosaico', 'Mosaico', LayoutGrid, 'Mosaico con la foto del producto'], ['inventario', 'Mosaico inventario', Camera, 'Mosaico con la foto que se tomó en el inventario inicial'], ['sucursales', 'Por sucursal', Table2, 'Existencia de cada producto en cada sucursal y su total'], ['qr', 'Códigos', Barcode]].map(([v, l, Ic, t]) => (
+                <button key={v} type="button" className={`btn ${vista === v ? '' : 'o'} sm`} aria-pressed={vista === v} title={t ?? `Ver en ${l.toLowerCase()}`} onClick={() => setVista(v)}><Ic size={13} style={{ verticalAlign: -2 }} /> {l}</button>))}
             </div>
           </div>
           {camara && <div className="card" style={{ marginBottom: 10 }}><div style={{ fontSize: 13 }}>Apunta la cámara al código de barras del producto.</div>
             <EscanerCamara onError={m => { toast.error(m); setCamara(false) }} onCodigo={txt => { setCamara(false); buscarCodigo(txt) }} /></div>}
-          {vista !== 'tabla' ? <VistasProductos vista={vista} productos={productos} cargando={prod.cargando} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} onAbrir={p => setFicha(p)} /> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" criterios={textoCriterios()} onFila={p => setFicha(p)}
-            vacio={prod.filas.length ? { title: 'Ningún producto cumple los criterios', description: codigo ? `No hay productos con el código ${codigo}.` : 'Quita o cambia algún criterio de arriba (las listas solo ofrecen valores que sí tienen productos).' } : { title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} />}</>)}
+          {vista === 'sucursales' && <MatrizSucursales productos={productos} sedesPropias={sedes} invPropio={inv.filas} cargando={prod.cargando || inv.cargando} criterios={textoCriterios()} onAbrir={p => setFicha(p)} />}
+          {vista === 'sucursales' ? null : vista !== 'tabla' ? <>{vista === 'inventario' && <AvisoError error={fotoProd.error ? capt.error : null} />}<VistasProductos vista={vista} productos={productos} fotosInventario={fotosInventario} cargando={prod.cargando || (vista === 'inventario' && cargandoFotos)} precio={ctxCriterios.precio} existencia={ctxCriterios.existencia} alcance={alcance} onAbrir={p => setFicha(p)} /></> : <DataTable buscador={false} columnas={colProd} filas={productos} cargando={prod.cargando} exportarNombre="productos" criterios={textoCriterios()} onFila={p => setFicha(p)}
+            vacio={prod.filas.length ? { title: 'Ningún producto cumple los criterios', description: codigo ? `No hay productos con el código ${codigo}.` : rapida ? `Nada coincide con «${rapida}»${aplicados(criterios).length ? ' dentro de los criterios elegidos arriba' : ' entre los productos activos'}.` : 'Quita o cambia algún criterio de arriba (las listas solo ofrecen valores que sí tienen productos).' } : { title: 'Sin productos', description: 'Crea el primero con «Nuevo producto».' }} />}</>)}
         {tab === 'historico' && (<><AvisoError error={hp.error} /><DataTable cargando={hp.cargando} filas={hp.filas.filter(p => !modo || p.item_tipo === (modo === 'productos' ? 'producto' : 'servicio'))} exportarNombre="historico-precios" vacio={{ title: 'Sin histórico', description: 'Cada cambio de precio queda guardado con quién, cuándo y por qué.' }}
           columnas={[{ key: 'item_nombre', label: 'Concepto' }, { key: 'item_tipo', label: 'Tipo', filtro: true }, { key: 'vigente_desde', label: 'Vigente desde', render: p => fecha(p.vigente_desde) }, { key: 'vigente_hasta', label: 'Vigente hasta', render: p => (p.vigente_hasta ? fecha(p.vigente_hasta) : 'vigente') },
             { key: 'sede_nombre', label: 'Sucursal', render: p => p.sede_nombre ?? 'Todas (lista)', valor: p => p.sede_nombre ?? 'Todas (lista)', filtro: true }, { key: 'tipo_precio', label: 'Tipo de precio', render: p => ETQ_TIPO[p.tipo_precio] },

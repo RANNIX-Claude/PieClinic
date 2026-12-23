@@ -79,6 +79,29 @@ export function cumple(p, c, ctx = {}, omitir = null) {
 
 export const filtrar = (filas, c, ctx) => filas.filter(p => cumple(p, c, ctx))
 
+/**
+ * Búsqueda rápida (campo de arriba de la tabla): parte del nombre, código de barras, SKU o modelo. Todas las palabras deben aparecer,
+ * sin importar acentos, orden ni plural («rodilleras» encuentra «Rodillera»). Primero sale el código exacto, luego lo que empieza
+ * con lo escrito y después el resto; dentro de cada grupo se conserva el orden recibido.
+ */
+const CAMPOS_RAPIDA = ['nombre', 'modelo', 'sku', 'codigo_barras', 'clave_alterna', 'tipo_producto', 'color', 'talla', 'marca']
+const CODIGOS_RAPIDA = ['sku', 'codigo_barras', 'clave_alterna', 'modelo']
+const formasPalabra = w => [w, ...(w.length > 5 && /[a-z]s$/.test(w) ? [w.slice(0, -1)] : []), ...(w.length > 6 && /[a-z]es$/.test(w) ? [w.slice(0, -2)] : [])]
+export function busquedaRapida(filas, texto) {
+  const t = plano(texto)
+  if (!t) return filas
+  const palabras = t.split(/\s+/).map(formasPalabra)
+  const grupos = [[], [], []]
+  for (const p of filas) {
+    const hay = plano(CAMPOS_RAPIDA.map(k => p[k]).join(' '))
+    if (!palabras.every(fs => fs.some(f => hay.includes(f)))) continue
+    const cods = CODIGOS_RAPIDA.map(k => plano(p[k])).filter(Boolean)
+    const nombre = plano(p.nombre)
+    grupos[cods.includes(t) ? 0 : cods.some(c => c.startsWith(t)) || palabras[0].some(f => nombre.startsWith(f)) ? 1 : 2].push(p)
+  }
+  return grupos.flat()
+}
+
 /** Opciones en cascada de una lista (tipo | proveedor | departamento | linea | marca | color | talla): [{ valor, n }] ordenadas alfabéticamente. */
 export function opcionesCascada(filas, c, ctx, criterio) {
   const col = { tipo: 'tipo_producto', zona: 'zona_cuerpo', linea: 'categoria', marca: 'marca', color: 'color', talla: 'talla' }[criterio]

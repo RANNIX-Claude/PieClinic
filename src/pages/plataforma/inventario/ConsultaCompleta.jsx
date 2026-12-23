@@ -22,6 +22,7 @@ import CriteriosProductos from '../../comercial/componentes/CriteriosProductos'
 import VistasProductos from '../../comercial/componentes/VistasProductos'
 import GaleriaProducto from './GaleriaProducto'
 import { filtrar as filtrarProductos, desdeURL, aURL } from '../../../lib/comercial/criteriosProductos'
+import { alcanceExistencia } from '../../../lib/sedeActiva'
 import { existenciasPorSede, resumenPorSede, totalNegocio, ultimaCompra, margenPct } from '../../../lib/plataforma/consultaCompleta'
 import { useLectura, msgError, num, qty, TIPO_MOV } from './comun'
 
@@ -54,7 +55,7 @@ export default function ConsultaCompleta() {
   const suc = sp.get('suc') ?? ''
   const setCriterios = c => setSp({ ...aURL(c), ...(suc ? { suc } : {}) }, { replace: true })
   const setSuc = v => setSp({ ...aURL(criterios), ...(v ? { suc: v } : {}) }, { replace: true })
-  const { sedes } = useApp()
+  const { sedes, perfil } = useApp()
   const [vista, setVistaEstado] = useState(() => localStorage.getItem('pf-consulta-completa-vista') || 'tabla')
   const setVista = v => { setVistaEstado(v); localStorage.setItem('pf-consulta-completa-vista', v) }
   const [ficha, setFicha] = useState(null)
@@ -74,6 +75,7 @@ export default function ConsultaCompleta() {
       .sort((a, b) => String(a.sku ?? '').localeCompare(String(b.sku ?? ''), 'es'))
   }, [prodBase.cargando ? SIN : prodBase.filas, prodTipo.cargando ? SIN : prodTipo.filas, tiposProd.cargando ? SIN : tiposProd.filas]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const alcance = alcanceExistencia(sedes, perfil?.sedes, suc ? sedes.find(s => s.id === suc)?.nombre : null)
   const porSede = useMemo(() => existenciasPorSede(inv.filas), [inv.filas])
   const nomProv = useMemo(() => Object.fromEntries(provs.filas.map(x => [x.id, x.nombre])), [provs.filas])
   const compra = useMemo(() => ultimaCompra(provProd.filas, nomProv), [provProd.filas, nomProv])
@@ -130,7 +132,7 @@ export default function ConsultaCompleta() {
         </div>
       </div>
       <CriteriosProductos filas={universo} filtradas={filtradas} criterios={criterios} onCambio={setCriterios} ctx={ctx} conProveedor
-        sedeNombre={suc ? sedes.find(s => s.id === suc)?.nombre : null} />
+        sedeNombre={suc ? sedes.find(s => s.id === suc)?.nombre : null} alcance={alcance} />
       <div className="card" style={{ padding: 10, marginBottom: 10 }} data-testid="cc-por-sucursal">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 10 }} data-testid="cc-total">
           {[[suc ? 'Productos en la sucursal' : 'Productos con existencia', total.productos.toLocaleString('es-MX')], ['Piezas', qty(total.piezas)],
@@ -153,7 +155,7 @@ export default function ConsultaCompleta() {
       </div>
       <div className="card" style={{ padding: 0 }}>
         {vista !== 'tabla'
-          ? <VistasProductos vista={vista} productos={filtradas} cargando={cargando} precio={p => p.precio_lista} existencia={existenciaDe} onAbrir={setFicha} />
+          ? <VistasProductos vista={vista} productos={filtradas} cargando={cargando} precio={p => p.precio_lista} existencia={existenciaDe} alcance={alcance} onAbrir={setFicha} />
           : <DataTable buscador={false} columnas={cols} filas={filtradas} cargando={cargando} error={msgError(prodBase.error ?? inv.error)} exportarNombre="consulta_completa_productos" onFila={setFicha}
             vacio={{ title: 'Ningún producto cumple los criterios', description: 'Quita o cambia algún criterio.' }} />}
       </div>

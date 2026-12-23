@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CRITERIOS_VACIOS, sugerirTipo, metricas, filtrar, opcionesCascada, aplicados, desdeURL, aURL } from './criteriosProductos.js'
+import { busquedaRapida, CRITERIOS_VACIOS, sugerirTipo, metricas, filtrar, opcionesCascada, aplicados, desdeURL, aURL } from './criteriosProductos.js'
 
 const P = [
   { id: 1, nombre: 'Rodillera articulada', categoria: 'Rodilla', marca: 'Medipar', color: 'Negro', talla: 'UNIVERSAL', estado: 'activo', precio_lista: 450 },
@@ -103,4 +103,23 @@ test('sugerencia: gana la palabra que aparece primero en el nombre; en empate, l
   assert.equal(sugerirTipo({ nombre: 'BOTA WALKER NEUMÁTICA GRADUADA ALTA' }, T).tipo.id, 'w')
   assert.equal(sugerirTipo({ nombre: 'BOTA de piel' }, T).tipo.id, 'c')
   assert.equal(sugerirTipo({ nombre: 'COMPRESA DE GEL FRIO/CALIENTE' }, T).tipo.id, 'k')
+})
+
+test('búsqueda rápida: parte del nombre, plural, acentos, código de barras y SKU; el código exacto va primero', () => {
+  const F = [
+    { id: 1, nombre: 'Venda para rodillera', sku: 'V-1', codigo_barras: '7500330000001' },
+    { id: 2, nombre: 'RODILLERA ELÁSTICA', sku: '0331', codigo_barras: '7502276682340', talla: 'MD' },
+    { id: 3, nombre: 'Protector de ducha', sku: '0330', codigo_barras: '7502276682339' },
+    { id: 4, nombre: 'Talón de gel', sku: 'T-4' },
+  ]
+  const ids = t => busquedaRapida(F, t).map(p => p.id)
+  assert.deepEqual(ids('rodill'), [2, 1])
+  assert.deepEqual(ids('Rodilleras'), [2, 1])
+  assert.deepEqual(ids('elastica rodillera'), [2])
+  assert.deepEqual(ids('talones'), [4])
+  assert.deepEqual(ids('0330'), [3, 1])
+  assert.deepEqual(ids('7502276682339'), [3])
+  assert.deepEqual(ids('750227'), [2, 3])
+  assert.deepEqual(ids('zapato'), [])
+  assert.equal(busquedaRapida(F, '  '), F)
 })
