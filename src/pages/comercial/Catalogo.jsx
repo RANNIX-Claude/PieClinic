@@ -11,6 +11,7 @@ import { useApp } from '../../context/AppContext'
 import { estadoCodigo } from '../../lib/textoProducto'
 import FotoMini from '../../components/ui/FotoMini'
 import MatrizSucursales from './componentes/MatrizSucursales'
+import PiezasPorSucursal from './componentes/PiezasPorSucursal'
 import { fotoInventarioPorProducto } from '../../lib/plataforma/inventarioConFoto'
 import { alcanceExistencia } from '../../lib/sedeActiva'
 import { usePermiso } from '../../lib/permisos'
@@ -158,12 +159,13 @@ export default function Catalogo({ modo }) {
   // «Por sucursal» trabaja con las piezas de TODAS las sucursales: ahí también los filtros de existencia y las cifras de arriba son de todo el grupo.
   // (Con las de la sucursal propia, «Con existencia» escondía lo que solo hay en otra.)
   const [red, setRed] = useState(null)
+  const [versionRed, setVersionRed] = useState(0)   // sube al cambiar piezas en el editor: la matriz se vuelve a leer
   useEffect(() => {
     if (vista !== 'sucursales') return
     let vivo = true
     rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo) setRed(error || !data ? { error: error ?? {} } : data) })
     return () => { vivo = false }
-  }, [vista])
+  }, [vista, versionRed])
   const deTodas = vista === 'sucursales' && !!red?.filas
   const alcanceVista = deTodas ? 'en todas las sucursales' : alcance
   // En el inventario, con una sucursal elegida arriba, las piezas son solo las de esa sucursal.
@@ -359,7 +361,7 @@ export default function Catalogo({ modo }) {
       </div>
       {lineasPedir.length > 0 && <SolicitudTraspaso lineas={lineasPedir} sedes={sedes} sedesRed={red?.sedes} sedeActivaId={sedeActivaId} onLimpiar={() => setPedir({})}
         onListo={() => { setPedir({}); qc.invalidateQueries({ queryKey: [CLAVE_INV] }); toast.success('Solicitud enviada: la autoriza la supervisora o un propietario; sigue su avance en Traspasos'); nav('/traspasos') }} />}
-      {edit && <EditorItem tiposProducto={tiposProd.filas} kind={edit.kind} fila={edit.fila} lev={edit.kind === 'producto' ? levPorProd[edit.fila?.id] : null} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar() }} />}
+      {edit && <EditorItem tiposProducto={tiposProd.filas} kind={edit.kind} fila={edit.fila} lev={edit.kind === 'producto' ? levPorProd[edit.fila?.id] : null} sedes={sedes} categorias={categorias} onClose={() => setEdit(null)} onListo={() => { refrescar(); setVersionRed(v => v + 1) }} />}
       {hist && <Historial item={hist} onClose={() => setHist(null)} />}
       {ficha && <FichaProducto producto={ficha} borrarAlAbrir={!!ficha._borrar} onClose={() => setFicha(null)} onEditar={p => { setFicha(null); setEdit({ kind: 'producto', fila: p }) }} onCambio={refrescar} />}
     </div>
@@ -439,6 +441,8 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
   const [precio, setPrecio] = useState(() => { const visto = lev?.find(x => x.precio_observado != null); return { monto: visto ? String(visto.precio_observado) : '', desde: hoyISO(), motivo: visto ? 'Alta inicial' : 'Ajuste', sede: '' } })   // con levantamiento: precio visto sugerido
   const [guardando, setGuardando] = useState(false)
+  const puedePiezas = usePermiso('inventario.autorizar')   // solo Administración cambia piezas por sucursal (563; la base lo vuelve a revisar)
+  const [piezasSinGuardar, setPiezasSinGuardar] = useState(false)
   const servCitas = useLeer('servicios-activos', 'prp_servicios', { sedeCol: false, filtros: { estado: 'activo' }, orden: { columna: 'nombre' } }, esServ)
   const precios = useLeer('precios-item', 'precios', { sedeCol: false, filtros: esServ ? { servicio_id: id } : { producto_id: id }, orden: { columna: 'vigente_desde', asc: false }, limite: 200 }, !!id)
   // El precio que vio el inventarista solo se sugiere si es POSTERIOR al precio vigente: si Administración ya fijó el precio después
@@ -466,6 +470,7 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
     setGuardando(false)
     if (r.error) return toast.error(textoError(r.error))
     toast.success(id ? 'Guardado' : 'Creado: ahora define su precio')
+    if (piezasSinGuardar) toast('Las piezas por sucursal siguen sin guardar: usa «Guardar piezas».', { icon: '⚠️' })
     if (!id) setId(r.data[0].id)
     onListo()
   }
@@ -574,6 +579,7 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
                 </div>))}
               <div className="hint" style={{ fontSize: 12, marginTop: 6 }}>Con «Dar de alta» el producto queda activo con el precio que captures abajo (sugerido: lo que vio el inventarista) y sus piezas entran al inventario de esa sucursal, así ya se puede vender en Caja. Pon antes la <b>Línea/categoría</b> a la izquierda. Después no cambia nada al aprobar el conteo en <Link to="/conteo-inicial">Conteo inicial</Link>.</div>
             </div>)}
+          {!esServ && id && puedePiezas && <PiezasPorSucursal productoId={id} provisional={f.estado === 'provisional'} onListo={onListo} onPendiente={setPiezasSinGuardar} />}
           <div className="card" style={{ marginBottom: 12 }}>
             <h4 style={{ marginBottom: 6 }}>Precio (IVA incluido)</h4>
             {!id ? <div className="text-muted" style={{ fontSize: 13 }}>Guarda el {esServ ? 'servicio' : 'producto'} para definir su precio.</div> : (<>
