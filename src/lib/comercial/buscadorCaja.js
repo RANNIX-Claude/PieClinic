@@ -1,5 +1,5 @@
 // Buscador de Caja (paso 2): qué productos salen, en qué orden y con qué precio y existencia. Lógica pura, sin React.
-import { busquedaRapida, plano } from './criteriosProductos.js'
+import { busquedaRapida, filtrar, plano } from './criteriosProductos.js'
 
 export const MAX_PRODUCTOS = 8
 
@@ -7,21 +7,56 @@ export const MAX_PRODUCTOS = 8
 export const seOfreceAqui = (p, piezas) => piezas == null || Number(piezas) > 0 || p.tipo === 'por_encargo'
 
 /**
+ * El universo de Caja es el INVENTARIO, no el catálogo (Roberto, 2026-12-23). alcance: 'aqui' = lo de esta sucursal · 'red' = también lo que hay en
+ * otras · 'todo' = el catálogo (nota histórica). fuera = lo que hay en otra sucursal y no se está mostrando; agotados = está en el catálogo, pero no hay
+ * en ninguna. enOtras(p) → [{ sede, piezas }], o null si no se pudo consultar: entonces cuenta como fuera, para no afirmar que no hay.
+ */
+function separar(productos, existencia, enOtras, alcance) {
+  const r = { filas: [], fuera: [], agotados: [] }
+  for (const p of productos) {
+    if (alcance === 'todo' || seOfreceAqui(p, existencia(p))) { r.filas.push(p); continue }
+    const o = enOtras(p)
+    if (o && !o.length) r.agotados.push(p)
+    else (alcance === 'red' ? r.filas : r.fuera).push(p)
+  }
+  return r
+}
+
+/**
  * Productos que coinciden con lo escrito: primero el código exacto, luego los que EMPIEZAN con lo escrito («silla» → «Silla cómodo…» antes que
  * «Recipiente para silla») y después el resto; dentro de cada grupo, primero los que tienen piezas en la sucursal y luego los que hay en otra.
- * existencia(p) → piezas en la sucursal, o null si no se sabe (no cambia el orden). Devuelve { filas, total, fuera } (total = sin recortar).
- * soloAqui: parte del inventario de la sucursal; lo que aquí no hay no sale en filas y solo se cuenta en fuera.
+ * existencia(p) → piezas en la sucursal, o null si no se sabe (no cambia el orden). Devuelve { filas, total, fuera, agotados } (total = sin recortar).
  */
-export function buscarProductosCaja(productos, texto, existencia = () => null, max = MAX_PRODUCTOS, enOtras = () => [], soloAqui = false) {
+export function buscarProductosCaja(productos, texto, existencia = () => null, max = MAX_PRODUCTOS, enOtras = () => [], alcance = 'todo') {
   const t = plano(texto)
-  if (t.length < 2) return { filas: [], total: 0, fuera: 0 }
-  const lugar = p => (Number(existencia(p) ?? 0) > 0 ? 0 : enOtras(p).length ? 1 : 2)
+  if (t.length < 2) return { filas: [], total: 0, fuera: 0, agotados: 0 }
+  const lugar = p => (Number(existencia(p) ?? 0) > 0 ? 0 : enOtras(p)?.length ? 1 : 2)
   const base = [...(productos ?? [])].sort((a, b) => lugar(a) - lugar(b))   // sort estable: conserva el orden alfabético recibido
   const filas = busquedaRapida(base, t)
   const ya = new Set(filas.map(p => p.id))
   filas.push(...base.filter(p => !ya.has(p.id) && plano(p.folio).includes(t)))
-  const aqui = soloAqui ? filas.filter(p => seOfreceAqui(p, existencia(p))) : filas
-  return { filas: aqui.slice(0, max), total: aqui.length, fuera: filas.length - aqui.length }
+  const r = separar(filas, existencia, enOtras, alcance)
+  return { filas: r.filas.slice(0, max), total: r.filas.length, fuera: r.fuera.length, agotados: r.agotados.length }
+}
+
+/**
+ * Ventana «Producto» de Caja: a diferencia del buscador, sin texto lista todo. Devuelve { filas, base, fuera, agotados }: base = lo que coincide con
+ * el texto antes de los filtros (de ahí salen las opciones de cada lista).
+ */
+export function catalogoCaja(productos, texto, filtros, existencia = () => null, enOtras = () => [], alcance = 'todo') {
+  const t = plano(texto)
+  const halla = busquedaRapida(productos ?? [], t)
+  const ya = new Set(halla.map(p => p.id))
+  const todos = t ? [...halla, ...(productos ?? []).filter(p => !ya.has(p.id) && plano(p.folio).includes(t))] : halla
+  const r = separar(todos, existencia, enOtras, alcance)
+  return { filas: filtrar(r.filas, filtros), base: r.filas, fuera: filtrar(r.fuera, filtros).length, agotados: filtrar(r.agotados, filtros).length }
+}
+
+/** Con Enter (o el lector): el del código exacto; si no, el único resultado; si hay varios, null. */
+export function productoPorEnter(filas, texto) {
+  const t = plano(texto)
+  const exactos = filas.filter(p => [p.codigo_barras, p.sku, p.folio, p.clave_alterna].some(c => plano(c) === t))
+  return exactos.length === 1 ? exactos[0] : filas.length === 1 ? filas[0] : null
 }
 
 /**
@@ -74,3 +109,6 @@ export function textoExistencia(piezas) {
   if (!(n > 0)) return { texto: 'Sin existencia', tono: 'no' }
   return { texto: `${n.toLocaleString('es-MX')} ${n === 1 ? 'pza' : 'pzas'}`, tono: 'si' }
 }
+
+/** Ya está dado de alta, pero no hay piezas en ninguna sucursal (para no darlo de alta otra vez). */
+export const textoAgotados = n => (n === 1 ? 'Ya está en el catálogo, pero no hay piezas en ninguna sucursal.' : `Hay ${n.toLocaleString('es-MX')} en el catálogo, pero sin piezas en ninguna sucursal.`)

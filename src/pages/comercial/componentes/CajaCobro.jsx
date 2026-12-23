@@ -26,7 +26,8 @@ import { parametrosCaja, PARAMETROS_CAJA_OMISION, topeSinClave, precioNecesitaCl
 import CajaCaracteristicas, { recomponer } from './CajaCaracteristicas'
 import AltaProductoCaja from './AltaProductoCaja'
 import ResultadoProducto from './ResultadoProducto'
-import { buscarProductosCaja, seOfreceAqui, motivoSinPiezas, piezasPedidas, preciosDeSede, existenciasEnOtras } from '../../../lib/comercial/buscadorCaja'
+import ProductosCaja from './ProductosCaja'
+import { buscarProductosCaja, motivoSinPiezas, piezasPedidas, preciosDeSede, existenciasEnOtras, textoAgotados } from '../../../lib/comercial/buscadorCaja'
 import ConceptoAbiertoCaja from './ConceptoAbiertoCaja'
 import { imprimirTicketDe } from './ticketDatos'
 import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil, diaDe } from './comun'
@@ -54,6 +55,7 @@ function EncabezadoPaso({ n, Icono, color, children, style }) {
   )
 }
 
+const SIN_OTRAS = {}
 export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null }) {
   const { sedeActivaId, sedeActiva, organizacion, rol, perfil, user } = useApp()
   const nav = useNavigate()
@@ -181,20 +183,22 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const precioSede = useMemo(() => preciosDeSede(precioSedeQ.filas), [precioSedeQ.cargando ? null : precioSedeQ.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   // ── catálogo ─────────────────────────────────────────────────────────────────────────────────────
   // Piezas en las demás sucursales (560, sin costos): si aquí no hay, se dice dónde sí. Sin respuesta, el buscador trabaja igual y no avisa.
-  const [otras, setOtras] = useState({})
+  const [red, setRed] = useState(null)   // null = todavía no se sabe
+  const otras = red ?? SIN_OTRAS
+  const enOtras = useMemo(() => (red ? p => red[p.id] ?? [] : () => null), [red])
   useEffect(() => {
-    setOtras({})
+    setRed(null)
     if (!sedeActivaId || !navigator.onLine) return
     let vivo = true
-    rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo && !error) setOtras(existenciasEnOtras(data, sedeActivaId)) })
+    rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo && !error) setRed(existenciasEnOtras(data, sedeActivaId)) })
     return () => { vivo = false }
   }, [sedeActivaId])
-  // Se busca sobre el inventario de la sucursal; lo que aquí no hay solo sale si se pide. Una nota HISTÓRICA no mueve existencias: ahí se ve todo.
+  // Se busca sobre el inventario de la sucursal; lo que hay en otras solo sale si se pide. Una nota HISTÓRICA no mueve existencias: ahí se ve todo.
   const [verFuera, setVerFuera] = useState(false)
   const notaHistorica = !!(fechaNota && sedeActiva?.fecha_arranque && fechaNota < sedeActiva.fecha_arranque)
-  const soloAqui = !verFuera && !notaHistorica
+  const alcance = notaHistorica ? 'todo' : verFuera ? 'red' : 'aqui'
   useEffect(() => { setVerFuera(false) }, [busca === '', panel, sedeActivaId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe, undefined, p => otras[p.id] ?? [], soloAqui), [prodVendibles, busca, existenciaDe, otras, soloAqui])
+  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe, undefined, enOtras, alcance), [prodVendibles, busca, existenciaDe, enOtras, alcance])
   const resultados = useMemo(() => {
     const q = normalizarTexto(busca)
     if (q.length < 2) return []
@@ -220,6 +224,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (p) return agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })
     if (resultados.length === 1) return agregar(resultados[0])
     if (!resultados.length && encontrados.fuera) return toast.error('No hay en esta sucursal. Toca «Ver» para saber dónde sí.')
+    if (!resultados.length && encontrados.agotados) return toast.error(textoAgotados(encontrados.agotados))
     toast.error(resultados.length ? 'Hay varios resultados: elige uno de la lista.' : 'Ese código no existe en el catálogo.')
   }
 
@@ -597,11 +602,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
                   : <><span><span className="bd m" style={{ marginRight: 8 }}>{r.t}</span>{r.nombre}</span><span className="text-muted">{r.extra}</span></>}</button>)}
               {(!filtro || filtro === 'producto') && encontrados.total > encontrados.filas.length && <div className="cj-res-mas">Se ven {encontrados.filas.length} de {encontrados.total} productos. Escribe otra palabra (marca, talla o color) para acercarte.</div>}
               {hayFuera && <div className="cj-res-mas">{encontrados.total === 0 && <b>En esta sucursal no hay ningún producto con «{busca.trim()}». </b>}
-                <button type="button" className="cj-res-fuera" onClick={() => { setVerFuera(true); buscaRef.current?.focus() }}>Ver {encontrados.fuera} sin existencia aquí</button></div>}
+                <button type="button" className="cj-res-fuera" onClick={() => { setVerFuera(true); buscaRef.current?.focus() }}>Ver {encontrados.fuera} que hay en otras sucursales</button></div>}
             </div>
           )}
         </div>
-        {busca.trim().length >= 2 && resFiltrados.length === 0 && !hayFuera && <div className="text-muted" style={{ marginTop: 4 }}>Sin resultados{filtro ? ' en este filtro' : ''}. {puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>}</div>}
+        {busca.trim().length >= 2 && resFiltrados.length === 0 && !hayFuera && <div className="text-muted" style={{ marginTop: 4 }}>{encontrados.agotados > 0 ? textoAgotados(encontrados.agotados) : `Sin resultados${filtro ? ' en este filtro' : ''}.`} {puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>}</div>}
         <AvisoError error={servQ.error ?? prodQ.error} titulo="No se pudo cargar el catálogo" />
 
         <div className="cj-atajos">
@@ -627,25 +632,24 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           </div>
         )}
         {['servicio', 'producto', 'oferta'].includes(panel) && (() => {
-          const q = qCat.trim().toLowerCase()
-          const m = (...xs) => !q || xs.some(x => String(x ?? '').toLowerCase().includes(q))
+          const q = normalizarTexto(qCat)
+          const m = (...xs) => !q || xs.some(x => normalizarTexto(x).includes(q))
           const todos = (panel === 'servicio' ? servVisibles.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
-            : panel === 'producto' ? prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }))
             : ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })))
             .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
-          const lista = panel === 'producto' && soloAqui ? todos.filter(r => seOfreceAqui(r.item, existenciaDe(r.item))) : todos
           return (
             <div className="card cj-panel cj-panel-cat">
               <h3>{panel === 'servicio' ? 'Servicios' : panel === 'producto' ? 'Productos' : 'Paquetes y planes'} <span className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>· toca los que necesites; al terminar presiona «Agregar al ticket»</span></h3>
               <div className="cj-cat-grid">
                 <div style={{ minWidth: 0 }}>
-                  <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} placeholder="Filtrar por nombre o código…" style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--accent)', borderRadius: 8, marginBottom: 6, boxSizing: 'border-box' }} />
-                  <div style={{ maxHeight: 'calc(100vh - 330px)', overflow: 'auto' }}>
-                    {lista.length === 0 && <div className="text-muted">{todos.length ? 'En esta sucursal no hay.' : 'Sin resultados.'}</div>}
-                    {todos.length > lista.length && <button type="button" className="btn o sm" style={{ margin: '6px 6px 6px 0' }} onClick={() => setVerFuera(true)}>Ver {todos.length - lista.length} sin existencia aquí</button>}
-                    {panel === 'producto' && puedeAltaProd && <button type="button" className="btn o sm" style={{ margin: '6px 0' }} onClick={() => setAltaProd({ inicial: qCat.trim() })}>+ Dar de alta un producto nuevo</button>}
-                    {lista.slice(0, 200).map(r => { const en = carritoCat.find(x => x.r.t === r.t && x.r.id === r.id); return <button type="button" key={r.t + r.id} className={`cj-fila-btn ${r.t === 'producto' && faltaDe(r.item, 1) ? 'cj-sin' : ''}`} style={en ? { borderColor: 'var(--accent)', background: 'var(--accent-light)' } : undefined} onClick={() => elegirCat(r)}><span>{en && <b style={{ color: 'var(--accent-dark)' }}>×{en.cant} </b>}{r.nombre}</span><span className="text-muted">{r.extra}</span></button> })}
-                  </div>
+                  {panel === 'producto' ? <ProductosCaja productos={prodVendibles} texto={qCat} onTexto={setQCat} existenciaDe={existenciaDe} enOtras={enOtras} alcance={alcance} onVerFuera={() => setVerFuera(true)}
+                    precioSede={precioSede} fotoDe={fotoDe} otras={otras} elegidos={Object.fromEntries(carritoCat.filter(x => x.r.t === 'producto').map(x => [x.r.id, x.cant]))} sinPiezas={p => !!faltaDe(p, 1)}
+                    onElegir={p => elegirCat({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })} onAlta={puedeAltaProd ? () => setAltaProd({ inicial: qCat.trim() }) : null} /> : <>
+                  <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} className="cj-cat-buscar" placeholder="Filtrar por nombre o código…" />
+                  <div className="cj-cat-lista">
+                    {todos.length === 0 && <div className="text-muted">Sin resultados.</div>}
+                    {todos.slice(0, 200).map(r => { const en = carritoCat.find(x => x.r.t === r.t && x.r.id === r.id); return <button type="button" key={r.t + r.id} className="cj-fila-btn" style={en ? { borderColor: 'var(--accent)', background: 'var(--accent-light)' } : undefined} onClick={() => elegirCat(r)}><span>{en && <b style={{ color: 'var(--accent-dark)' }}>×{en.cant} </b>}{r.nombre}</span><span className="text-muted">{r.extra}</span></button> })}
+                  </div></>}
                 </div>
                 <div className="cj-cat-carrito">
                   <b style={{ fontSize: 13 }}>Elegidos ({carritoCat.reduce((a, x) => a + x.cant, 0)})</b>
@@ -825,7 +829,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       <ClaveSupervisorModal open={!!pin && (pin.tipo === 'precio' || params.descuento_motivo_cerrado)} tipo={pin?.tipo === 'precio' ? 'precio' : 'descuento'} pct={pin?.pct ?? null} motivoInicial={pin?.motivo ?? ''}
         autorizadores={params.autorizadores} sedeId={sedeActivaId} onClose={() => setPin(null)}
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else if (pin.tipo === 'precio') setL(pin.clave, { aut_precio: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success(pin.tipo === 'precio' ? 'Precio autorizado (10 min)' : 'Descuento autorizado (10 min)') }} />
-      {altaProd && <AltaProductoCaja inicial={altaProd.inicial} sedeId={sedeActivaId} sedeNombre={sedeActiva?.nombre} lineas={[...new Set(prodQ.filas.map(x => x.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))}
+      {altaProd && <AltaProductoCaja inicial={altaProd.inicial} sedeId={sedeActivaId} sedeNombre={sedeActiva?.nombre} productos={prodQ.filas} existenciaDe={existenciaDe} precioSede={precioSede} fotoDe={fotoDe} otras={otras}
+        onElegir={p => { setAltaProd(null); setQCat(''); agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }) }}
         onCerrar={() => setAltaProd(null)}
         onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); exQ.refetch?.(); agregar({ nuevo: true, t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
       {conceptoAb && <ConceptoAbiertoCaja conceptos={conceptos} onCerrar={() => setConceptoAb(false)} onAgregar={agregarConcepto} />}

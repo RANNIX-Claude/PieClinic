@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buscarProductosCaja, motivoSinPiezas, piezasPedidas, seOfreceAqui, preciosDeSede, textoExistencia, existenciasEnOtras, textoOtras } from './buscadorCaja.js'
+import { buscarProductosCaja, catalogoCaja, productoPorEnter, motivoSinPiezas, piezasPedidas, seOfreceAqui, preciosDeSede, textoExistencia, existenciasEnOtras, textoOtras } from './buscadorCaja.js'
 
 const P = [
   { id: 'r', nombre: 'RECIPIENTE CON TAPA PARA SILLA COMODO L35', sku: 'L50-UNI' },
@@ -16,11 +16,14 @@ test('dentro del mismo grupo, primero lo que hay en la sucursal; tener piezas no
 test('sin piezas aquí, va antes lo que hay en otra sucursal; lo que hay aquí sigue primero', () =>
   assert.deepEqual(buscarProductosCaja(P, 'silla', p => (p.id === 'b' ? 1 : 0), 8, p => (p.id === 'c' ? [{ sede: 'X', piezas: 2 }] : [])).filas.map(p => p.id), ['b', 'c', 'a', 'r']))
 test('solo lo de la sucursal: lo que aquí no hay no sale, pero se cuenta', () => {
-  const r = buscarProductosCaja(P, 'silla', p => ({ b: 1 }[p.id] ?? 0), 8, () => [], true)
-  assert.deepEqual([r.filas.map(p => p.id), r.total, r.fuera], [['b'], 1, 3])
+  const ver = (o, alcance) => { const r = buscarProductosCaja(P, 'silla', p => ({ b: 1 }[p.id] ?? 0), 8, o, alcance); return [r.filas.map(p => p.id), r.total, r.fuera, r.agotados] }
+  const enC = p => (p.id === 'c' ? [{ sede: 'X', piezas: 2 }] : [])
+  assert.deepEqual(ver(enC, 'aqui'), [['b'], 1, 1, 2])
+  assert.deepEqual(ver(enC, 'red'), [['b', 'c'], 2, 0, 2])
+  assert.deepEqual(ver(() => null, 'aqui'), [['b'], 1, 3, 0])   // sin respuesta de las otras sucursales no se afirma que no hay
 })
 test('sin dato de existencia no se esconde nada; lo que es sobre pedido siempre sale; los negativos no', () => {
-  assert.equal(buscarProductosCaja(P, 'silla', () => null, 8, () => [], true).fuera, 0)
+  assert.equal(buscarProductosCaja(P, 'silla', () => null, 8, () => [], 'aqui').fuera, 0)
   assert.deepEqual([seOfreceAqui({ tipo: 'por_encargo' }, 0), seOfreceAqui({ tipo: 'venta' }, 0), seOfreceAqui({ tipo: 'venta' }, -1)], [true, false, false])
 })
 test('sin existencia no se vende: dice por qué y dónde hay; ni más piezas de las que hay', () => {
@@ -57,4 +60,22 @@ test('precio de la sucursal: el vigente más reciente', () =>
   assert.deepEqual(preciosDeSede([{ item_id: 'a', vigente_desde: '2026-12-01', precio: '100' }, { item_id: 'a', vigente_desde: '2026-12-20', precio: '120.50' }, { item_id: 'b', vigente_desde: '2026-12-02', precio: 9 }]), { a: 120.5, b: 9 }))
 test('existencia: sin dato no es cero', () => {
   assert.deepEqual([null, 0, -1, 1, 3].map(x => textoExistencia(x).texto), ['Existencia sin dato', 'Sin existencia', 'Sin existencia', '1 pza', '3 pzas'])
+})
+
+test('ventana Producto: sin texto lista todo; busca sin acentos ni orden; filtra y cuenta lo que aquí no hay', () => {
+  const V = { tipo: '', marca: '', color: '', talla: '' }, ex = p => ({ a: 1, b: 2 }[p.id] ?? 0)
+  const otras = p => (p.id === 'r' ? [{ sede: 'X', piezas: 4 }] : [])
+  const ver = (t, f, alcance) => { const r = catalogoCaja(P, t, { ...V, ...f }, ex, otras, alcance); return [r.filas.map(p => p.id), r.fuera, r.agotados] }
+  assert.deepEqual(ver('', {}, 'aqui'), [['a', 'b'], 1, 1])
+  assert.deepEqual(ver('', {}, 'todo'), [['r', 'a', 'b', 'c'], 0, 0])
+  assert.deepEqual(ver('comodo silla', {}, 'aqui'), [['a', 'b'], 1, 0])
+  assert.deepEqual(ver('pr-00077', {}, 'red'), [[], 0, 1])
+  const Q = [{ id: 1, nombre: 'Bastón', marca: 'Speedy' }, { id: 2, nombre: 'Bastón T', marca: 'Tynor' }]
+  assert.deepEqual(catalogoCaja(Q, 'baston', { ...V, marca: 'Speedy' }).filas.map(p => p.id), [1])
+  assert.equal(catalogoCaja(Q, 'baston', { ...V, marca: 'Speedy' }).base.length, 2)
+})
+test('Enter: gana el código exacto; si no, el único resultado; con varios no elige', () => {
+  assert.equal(productoPorEnter(P, 'l35-uni').id, 'b')
+  assert.equal(productoPorEnter([P[0]], 'recip').id, 'r')
+  assert.equal(productoPorEnter(P, 'silla'), null)
 })
