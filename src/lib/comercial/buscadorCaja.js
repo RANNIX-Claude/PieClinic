@@ -32,7 +32,7 @@ export function buscarProductosCaja(productos, texto, existencia = () => null, m
   if (t.length < 2) return { filas: [], total: 0, fuera: 0, agotados: 0 }
   const lugar = p => (Number(existencia(p) ?? 0) > 0 ? 0 : enOtras(p)?.length ? 1 : 2)
   const base = [...(productos ?? [])].sort((a, b) => lugar(a) - lugar(b))   // sort estable: conserva el orden alfabético recibido
-  const filas = busquedaRapida(base, t)
+  const filas = busquedaRapida(base, t, { inicio: true })
   const ya = new Set(filas.map(p => p.id))
   filas.push(...base.filter(p => !ya.has(p.id) && plano(p.folio).includes(t)))
   const r = separar(filas, existencia, enOtras, alcance)
@@ -45,7 +45,7 @@ export function buscarProductosCaja(productos, texto, existencia = () => null, m
  */
 export function catalogoCaja(productos, texto, filtros, existencia = () => null, enOtras = () => [], alcance = 'todo') {
   const t = plano(texto)
-  const halla = busquedaRapida(productos ?? [], t)
+  const halla = busquedaRapida(productos ?? [], t, { inicio: true })
   const ya = new Set(halla.map(p => p.id))
   const todos = t ? [...halla, ...(productos ?? []).filter(p => !ya.has(p.id) && plano(p.folio).includes(t))] : halla
   const r = separar(todos, existencia, enOtras, alcance)

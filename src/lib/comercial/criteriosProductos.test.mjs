@@ -123,3 +123,21 @@ test('búsqueda rápida: parte del nombre, plural, acentos, código de barras y 
   assert.deepEqual(ids('zapato'), [])
   assert.equal(busquedaRapida(F, '  '), F)
 })
+
+test('búsqueda rápida de Caja: las palabras cuentan desde su inicio, los códigos por cualquier parte', () => {
+  const F = [
+    { id: 1, nombre: 'RODILLERA CORTA ABIERTA DE 2 BANDAS', sku: 'KN-021' },
+    { id: 2, nombre: 'Andadera plegable (aluminio)', sku: 'L37-UNI', codigo_barras: '7502276682340' },
+    { id: 3, nombre: 'Faja sacro-lumbar', sku: 'F-3' },
+  ]
+  const ids = t => busquedaRapida(F, t, { inicio: true }).map(p => p.id)
+  assert.deepEqual(ids('ANDA'), [2])
+  assert.deepEqual(ids('banda'), [1])
+  assert.deepEqual(ids('alumin anda'), [2])
+  assert.deepEqual(ids('lumbar'), [3])
+  assert.deepEqual(ids('sacro-lumbar'), [3])
+  assert.deepEqual(ids('6682340'), [2])
+  assert.deepEqual(ids('kn-021'), [1])
+  assert.deepEqual(ids('dillera'), [1])   // nada empieza así: busca como siempre
+  assert.deepEqual(busquedaRapida(F, 'anda').map(p => p.id), [2, 1])   // el catálogo no cambia
+})

@@ -48,6 +48,7 @@ export default function ProductosCaja({ productos, texto, onTexto, existenciaDe,
             <ResultadoProducto producto={p} precio={precioSede[p.id] ?? p.precio_lista} existencia={existenciaDe(p)} fotoInventario={fotoDe[p.id]} otras={otras[p.id]} />
           </button>))}
         {filas.length > tope && <button type="button" className="btn o" style={{ width: '100%', marginTop: 8 }} onClick={() => setTope(t => t + TANDA)}>Ver más ({(filas.length - tope).toLocaleString('es-MX')} por mostrar)</button>}
+        {onAlta && texto.trim().length >= 2 && fuera + agotados > 0 && <button type="button" className="btn cj-en-mano" onClick={onAlta}>¿Lo tienes en la mano? Registrar sus piezas</button>}
       </div>
     </>
   )

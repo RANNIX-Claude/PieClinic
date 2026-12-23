@@ -1,6 +1,6 @@
 // «Agregar artículo» de Caja. Primero ofrece los parecidos que YA están en el catálogo (con foto, precio y piezas): si es uno de ellos, solo se dice
 // cuántas piezas hay y se agrega al ticket. Si de verdad no existe, se da de alta eligiendo de listas (tipo, línea, marca, talla, color); a mano solo
-// van nombre, modelo, código y cantidades. Con código escaneado se conserva; si no, el sistema asigna uno interno. (RPC producto_alta_en_caja, migración 561)
+// van nombre, modelo, código y cantidades. Si el producto no tiene foto, se le puede tomar aquí (producto_foto_caja, migración 562). Con código escaneado se conserva; si no, el sistema asigna uno interno. (RPC producto_alta_en_caja, migración 561)
 import { useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { rpc } from '../../../lib/api'
@@ -10,6 +10,9 @@ import ComboCatalogo from '../../../components/ui/ComboCatalogo'
 import { CAT_TALLA, CAT_COLOR } from '../../../lib/catalogosClinica'
 import { faltaAltaCaja, parecidosAlta, SIN_TIPO, valoresDe } from '../../../lib/comercial/altaCaja'
 import { sugerirTipo } from '../../../lib/comercial/criteriosProductos'
+import { subirFotoMovil } from '../../../lib/plataforma/fotoInventarioMovil'
+import { useApp } from '../../../context/AppContext'
+import FotoArticulo from './FotoArticulo'
 import { useLeer } from './comun'
 import ResultadoProducto from './ResultadoProducto'
 
@@ -24,7 +27,9 @@ const opciones = l => l.map(v => ({ value: v, label: v }))
  */
 export default function AltaProductoCaja({ inicial = '', sedeId, sedeNombre, productos = [], existenciaDe = () => null, precioSede = {}, fotoDe = {}, otras = {}, onCerrar, onCreado, onElegir }) {
   const [f, setF] = useState(() => { const t = String(inicial ?? '').trim(), cod = parecidoACodigo(t); return { ...VACIO, nombre: cod ? '' : t, codigo: cod ? t : '' } })
+  const { organizacion } = useApp()
   const [existente, setExistente] = useState(null)
+  const [foto, setFoto] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const tiposQ = useLeer('caja-tipos-producto', 'tipos_producto', { sedeCol: false, columnas: 'id,nombre,palabras_clave,orden,activo', filtros: { activo: true }, orden: { columna: 'nombre' }, limite: 500 })
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
@@ -33,13 +38,24 @@ export default function AltaProductoCaja({ inicial = '', sedeId, sedeNombre, pro
   const parecidos = useMemo(() => parecidosAlta(productos, f, existenciaDe), [productos, f.nombre, f.codigo])   // eslint-disable-line react-hooks/exhaustive-deps
   const sugerido = useMemo(() => (f.nombre.trim().length > 2 ? sugerirTipo({ nombre: f.nombre }, tiposQ.filas)?.tipo.id ?? '' : ''), [f.nombre, tiposQ.filas])
   const completo = { ...f, tipo: f.tipo || sugerido }   // el tipo se propone solo por el nombre; se puede cambiar
-  const falta = faltaAltaCaja(completo, !!existente)
+  const yaHay = !!existente && (Number(existenciaDe(existente) ?? 0) > 0 || existente.tipo === 'por_encargo')   // solo falta la foto: no se tocan piezas
+  const falta = yaHay ? null : faltaAltaCaja(completo, !!existente)
   const aqui = sedeNombre ?? 'esta sucursal'
   const fila = p => <ResultadoProducto producto={p} precio={precioSede[p.id] ?? p.precio_lista} existencia={existenciaDe(p)} fotoInventario={fotoDe[p.id]} otras={otras[p.id]} />
   const elegir = p => {
-    if (Number(existenciaDe(p) ?? 0) > 0 || p.tipo === 'por_encargo') return onElegir(p)
+    const conFoto = p.imagen_path || fotoDe[p.id]
+    if (conFoto && (Number(existenciaDe(p) ?? 0) > 0 || p.tipo === 'por_encargo')) return onElegir(p)
     if (!(Number(precioSede[p.id] ?? p.precio_lista) > 0)) return toast.error('Ese producto no tiene precio de venta: pide a Administración que lo capture')
-    setExistente(p); setF(x => ({ ...x, piezas: '' }))
+    setExistente(p); setFoto(null); setF(x => ({ ...x, piezas: '' }))
+  }
+  // La foto va al final y aparte: si falla, el artículo ya quedó y la venta sigue.
+  const guardarFoto = async id => {
+    if (!foto) return
+    try {
+      const ruta = await subirFotoMovil(foto, { org: organizacion.id, sede: sedeId, carpeta: 'caja' })
+      const { error } = await rpc('producto_foto_caja', { p_sede: sedeId, p_producto: id, p_path: ruta })
+      if (error) throw new Error(sinMigracion(error) ? 'esta base aún no permite guardarla' : error.message)
+    } catch (err) { toast.error(`El artículo quedó, pero la foto no se guardó: ${err.message}`, { duration: 7000 }) }
   }
 
   const guardar = async e => {
@@ -47,6 +63,7 @@ export default function AltaProductoCaja({ inicial = '', sedeId, sedeNombre, pro
     if (falta) return toast.error(falta)
     setOcupado(true)
     try {
+      if (yaHay) { await guardarFoto(existente.id); return onElegir(existente, !!foto) }
       const datos = existente ? { p_sede: sedeId, p_cantidad: Number(f.piezas), p_producto: existente.id } : {
         p_sede: sedeId, p_cantidad: Number(f.piezas), p_nombre: f.nombre.trim(), p_categoria: f.categoria, p_precio: Number(f.precio), p_marca: f.marca || null, p_modelo: f.modelo.trim() || null, p_color: f.color || null,
         p_talla: f.talla || null, p_costo: f.costo === '' ? 0 : Number(f.costo), p_iva_tipo: f.iva, p_codigo: f.codigo.trim() || null, p_tipo_producto: completo.tipo === SIN_TIPO ? null : completo.tipo,
@@ -59,6 +76,7 @@ export default function AltaProductoCaja({ inicial = '', sedeId, sedeNombre, pro
       }
       if (error) throw new Error(error.message || String(error))
       toast.success(existente ? `Existencia registrada: ${f.piezas} en ${aqui}` : f.codigo.trim() ? 'Producto dado de alta' : `Producto dado de alta · código interno ${data.codigo_barras}`)
+      await guardarFoto(data.id)
       onCreado(data)
     } catch (err) { toast.error(err.message) } finally { setOcupado(false) }
   }
@@ -68,8 +86,9 @@ export default function AltaProductoCaja({ inicial = '', sedeId, sedeNombre, pro
       <form onSubmit={guardar} className="cj-alta">
         {existente ? (<>
           <div className="cj-alta-todo cj-alta-elegido">{fila(existente)}</div>
-          <div className="cj-alta-todo cj-alta-nota">Ya está en el catálogo: no se crea otro. Cuenta las piezas que tienes en {aqui} y quedan registradas a tu nombre.</div>
-          <FormField label={`Piezas que hay en ${aqui}`} required autoFocus type="number" min="1" step="1" value={f.piezas} onChange={set('piezas')} hint="Todas las que tienes, no solo las que vas a vender" />
+          <div className="cj-alta-todo cj-alta-nota">{yaHay ? 'Ya tiene piezas aquí, pero no tiene foto. Puedes ponérsela ahora o agregarlo así al ticket.' : `Ya está en el catálogo: no se crea otro. Cuenta las piezas que tienes en ${aqui} y quedan registradas a tu nombre.`}</div>
+          {!yaHay && <FormField label={`Piezas que hay en ${aqui}`} required autoFocus type="number" min="1" step="1" value={f.piezas} onChange={set('piezas')} hint="Todas las que tienes, no solo las que vas a vender" />}
+          {!(existente.imagen_path || fotoDe[existente.id]) && <FotoArticulo archivo={foto} onArchivo={setFoto} disabled={ocupado} />}
         </>) : (<>
           <div className="cj-alta-todo"><FormField label="Nombre del producto" required autoFocus value={f.nombre} onChange={set('nombre')} placeholder="Ej. Silla de ruedas plegable" /></div>
           <FormField label="Código de barras (si trae)" value={f.codigo} onChange={set('codigo')} onKeyDown={e => e.key === 'Enter' && e.preventDefault()} hint="Sin código, el sistema le asigna uno" />
@@ -90,11 +109,12 @@ export default function AltaProductoCaja({ inicial = '', sedeId, sedeNombre, pro
           <FormField label="Precio de venta" required type="number" min="0.01" step="0.01" value={f.precio} onChange={set('precio')} />
           <FormField label="Costo (opcional)" type="number" min="0" step="0.01" value={f.costo} onChange={set('costo')} />
           <FormField label={`Piezas que hay en ${aqui}`} required type="number" min="1" step="1" value={f.piezas} onChange={set('piezas')} hint="Entran al inventario" />
+          <FotoArticulo archivo={foto} onArchivo={setFoto} disabled={ocupado} />
         </>)}
         <div className="cj-alta-todo cj-alta-pie">
           {falta && <span>{falta}</span>}
-          <button type="button" className="btn o" disabled={ocupado} onClick={existente ? () => { setExistente(null); setF(x => ({ ...x, piezas: '1' })) } : onCerrar}>{existente ? 'No es este' : 'Cancelar'}</button>
-          <button type="submit" className="btn" disabled={ocupado || !!falta || parecidos.exacto && !existente}>{existente ? 'Registrar piezas y agregar al ticket' : 'Dar de alta y agregar al ticket'}</button>
+          <button type="button" className="btn o" disabled={ocupado} onClick={existente ? () => { setExistente(null); setFoto(null); setF(x => ({ ...x, piezas: '1' })) } : onCerrar}>{existente ? 'No es este' : 'Cancelar'}</button>
+          <button type="submit" className="btn" disabled={ocupado || !!falta || parecidos.exacto && !existente}>{ocupado ? 'Guardando…' : yaHay ? (foto ? 'Guardar foto y agregar al ticket' : 'Agregar al ticket') : existente ? 'Registrar piezas y agregar al ticket' : 'Dar de alta y agregar al ticket'}</button>
         </div>
       </form>
     </Modal>

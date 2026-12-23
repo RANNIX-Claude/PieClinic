@@ -1,4 +1,4 @@
-// Prueba (PGlite) de la migración 561: «Agregar artículo» de Caja con listas, sin duplicados y dando existencia a lo que ya está en el catálogo.
+// Prueba (PGlite) de las migraciones 561 y 562: «Agregar artículo» de Caja con listas, sin duplicados y dando existencia a lo que ya está en el catálogo.
 //   node scripts/test-alta-caja-local.mjs
 import fs from "fs";
 import path from "path";
@@ -26,7 +26,7 @@ await db.exec(`
 `);
 const correr = async (f) => db.exec(fs.readFileSync(path.join(dir, f), "utf8").replace(/create extension[^;]*;/gi, ""));
 let omitidas = 0;
-for (const f of archivos.filter((x) => !x.startsWith("561_"))) { try { await correr(f); } catch { await db.exec("rollback").catch(() => {}); omitidas++; } }
+for (const f of archivos.filter((x) => !/^56[12]_/.test(x))) { try { await correr(f); } catch { await db.exec("rollback").catch(() => {}); omitidas++; } }
 if (omitidas) console.log(`(${omitidas} migraciones de otros módulos no aplican en PGlite y se omiten)`);
 
 const ORG = "11111111-1111-1111-1111-111111111111", OTRA = "22222222-2222-2222-2222-222222222222";
@@ -51,6 +51,8 @@ await db.exec(`
 `);
 await correr("561_alta_caja_listas_y_existentes.sql");
 await correr("561_alta_caja_listas_y_existentes.sql");   // idempotente
+await correr("562_foto_producto_desde_caja.sql");
+await correr("562_foto_producto_desde_caja.sql");
 
 let fallos = 0;
 const ok = (c, m, extra = "") => { console.log(`${c ? "  ✓" : "  ✗"} ${m}${c ? "" : ` ${extra}`}`); if (!c) fallos++; };
@@ -88,5 +90,14 @@ const { p_tipo_producto, ...viejo } = { ...nuevo, p_nombre: "Desde la pantalla a
 r = await alta(viejo); ok(!r.error, "la pantalla anterior sigue funcionando", JSON.stringify(r));
 const b = (await db.query("select usuario_id u, detalle d from piefirme.bitacora where entidad = 'inventario_sede' and entidad_id = $1", [p(2)])).rows[0];
 ok(b?.u === ENC && b.d.antes === -1 && b.d.despues === 1, "la bitácora dice quién, cuántas había y cuántas quedaron", JSON.stringify(b));
-await como(POD); await falla({ p_sede: CEN, p_producto: p(1), p_cantidad: 1 }, /solo Administración/, "un podólogo no agrega artículos");
+const foto = async (prod, ruta, sede = CEN) => { try { return (await db.query("select piefirme.producto_foto_caja($1, $2, $3) r", [sede, prod, ruta])).rows[0].r; } catch (e) { return { error: e.message }; } };
+const F1 = `${ORG}/${CEN}/caja/a1.jpg`, F2 = `${ORG}/${CEN}/caja/a2.jpg`;
+await db.exec("set session_replication_role = replica"); await db.query("insert into storage.objects (bucket_id, name) values ('pf-inventario-movil', $1), ('pf-inventario-movil', $2)", [F1, F2]); await db.exec("set session_replication_role = origin");
+r = await foto(p(1), F1); ok(!r.error && (await db.query("select foto_inventario_path f from piefirme.productos where id = $1", [p(1)])).rows[0].f === F1, "la foto queda ligada al producto", JSON.stringify(r));
+r = await foto(p(1), F2); ok(/ya tiene foto/.test(r.error ?? ""), "no reemplaza una foto que ya existe", JSON.stringify(r));
+r = await foto(p(2), `${ORG}/${CEN}/caja/noexiste.jpg`); ok(/no se subió bien/.test(r.error ?? ""), "sin archivo subido no se liga", JSON.stringify(r));
+r = await foto(p(2), `${OTRA}/${CEN}/caja/a1.jpg`); ok(/no se subió bien/.test(r.error ?? ""), "ruta de otra clínica, no", JSON.stringify(r));
+r = await foto(p(2), F2, PAB); ok(/sucursal no permitida/.test(r.error ?? ""), "sucursal ajena, no", JSON.stringify(r));
+await como(POD); r = await foto(p(2), F2); ok(/solo Administración/.test(r.error ?? ""), "un podólogo no pone fotos", JSON.stringify(r));
+await falla({ p_sede: CEN, p_producto: p(1), p_cantidad: 1 }, /solo Administración/, "un podólogo no agrega artículos");
 console.log(fallos ? `\n${fallos} fallo(s)` : "\nTodo bien"); process.exit(fallos ? 1 : 0);

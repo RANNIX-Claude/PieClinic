@@ -83,23 +83,27 @@ export const filtrar = (filas, c, ctx) => filas.filter(p => cumple(p, c, ctx))
  * Búsqueda rápida (campo de arriba de la tabla): parte del nombre, código de barras, SKU o modelo. Todas las palabras deben aparecer,
  * sin importar acentos, orden ni plural («rodilleras» encuentra «Rodillera»). Primero sale el código exacto, luego lo que empieza
  * con lo escrito y después el resto; dentro de cada grupo se conserva el orden recibido.
+ * inicio = las palabras cuentan solo desde su principio («anda» → «andadera», no «bandas»); los códigos, por cualquier parte. Si así no hay nada, busca como siempre.
  */
 const CAMPOS_RAPIDA = ['nombre', 'modelo', 'sku', 'codigo_barras', 'clave_alterna', 'tipo_producto', 'color', 'talla', 'marca']
 const CODIGOS_RAPIDA = ['sku', 'codigo_barras', 'clave_alterna', 'modelo']
 const formasPalabra = w => [w, ...(w.length > 5 && /[a-z]s$/.test(w) ? [w.slice(0, -1)] : []), ...(w.length > 6 && /[a-z]es$/.test(w) ? [w.slice(0, -2)] : [])]
-export function busquedaRapida(filas, texto) {
+const suelto = t => t.replace(/[^a-z0-9]+/g, ' ').trim()
+export function busquedaRapida(filas, texto, { inicio = false } = {}) {
   const t = plano(texto)
   if (!t) return filas
   const palabras = t.split(/\s+/).map(formasPalabra)
   const grupos = [[], [], []]
   for (const p of filas) {
     const hay = plano(CAMPOS_RAPIDA.map(k => p[k]).join(' '))
-    if (!palabras.every(fs => fs.some(f => hay.includes(f)))) continue
+    const enPalabra = inicio ? ` ${suelto(hay)}` : ''
+    if (!palabras.every(fs => fs.some(f => (inicio && !/\d/.test(f) ? enPalabra.includes(` ${suelto(f)}`) : hay.includes(f))))) continue
     const cods = CODIGOS_RAPIDA.map(k => plano(p[k])).filter(Boolean)
     const nombre = plano(p.nombre)
     grupos[cods.includes(t) ? 0 : cods.some(c => c.startsWith(t)) || palabras[0].some(f => nombre.startsWith(f)) ? 1 : 2].push(p)
   }
-  return grupos.flat()
+  const r = grupos.flat()
+  return inicio && !r.length ? busquedaRapida(filas, texto) : r
 }
 
 /** Opciones en cascada de una lista (tipo | proveedor | departamento | linea | marca | color | talla): [{ valor, n }] ordenadas alfabéticamente. */

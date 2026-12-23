@@ -523,6 +523,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const favoritos = useMemo(() => servVisibles.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servVisibles])
   const resFiltrados = filtro ? resultados.filter(r => (filtro === 'oferta' ? r.t === 'oferta' : r.t === filtro)) : resultados
   const hayFuera = encontrados.fuera > 0 && (!filtro || filtro === 'producto')
+  // Está en el catálogo pero aquí marca cero: si la pieza está en la mano, se registra en «Agregar artículo» con lo ya escrito.
+  const enLaMano = puedeAltaProd && !bloqueo && navigator.onLine && (!filtro || filtro === 'producto') && encontrados.fuera + encontrados.agotados > 0
+    && <button type="button" className="btn cj-en-mano" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿Lo tienes en la mano? Registrar sus piezas</button>
 
   const teclas = useRef(null)
   teclas.current = e => {
@@ -603,10 +606,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
               {(!filtro || filtro === 'producto') && encontrados.total > encontrados.filas.length && <div className="cj-res-mas">Se ven {encontrados.filas.length} de {encontrados.total} productos. Escribe otra palabra (marca, talla o color) para acercarte.</div>}
               {hayFuera && <div className="cj-res-mas">{encontrados.total === 0 && <b>En esta sucursal no hay ningún producto con «{busca.trim()}». </b>}
                 <button type="button" className="cj-res-fuera" onClick={() => { setVerFuera(true); buscaRef.current?.focus() }}>Ver {encontrados.fuera} que hay en otras sucursales</button></div>}
+              {enLaMano && <div className="cj-res-mas">{enLaMano}</div>}
             </div>
           )}
         </div>
-        {busca.trim().length >= 2 && resFiltrados.length === 0 && !hayFuera && <div className="text-muted" style={{ marginTop: 4 }}>{encontrados.agotados > 0 ? textoAgotados(encontrados.agotados) : `Sin resultados${filtro ? ' en este filtro' : ''}.`} {puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>}</div>}
+        {busca.trim().length >= 2 && resFiltrados.length === 0 && !hayFuera && <div className="text-muted" style={{ marginTop: 4 }}>{encontrados.agotados > 0 ? textoAgotados(encontrados.agotados) : `Sin resultados${filtro ? ' en este filtro' : ''}.`} {enLaMano || (puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>)}</div>}
         <AvisoError error={servQ.error ?? prodQ.error} titulo="No se pudo cargar el catálogo" />
 
         <div className="cj-atajos">
@@ -830,9 +834,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         autorizadores={params.autorizadores} sedeId={sedeActivaId} onClose={() => setPin(null)}
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else if (pin.tipo === 'precio') setL(pin.clave, { aut_precio: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success(pin.tipo === 'precio' ? 'Precio autorizado (10 min)' : 'Descuento autorizado (10 min)') }} />
       {altaProd && <AltaProductoCaja inicial={altaProd.inicial} sedeId={sedeActivaId} sedeNombre={sedeActiva?.nombre} productos={prodQ.filas} existenciaDe={existenciaDe} precioSede={precioSede} fotoDe={fotoDe} otras={otras}
-        onElegir={p => { setAltaProd(null); setQCat(''); agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }) }}
+        onElegir={(p, conFoto) => { setAltaProd(null); setQCat(''); if (conFoto) fotoQ.refetch?.(); agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }) }}
         onCerrar={() => setAltaProd(null)}
-        onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); exQ.refetch?.(); agregar({ nuevo: true, t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
+        onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); exQ.refetch?.(); fotoQ.refetch?.(); agregar({ nuevo: true, t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
       {conceptoAb && <ConceptoAbiertoCaja conceptos={conceptos} onCerrar={() => setConceptoAb(false)} onAgregar={agregarConcepto} />}
       <ConfirmDialog open={confirmarLimpiar} titulo="Cancelar venta" peligro textoConfirmar="Descartar"
         mensaje={ventaId ? 'El ticket abierto se conserva en «Tickets del día»; esta pantalla se limpia.' : 'Se descartan los conceptos capturados (aún no se guardó nada).'} onConfirm={() => { setConfirmarLimpiar(false); limpiar() }} onCancel={() => setConfirmarLimpiar(false)} />
