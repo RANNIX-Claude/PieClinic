@@ -131,6 +131,7 @@ export default function InventarioMovil() {
     <div className="pagina">
       <PageHeader titulo={`Contar · ${ctx.sede_nombre ?? ''}`} subtitulo={`${ctx.persona} · ${ctx.contados} productos contados · ${ctx.con_foto} con foto${ctx.ciego ? ' · conteo a ciegas' : ''}`} />
       <SedeDeTrabajo onCambio={cargar} />
+      {ctx.complemento && <div role="note" style={{ background: '#fef3c7', color: '#78350f', border: '1px solid #f59e0b', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px', fontSize: 13.5 }}><b>Captura complementaria.</b> El inventario de esta sucursal ya se autorizó: cuenta <b>solo lo que faltó</b>. Lo que captures se suma a lo que ya está cargado.</div>}
       <div className="card" style={{ display: 'grid', gap: 10 }}>
         <button className={`btn ${camara ? 'red' : ''}`} style={{ ...GRANDE, minHeight: 64, fontSize: 20, fontWeight: 800 }} onClick={() => setCamara(v => !v)} data-testid="invm-escanear">
           {camara ? <><CameraOff size={22} style={{ verticalAlign: -4 }} /> Apagar cámara</> : <><Camera size={22} style={{ verticalAlign: -4 }} /> Escanear</>}
