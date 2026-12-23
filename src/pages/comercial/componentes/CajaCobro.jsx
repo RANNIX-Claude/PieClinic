@@ -2,13 +2,14 @@
 // anticipos aplicados, pago dividido, ticket. Escribe ventas / venta_lineas / pagos y cierra con la RPC cobrar_venta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Minus, X, Printer, Search, Banknote, CreditCard, Landmark, Gift, Wallet, Package, Stethoscope, CalendarCheck, Layers, Save, Percent, PenLine, FileImage, PackagePlus, UserRound } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApp } from '../../../context/AppContext'
 import { montoMaximoMonedero } from '../../../lib/comercial/monedero'
 import { usePermiso } from '../../../lib/permisos'
 import { actualizar, borrar, insertar, leer, leerUno, rpc } from '../../../lib/api'
-import { fecha, moneda, hoyISO } from '../../../lib/formato'
+import { fecha, fechaLarga, hora, moneda, hoyISO } from '../../../lib/formato'
 import { normalizarTexto } from '../../../lib/textoProducto'
 import FormField from '../../../components/ui/FormField'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
@@ -25,12 +26,14 @@ import { parametrosCaja, PARAMETROS_CAJA_OMISION, topeSinClave, precioNecesitaCl
 import CajaCaracteristicas, { recomponer } from './CajaCaracteristicas'
 import AltaProductoCaja from './AltaProductoCaja'
 import ResultadoProducto from './ResultadoProducto'
-import { buscarProductosCaja, preciosDeSede, existenciasEnOtras } from '../../../lib/comercial/buscadorCaja'
+import { buscarProductosCaja, seOfreceAqui, motivoSinPiezas, piezasPedidas, preciosDeSede, existenciasEnOtras } from '../../../lib/comercial/buscadorCaja'
 import ConceptoAbiertoCaja from './ConceptoAbiertoCaja'
 import { imprimirTicketDe } from './ticketDatos'
-import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil } from './comun'
+import { useLeer, useLeerOffline, usePodologos, AvisoError, BannerSimulado, ejecutar, textoError, nombrePerfil, diaDe } from './comun'
 import { ticketHtml, imprimirHtml } from './ticket'
 import ModalAnticipo from './ModalAnticipo'
+import AgendarSiguientes from './AgendarSiguientes'
+import { seriesDelTicket } from '../../../lib/comercial/citasSiguientes'
 import { imprimirComprobanteAnticipo } from './anticipoComprobante'
 import { encolarTicket, nuevoUuid, folioProvisional } from '../../../lib/offline/cola'
 import { guardarSnapshot, leerSnapshot } from '../../../lib/offline/almacen'
@@ -54,6 +57,7 @@ function EncabezadoPaso({ n, Icono, color, children, style }) {
 export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null }) {
   const { sedeActivaId, sedeActiva, organizacion, rol, perfil, user } = useApp()
   const nav = useNavigate()
+  const qc = useQueryClient()
   const [sp, setSp] = useSearchParams()
   const puedeCobrar = usePermiso('ventas.cobrar')
   const parametros = organizacion?.parametros ?? {}
@@ -73,6 +77,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const [anticiposSel, setAnticiposSel] = useState([])
   const [pagos, setPagos] = useState([])
   const cobrandoRef = useRef(false)
+  const [agendar, setAgendar] = useState(null)   // { series, imprimir }: antes de cobrar se agendan las citas siguientes que pide el servicio (parámetro del catálogo)
   const [requiereFactura, setRequiereFactura] = useState(false)
   const [busca, setBusca] = useState('')
   // Fecha de la nota original (migración 430): vacío = hoy. Si es anterior a la fecha de arranque de la sucursal el ticket queda HISTÓRICO:
@@ -160,7 +165,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (v.data.paciente_id) { const p = await leerUno('prp_pacientes', { id: v.data.paciente_id }); setPaciente(p.data) }
     if (v.data.cita_id) { const c = await leerUno('prp_agenda', { id: v.data.cita_id }); setCita(c.data) }
     setLineas(l.data.map(x => ({ clave: nuevaClave(), tipo: x.tipo, servicio_id: x.servicio_id, producto_id: x.producto_id, oferta_id: x.oferta_id, plan_adquirido_id: x.plan_adquirido_id, promocion_id: x.promocion_id,
-      descripcion: x.descripcion, cantidad: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, editable: idsAbiertos.has(x.servicio_id), concepto_abierto: idsAbiertos.has(x.servicio_id) })))
+      descripcion: x.descripcion, cantidad: Number(x.cantidad), previa: Number(x.cantidad), precio_unitario: Number(x.precio_unitario), tipo_precio: x.tipo_precio, iva_tipo: x.iva_tipo, descuento_pct: Number(x.descuento_pct), descuento_motivo: x.descuento_motivo ?? '', descuento_motivo_id: motivoDe[x.id] ?? null, aut: x.autorizacion_descuento_id, atendio_id: x.atendio_id, editable: idsAbiertos.has(x.servicio_id), concepto_abierto: idsAbiertos.has(x.servicio_id) })))
   }
 
   // Pendientes de precio (sin precio de catálogo) NO se muestran ni se venden (regla del dueño; el servidor también lo impide, migración 430).
@@ -184,7 +189,12 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     rpc('inv_matriz_existencias').then(({ data, error }) => { if (vivo && !error) setOtras(existenciasEnOtras(data, sedeActivaId)) })
     return () => { vivo = false }
   }, [sedeActivaId])
-  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe, undefined, p => otras[p.id] ?? []), [prodVendibles, busca, existenciaDe, otras])
+  // Se busca sobre el inventario de la sucursal; lo que aquí no hay solo sale si se pide. Una nota HISTÓRICA no mueve existencias: ahí se ve todo.
+  const [verFuera, setVerFuera] = useState(false)
+  const notaHistorica = !!(fechaNota && sedeActiva?.fecha_arranque && fechaNota < sedeActiva.fecha_arranque)
+  const soloAqui = !verFuera && !notaHistorica
+  useEffect(() => { setVerFuera(false) }, [busca === '', panel, sedeActivaId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const encontrados = useMemo(() => buscarProductosCaja(prodVendibles, busca, existenciaDe, undefined, p => otras[p.id] ?? [], soloAqui), [prodVendibles, busca, existenciaDe, otras, soloAqui])
   const resultados = useMemo(() => {
     const q = normalizarTexto(busca)
     if (q.length < 2) return []
@@ -209,11 +219,20 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     if (p && !(Number(p.precio_lista) > 0)) return toast.error(`«${p.nombre}» está PENDIENTE DE PRECIO: no se puede vender hasta que Administración le fije el precio.`)
     if (p) return agregar({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p })
     if (resultados.length === 1) return agregar(resultados[0])
+    if (!resultados.length && encontrados.fuera) return toast.error('No hay en esta sucursal. Toca «Ver» para saber dónde sí.')
     toast.error(resultados.length ? 'Hay varios resultados: elige uno de la lista.' : 'Ese código no existe en el catálogo.')
   }
 
+  // Sin existencia no se elige (ni más piezas de las que hay). Al rechazar se vuelve a leer el inventario, por si acaba de entrar mercancía.
+  const faltaDe = (p, pedidas) => (notaHistorica ? null : motivoSinPiezas(p, existenciaDe(p), pedidas, otras[p.id]))
+  function hayPiezas(p, pedidas) {
+    const falta = faltaDe(p, pedidas)
+    if (falta) { toast.error(falta, { id: 'sin-piezas', duration: 6000 }); exQ.refetch?.() }
+    return !falta
+  }
   async function agregar(r) {
     setBusca('')
+    if (r.t === 'producto' && !r.nuevo && !hayPiezas(r.item, (piezasPedidas(lineas)[r.id] ?? 0) + 1)) return
     const tipoItem = r.t === 'oferta' ? 'oferta' : r.t
     // Sin internet el precio sale de la copia del catálogo (precio_lista); con internet, el vigente por sede y fecha.
     const { data: precioSrv } = navigator.onLine ? await rpc('precio_vigente', { p_tipo: tipoItem, p_item: r.id, p_sede: sedeActivaId, p_fecha: null }) : { data: null }
@@ -284,6 +303,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const validar = (cobrar) => {
     if (!lineas.length) return 'Agrega al menos un concepto'
     if (lineas.some(l => !(Number(l.cantidad) > 0))) return 'Revisa las cantidades'
+    for (const [id, n] of Object.entries(piezasPedidas(lineas))) { const p = prodQ.filas.find(x => x.id === id), falta = p && n > 0 && faltaDe(p, n); if (falta) { exQ.refetch?.(); return falta } }
     if (lineas.some(l => l.tipo === 'servicio' && l.editable && !(Number(l.precio_unitario) >= 0))) return 'Captura el precio del servicio'
     const sinClavePrecio = lineas.find(l => precioNecesitaClave({ linea: l, params, esAdmin })); if (sinClavePrecio) return `El precio cotizado de «${sinClavePrecio.descripcion}» necesita la clave de un supervisor`
     const sinCar = lineas.find(l => l.admite_caracteristicas && !(l.caracteristicas ?? []).length); if (sinCar) return `Elige al menos una característica de «${sinCar.base_nombre}»`
@@ -401,10 +421,26 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     } catch (err) { toast.error(textoError(err)) }
     setOcupado(false)
   }
-  async function cobrar(imprimir) {
+  // Guarda las citas ya elegidas, después del cobro: si una no entra (alguien ganó el horario) el cobro no se toca y la pantalla final lo avisa.
+  async function guardarCitas(citas, folio) {
+    const r = { hechas: [], fallas: [] }
+    for (const { serie, n, ...c } of citas) {
+      const g = await insertar('citas', { ...c, sede_id: sedeActivaId, paciente_id: paciente.id, tipo_atencion: 'presencial', origen: 'presencial', notas: `Cita ${n} de ${serie.regla.citas} después de ${serie.nombre} · ticket ${folio ?? ''}`.trim() }).catch(e => ({ error: e }))
+      if (g.error || !g.data?.[0]) r.fallas.push({ ...c, nombre: serie.servicio.nombre, motivo: /conflicto_agenda|horario_bloqueado/.test(g.error?.message ?? '') ? 'ese horario ya se ocupó' : textoError(g.error) || 'no se guardó' })
+      else r.hechas.push({ ...c, nombre: serie.servicio.nombre })
+    }
+    qc.invalidateQueries({ predicate: q => /agenda|cita/i.test(String(q.queryKey[1] ?? '')) })
+    return r
+  }
+  /** citas = null: todavía no se pregunta por las citas siguientes; [] = se cobra sin agendar. */
+  async function cobrar(imprimir, citas = null) {
     if (bloqueo) return toast.error(bloqueo)
     if (!navigator.onLine) return cobrarOffline(imprimir)
     const e = validar(true); if (e) return toast.error(e)
+    if (!citas && !(fechaNota && fechaNota < hoyISO())) {   // una nota de fecha anterior solo se captura: no agenda
+      const series = seriesDelTicket(lineas, servQ.filas)
+      if (series.length) return setAgendar({ series, imprimir })
+    }
     if (cobrandoRef.current) return   // doble clic: un solo cobro a la vez
     cobrandoRef.current = true
     setOcupado(true)
@@ -427,7 +463,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
       const rc = await rpc('cobrar_venta', { p_venta: id })
       if (rc.error) throw new Error(textoError(rc.error))
       const v = await leerUno('prp_ventas', { id })
-      setHecho({ ventaId: id, folio: v.data?.folio, total: v.data?.total })
+      const rCitas = citas?.length ? await guardarCitas(citas, v.data?.folio) : null
+      setHecho({ ventaId: id, folio: v.data?.folio, total: v.data?.total, citas: rCitas, pacienteId: paciente?.id })
       toast.success(`Ticket ${v.data?.folio ?? ''} cobrado`)
       exQ.refetch()   // lo vendido ya bajó de la existencia
       onListo?.()
@@ -453,7 +490,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     return fijarMonto(nuevo, m.clave, montoMaximoMonedero(saldoMonedero, tot.a_cobrar), tot.a_cobrar)
   })
   const recibir = n => efectivo && setPagos(ps => (n === 'exacto' ? recibirExacto(ps, efectivo.clave) : fijarRecibidoPuro(ps, efectivo.clave, n, tot.a_cobrar)))
-  const cambiarLinea = (clave, delta) => setLineas(ls => ls.map(l => (l.clave === clave ? { ...l, cantidad: Math.max(1, (Number(l.cantidad) || 1) + delta) } : l)))
+  const cambiarLinea = (clave, delta) => {
+    const l = lineas.find(x => x.clave === clave), p = l?.producto_id && prodQ.filas.find(x => x.id === l.producto_id)
+    if (delta > 0 && p && !hayPiezas(p, (piezasPedidas(lineas)[p.id] ?? 0) + delta)) return
+    setLineas(ls => ls.map(l => (l.clave === clave ? { ...l, cantidad: Math.max(1, (Number(l.cantidad) || 1) + delta) } : l)))
+  }
   const alternarDesc = clave => setAbiertas(a => { const n = new Set(a); n.has(clave) ? n.delete(clave) : n.add(clave); return n })
   // Servicio / Producto / Paquete abren una ventana con el catálogo de ese tipo y su propio buscador (se puede agregar varios sin cerrarla).
   const [qCat, setQCat] = useState('')
@@ -463,7 +504,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
     const f = e => { if (e.key === 'Escape') setPanel(null) }
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
   }, [panel])
-  const elegirCat = r => setCarritoCat(c => c.some(x => x.r.t === r.t && x.r.id === r.id) ? c.map(x => (x.r.t === r.t && x.r.id === r.id ? { ...x, cant: x.cant + 1 } : x)) : [...c, { r, cant: 1 }])
+  const cabeCat = r => r.t !== 'producto' || hayPiezas(r.item, (piezasPedidas(lineas)[r.id] ?? 0) + (carritoCat.find(x => x.r.t === r.t && x.r.id === r.id)?.cant ?? 0) + 1)
+  const elegirCat = r => cabeCat(r) && setCarritoCat(c => c.some(x => x.r.t === r.t && x.r.id === r.id) ? c.map(x => (x.r.t === r.t && x.r.id === r.id ? { ...x, cant: x.cant + 1 } : x)) : [...c, { r, cant: 1 }])
   const cantCat = (k, d) => setCarritoCat(c => c.map(x => (x.r.t + x.r.id === k ? { ...x, cant: x.cant + d } : x)).filter(x => x.cant > 0))
   const pasarAlTicket = async () => {
     const elegidos = carritoCat; setCarritoCat([]); setPanel(null)
@@ -475,9 +517,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
   const enfocarBusqueda = f => { setFiltro(f); setPanel(null); setTimeout(() => buscaRef.current?.focus(), 0) }
   const favoritos = useMemo(() => servVisibles.filter(s => s.tipo_precio === 'fijo').slice(0, 8), [servVisibles])
   const resFiltrados = filtro ? resultados.filter(r => (filtro === 'oferta' ? r.t === 'oferta' : r.t === filtro)) : resultados
+  const hayFuera = encontrados.fuera > 0 && (!filtro || filtro === 'producto')
 
   const teclas = useRef(null)
   teclas.current = e => {
+    if (agendar) return   // con la ventana de citas abierta los atajos de Caja no actúan
     if (hecho) { if (e.key === 'Enter') { e.preventDefault(); limpiar() } return }
     const mapa = {
       F2: () => abrirCatalogo('servicio'), F3: () => abrirCatalogo('producto'), F4: () => setPanel(p => (p === 'citas' ? null : 'citas')),
@@ -501,6 +545,9 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         <div className="cj-hecho-total">{moneda(hecho.total)}</div>
         {hecho.offline && <div className="cj-hecho-off" style={{ background: '#FFF4D6', border: '1px solid #E5B93C', borderRadius: 8, padding: '8px 12px', fontSize: 13, margin: '6px 0' }}>Sin conexión: el ticket quedó guardado en este equipo. Se sincroniza solo al volver el internet y entonces recibe su folio oficial.</div>}
         {efectivo && efectivo.recibido !== '' && <div className="cj-hecho-cambio">Cambio entregado: <b>{moneda(cambio(efectivo.recibido, efectivo.monto))}</b></div>}
+        {hecho.citas?.hechas.length > 0 && <div style={{ fontSize: 14, margin: '6px 0' }}><b>Citas agendadas</b>{hecho.citas.hechas.map(c => <div key={c.inicio}>{fechaLarga(c.inicio)} · {hora(c.inicio)} · {c.nombre}</div>)}</div>}
+        {hecho.citas?.fallas.length > 0 && <div role="alert" style={{ background: '#FFF4D6', border: '1px solid #E5B93C', borderRadius: 8, padding: '8px 12px', fontSize: 13, margin: '6px 0' }}><b>El cobro quedó bien, pero estas citas no se guardaron:</b>{hecho.citas.fallas.map(c => (
+          <div key={c.inicio}>{fechaLarga(c.inicio)} · {hora(c.inicio)} · {c.nombre} ({c.motivo}) <button type="button" className="btn o" onClick={() => nav(`/agenda/nueva?${new URLSearchParams({ paciente: hecho.pacienteId, servicio: c.servicio_id, fecha: diaDe(c.inicio) })}`)}>Agendar</button></div>))}</div>}
         <div className="cj-hecho-acciones">
           <button className="cj-btn cj-btn-grande cj-verde" autoFocus onClick={limpiar}>Nueva venta (Enter)</button>
           <button className="cj-btn cj-btn-grande" onClick={() => (hecho.offline ? imprimirHtml(hecho.html) : imprimirTicketDe(hecho.ventaId, { org: organizacion, sede: sedeActiva }))}><Printer size={20} /> Reimprimir ticket</button>
@@ -539,17 +586,19 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
           <Search size={22} className="cj-buscar-ico" />
           <input ref={buscaRef} className="cj-buscar-in" placeholder="Busca o escanea: servicio, producto, paquete, código de barras…" value={busca}
             onChange={e => setBusca(e.target.value)} onKeyDown={e => { leerCodigo(e); if (e.key === 'Escape') { setBusca(''); setFiltro('') } }} />
-          {resFiltrados.length > 0 && (
+          {(resFiltrados.length > 0 || hayFuera) && (
             <div className="cj-res">
-              {resFiltrados.map(r => <button type="button" key={r.t + r.id} onClick={() => { agregar(r); buscaRef.current?.focus() }}>
+              {resFiltrados.map(r => <button type="button" key={r.t + r.id} className={r.t === 'producto' && faltaDe(r.item, 1) ? 'cj-sin' : undefined} onClick={() => { agregar(r); buscaRef.current?.focus() }}>
                 {r.t === 'producto'
                   ? <ResultadoProducto producto={r.item} precio={precioSede[r.id] ?? r.item.precio_lista} existencia={existenciaDe(r.item)} fotoInventario={fotoDe[r.id]} otras={otras[r.id]} />
                   : <><span><span className="bd m" style={{ marginRight: 8 }}>{r.t}</span>{r.nombre}</span><span className="text-muted">{r.extra}</span></>}</button>)}
               {(!filtro || filtro === 'producto') && encontrados.total > encontrados.filas.length && <div className="cj-res-mas">Se ven {encontrados.filas.length} de {encontrados.total} productos. Escribe otra palabra (marca, talla o color) para acercarte.</div>}
+              {hayFuera && <div className="cj-res-mas">{encontrados.total === 0 && <b>En esta sucursal no hay ningún producto con «{busca.trim()}». </b>}
+                <button type="button" className="cj-res-fuera" onClick={() => { setVerFuera(true); buscaRef.current?.focus() }}>Ver {encontrados.fuera} sin existencia aquí</button></div>}
             </div>
           )}
         </div>
-        {busca.trim().length >= 2 && resFiltrados.length === 0 && <div className="text-muted" style={{ marginTop: 4 }}>Sin resultados{filtro ? ' en este filtro' : ''}. {puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>}</div>}
+        {busca.trim().length >= 2 && resFiltrados.length === 0 && !hayFuera && <div className="text-muted" style={{ marginTop: 4 }}>Sin resultados{filtro ? ' en este filtro' : ''}. {puedeAltaProd ? <button type="button" className="btn sm" onClick={() => setAltaProd({ inicial: busca.trim() })}>¿No está? Dar de alta el producto</button> : <span>Pídele a la encargada que lo dé de alta.</span>}</div>}
         <AvisoError error={servQ.error ?? prodQ.error} titulo="No se pudo cargar el catálogo" />
 
         <div className="cj-atajos">
@@ -577,10 +626,11 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         {['servicio', 'producto', 'oferta'].includes(panel) && (() => {
           const q = qCat.trim().toLowerCase()
           const m = (...xs) => !q || xs.some(x => String(x ?? '').toLowerCase().includes(q))
-          const lista = (panel === 'servicio' ? servVisibles.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
+          const todos = (panel === 'servicio' ? servVisibles.filter(s => m(s.nombre, s.codigo, s.folio, ...(s.alias ?? []))).map(s => ({ t: 'servicio', id: s.id, nombre: s.nombre, extra: s.folio ?? s.codigo, item: s }))
             : panel === 'producto' ? prodVendibles.filter(p => m(p.nombre, p.sku, p.codigo_barras, p.folio, p.clave_alterna)).map(p => ({ t: 'producto', id: p.id, nombre: p.nombre, extra: p.sku, item: p }))
             : ofQ.filas.filter(o => o.tipo !== 'promocion' && m(o.nombre, o.codigo)).map(o => ({ t: 'oferta', id: o.id, nombre: o.nombre, extra: `${o.tipo.replace('_', ' ')} · ${o.codigo}`, item: o })))
             .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
+          const lista = panel === 'producto' && soloAqui ? todos.filter(r => seOfreceAqui(r.item, existenciaDe(r.item))) : todos
           return (
             <div className="card cj-panel cj-panel-cat">
               <h3>{panel === 'servicio' ? 'Servicios' : panel === 'producto' ? 'Productos' : 'Paquetes y planes'} <span className="text-muted" style={{ fontWeight: 400, fontSize: 12 }}>· toca los que necesites; al terminar presiona «Agregar al ticket»</span></h3>
@@ -588,9 +638,10 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
                 <div style={{ minWidth: 0 }}>
                   <input autoFocus value={qCat} onChange={e => setQCat(e.target.value)} placeholder="Filtrar por nombre o código…" style={{ width: '100%', padding: '8px 10px', border: '1.5px solid var(--accent)', borderRadius: 8, marginBottom: 6, boxSizing: 'border-box' }} />
                   <div style={{ maxHeight: 'calc(100vh - 330px)', overflow: 'auto' }}>
-                    {lista.length === 0 && <div className="text-muted">Sin resultados.</div>}
+                    {lista.length === 0 && <div className="text-muted">{todos.length ? 'En esta sucursal no hay.' : 'Sin resultados.'}</div>}
+                    {todos.length > lista.length && <button type="button" className="btn o sm" style={{ margin: '6px 6px 6px 0' }} onClick={() => setVerFuera(true)}>Ver {todos.length - lista.length} sin existencia aquí</button>}
                     {panel === 'producto' && puedeAltaProd && <button type="button" className="btn o sm" style={{ margin: '6px 0' }} onClick={() => setAltaProd({ inicial: qCat.trim() })}>+ Dar de alta un producto nuevo</button>}
-                    {lista.slice(0, 200).map(r => { const en = carritoCat.find(x => x.r.t === r.t && x.r.id === r.id); return <button type="button" key={r.t + r.id} className="cj-fila-btn" style={en ? { borderColor: 'var(--accent)', background: 'var(--accent-light)' } : undefined} onClick={() => elegirCat(r)}><span>{en && <b style={{ color: 'var(--accent-dark)' }}>×{en.cant} </b>}{r.nombre}</span><span className="text-muted">{r.extra}</span></button> })}
+                    {lista.slice(0, 200).map(r => { const en = carritoCat.find(x => x.r.t === r.t && x.r.id === r.id); return <button type="button" key={r.t + r.id} className={`cj-fila-btn ${r.t === 'producto' && faltaDe(r.item, 1) ? 'cj-sin' : ''}`} style={en ? { borderColor: 'var(--accent)', background: 'var(--accent-light)' } : undefined} onClick={() => elegirCat(r)}><span>{en && <b style={{ color: 'var(--accent-dark)' }}>×{en.cant} </b>}{r.nombre}</span><span className="text-muted">{r.extra}</span></button> })}
                   </div>
                 </div>
                 <div className="cj-cat-carrito">
@@ -599,7 +650,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
                     {carritoCat.length === 0 && <div className="text-muted" style={{ fontSize: 12.5 }}>Aún no eliges nada.</div>}
                     {carritoCat.map(x => <div key={x.r.t + x.r.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0', borderBottom: '1px solid var(--row-line, #eee)', fontSize: 13 }}>
                       <span style={{ flex: 1, minWidth: 0 }}>{x.r.nombre}</span>
-                      <button type="button" className="btn o sm" aria-label="Quitar uno" onClick={() => cantCat(x.r.t + x.r.id, -1)}>−</button><b>{x.cant}</b><button type="button" className="btn o sm" aria-label="Agregar uno" onClick={() => cantCat(x.r.t + x.r.id, 1)}>+</button>
+                      <button type="button" className="btn o sm" aria-label="Quitar uno" onClick={() => cantCat(x.r.t + x.r.id, -1)}>−</button><b>{x.cant}</b><button type="button" className="btn o sm" aria-label="Agregar uno" onClick={() => cabeCat(x.r) && cantCat(x.r.t + x.r.id, 1)}>+</button>
                     </div>)}
                   </div>
                   <button type="button" className="btn" disabled={!carritoCat.length} onClick={pasarAlTicket}>Agregar al ticket</button>
@@ -760,6 +811,8 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         {bloqueo && <div className="text-red" role="alert" style={{ fontSize: 13, fontWeight: 600 }}>{bloqueo}</div>}
       </div>
 
+      {agendar && <AgendarSiguientes series={agendar.series} paciente={paciente} sedeId={sedeActivaId} podologoInicial={podologoId} podologos={podQ.filas} onClose={() => setAgendar(null)}
+        onConfirmar={citas => { const { imprimir } = agendar; setAgendar(null); cobrar(imprimir, citas) }} />}
       {modalAnticipo && <ModalAnticipo cliente={paciente?.nombre_completo ?? paciente?.nombre} total={tot.total} abonado={suma(antCuentaQ.filas.map(x => x.monto))} fechaSaldo={antCuentaQ.filas[0]?.fecha_saldo} ocupado={ocupado} onConfirmar={dejarAnticipo} onClose={() => setModalAnticipo(false)} />}
       <PinModal open={!!pin && pin.tipo !== 'precio' && !params.descuento_motivo_cerrado} tipo="descuento" pctMax={pin?.pct ?? null} motivoInicial={pin?.motivo ?? ''} detalle={{ ticket: ventaId }} onClose={() => setPin(null)}
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success('Descuento autorizado (10 min)') }} />
@@ -769,7 +822,7 @@ export default function CajaCobro({ turno, onListo, onTickets, bloqueo = null })
         onAutorizado={id => { if (pin.tipo === 'linea') setL(pin.clave, { aut: id }); else if (pin.tipo === 'precio') setL(pin.clave, { aut_precio: id }); else setGlobal(g => ({ ...g, aut: id })); setPin(null); toast.success(pin.tipo === 'precio' ? 'Precio autorizado (10 min)' : 'Descuento autorizado (10 min)') }} />
       {altaProd && <AltaProductoCaja inicial={altaProd.inicial} sedeId={sedeActivaId} sedeNombre={sedeActiva?.nombre} lineas={[...new Set(prodQ.filas.map(x => x.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))}
         onCerrar={() => setAltaProd(null)}
-        onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); agregar({ t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
+        onCreado={pr => { setAltaProd(null); setQCat(''); prodQ.refetch?.(); exQ.refetch?.(); agregar({ nuevo: true, t: 'producto', id: pr.id, nombre: pr.nombre, extra: pr.sku, item: { id: pr.id, iva_tipo: pr.iva_tipo, precio_lista: pr.precio, nombre: pr.nombre, sku: pr.sku } }) }} />}
       {conceptoAb && <ConceptoAbiertoCaja conceptos={conceptos} onCerrar={() => setConceptoAb(false)} onAgregar={agregarConcepto} />}
       <ConfirmDialog open={confirmarLimpiar} titulo="Cancelar venta" peligro textoConfirmar="Descartar"
         mensaje={ventaId ? 'El ticket abierto se conserva en «Tickets del día»; esta pantalla se limpia.' : 'Se descartan los conceptos capturados (aún no se guardó nada).'} onConfirm={() => { setConfirmarLimpiar(false); limpiar() }} onCancel={() => setConfirmarLimpiar(false)} />

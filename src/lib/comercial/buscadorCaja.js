@@ -3,20 +3,43 @@ import { busquedaRapida, plano } from './criteriosProductos.js'
 
 export const MAX_PRODUCTOS = 8
 
+/** ¿Se ofrece de entrada en esta sucursal? Con piezas, sobre pedido (no lleva existencia) o sin dato de existencia (no se esconde nada por no saber). */
+export const seOfreceAqui = (p, piezas) => piezas == null || Number(piezas) > 0 || p.tipo === 'por_encargo'
+
 /**
  * Productos que coinciden con lo escrito: primero el código exacto, luego los que EMPIEZAN con lo escrito («silla» → «Silla cómodo…» antes que
  * «Recipiente para silla») y después el resto; dentro de cada grupo, primero los que tienen piezas en la sucursal y luego los que hay en otra.
- * existencia(p) → piezas en la sucursal, o null si no se sabe (no cambia el orden). Devuelve { filas, total } (total = sin recortar).
+ * existencia(p) → piezas en la sucursal, o null si no se sabe (no cambia el orden). Devuelve { filas, total, fuera } (total = sin recortar).
+ * soloAqui: parte del inventario de la sucursal; lo que aquí no hay no sale en filas y solo se cuenta en fuera.
  */
-export function buscarProductosCaja(productos, texto, existencia = () => null, max = MAX_PRODUCTOS, enOtras = () => []) {
+export function buscarProductosCaja(productos, texto, existencia = () => null, max = MAX_PRODUCTOS, enOtras = () => [], soloAqui = false) {
   const t = plano(texto)
-  if (t.length < 2) return { filas: [], total: 0 }
+  if (t.length < 2) return { filas: [], total: 0, fuera: 0 }
   const lugar = p => (Number(existencia(p) ?? 0) > 0 ? 0 : enOtras(p).length ? 1 : 2)
   const base = [...(productos ?? [])].sort((a, b) => lugar(a) - lugar(b))   // sort estable: conserva el orden alfabético recibido
   const filas = busquedaRapida(base, t)
   const ya = new Set(filas.map(p => p.id))
   filas.push(...base.filter(p => !ya.has(p.id) && plano(p.folio).includes(t)))
-  return { filas: filas.slice(0, max), total: filas.length }
+  const aqui = soloAqui ? filas.filter(p => seOfreceAqui(p, existencia(p))) : filas
+  return { filas: aqui.slice(0, max), total: aqui.length, fuera: filas.length - aqui.length }
+}
+
+/**
+ * Por qué NO se pueden poner «pedidas» piezas de p en el ticket, o null si sí se puede. Sin existencia no se vende (regla de Roberto, 2026-12-23);
+ * no aplica a lo que es sobre pedido ni cuando no se pudo leer la existencia (la caja no se detiene por no saber).
+ */
+export function motivoSinPiezas(p, piezas, pedidas = 1, otras = []) {
+  if (piezas == null || p.tipo === 'por_encargo' || Number(pedidas) <= Math.max(0, Number(piezas))) return null
+  const hay = Number(piezas) > 0 ? `solo hay ${textoExistencia(piezas).texto} en esta sucursal` : 'no hay existencia en esta sucursal'
+  const donde = textoOtras(otras)
+  return `«${p.nombre}»: ${hay}.${donde ? ` Hay ${donde}.` : ''}`
+}
+
+/** Piezas que el ticket pide de cada producto, sin contar las que ya traía una cuenta retomada (previa: ya se entregaron) → { producto_id: piezas }. */
+export function piezasPedidas(lineas) {
+  const m = {}
+  for (const l of lineas ?? []) if (l.tipo === 'producto' && l.producto_id) m[l.producto_id] = (m[l.producto_id] ?? 0) + Math.max(0, (Number(l.cantidad) || 0) - (l.previa ?? 0))
+  return m
 }
 
 /** Precios propios de la sucursal (prp_precios_historial, situación «vigente») → { producto_id: precio }; si hay varios, el que empezó a regir al último. */

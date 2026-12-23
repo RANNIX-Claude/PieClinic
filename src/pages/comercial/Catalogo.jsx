@@ -1,6 +1,7 @@
 // Catálogo y precios (mockup 19): servicios y productos, tipos de precio (fijo / desde / por unidad / a valorar / gratis),
 // vigencia con HISTÓRICO (el precio nunca se sobrescribe: cada cambio es una versión nueva), precio por sede e importación.
 // Lee prp_servicios, prp_productos, prp_precios_historial, prp_inventario; escribe servicios, productos y precios.
+import { UNIDADES, MAX_CITAS, formularioDeRegla, reglaDeFormulario, reglaCitas, textoRegla } from '../../lib/comercial/citasSiguientes'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -143,13 +144,14 @@ export default function Catalogo({ modo }) {
     const tipoDe = Object.fromEntries(prodTipo.filas.map(x => [x.id, x.tipo_producto_id]))
     const nombreTipo = Object.fromEntries(tiposProd.filas.map(t => [t.id, t.nombre]))
     return prodBase.filas.map(p => { const t = tipoDe[p.id] ?? p.tipo_producto_id ?? null; return { ...p, tipo_producto_id: t, tipo_producto: t ? nombreTipo[t] ?? p.tipo_producto ?? null : null, zona_cuerpo: zonaDe[p.id] ?? p.zona_cuerpo ?? null } })
-  }, [prodBase.cargando ? SIN : prodBase.filas, prodTipo.cargando ? SIN : prodTipo.filas, tiposProd.cargando ? SIN : tiposProd.filas, prodZona.cargando ? SIN : prodZona.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prodBase, prodTipo, tiposProd, prodZona].map(q => (q.filas.length ? q.filas : SIN))) // eslint-disable-line react-hooks/exhaustive-deps
   const todos = prodFilas
   const inv = useLeer('cat-inv', 'prp_inventario', { sedeCol: false, columnas: 'producto_id,existencia,sede_id', filtros: { existencia: { neq: 0 } }, orden: { columna: 'id' }, limite: 20000 })   // sin los ceros: con todas las sucursales cargadas pasaban de 5,000 renglones y el total salía corto
   const hp = useLeer('cat-hist', 'prp_precios_historial', { sedeCol: false, orden: [{ columna: 'item_nombre' }, { columna: 'vigente_desde', asc: false }], limite: 3000 })
   // Levantamiento de las sucursales (inventario móvil): lo capturado por producto, aún sin aprobar. Solo lo ven quienes ven costos (administrador, supervisor).
   const [lev, setLev] = useState([])
-  useEffect(() => { if (verCostos) rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 }).then(r => setLev(r.data ?? [])) }, [verCostos, todos])
+  // (Una consulta apagada devuelve una lista vacía nueva en cada vuelta: sin SIN de arriba, en «Catálogo de servicios» esto se pedía sin parar.)
+  useEffect(() => { if (verCostos && modo !== 'servicios') rpc('invm_levantamiento', { p_sede: null, p_limite: 2000 }).then(r => setLev(r.data ?? [])) }, [verCostos, todos, modo])
   const levPorProd = useMemo(() => { const m = {}; for (const x of lev) (m[x.producto_id] ??= []).push(x); return m }, [lev])
   // Precio de venta de la sucursal activa (precio propio vigente; si no tiene, el de lista).
   const precioSede = useMemo(() => { const m = {}; if (sedeActivaId) for (const h of hp.filas) if (h.item_tipo === 'producto' && h.situacion === 'vigente' && h.sede_id === sedeActivaId) m[h.item_id] = Number(h.precio); return m }, [hp.filas, sedeActivaId])
@@ -249,7 +251,7 @@ export default function Catalogo({ modo }) {
     { key: 'tipo_precio', label: 'Tipo de precio', render: s => ETQ_TIPO[s.tipo_precio], valor: s => ETQ_TIPO[s.tipo_precio], filtro: true },
     { key: 'precio_lista', label: 'Precio vigente', align: 'right', render: s => (s.tipo_precio === 'a_valorar' ? '— (cotización)' : s.precio_lista == null ? 'Sin precio' : `${s.tipo_precio === 'desde' ? 'Desde ' : ''}${moneda(s.precio_lista)}${s.tipo_precio === 'por_unidad' && s.unidad_cobro ? ` / ${s.unidad_cobro}` : ''}`), valor: s => Number(s.precio_lista ?? 0) },
     { key: 'duracion_min', label: 'Min', align: 'right' }, { key: 'iva_tipo', label: 'IVA', render: s => IVA.find(i => i[0] === s.iva_tipo)?.[1], filtro: true },
-    { key: 'requiere_seguimiento', label: 'Seguimiento', render: s => (s.requiere_seguimiento ? (s.regla_seguimiento?.curaciones ? `Sí · ${s.regla_seguimiento.curaciones} curaciones` : 'Sí') : 'No'), valor: s => (s.requiere_seguimiento ? 'Sí' : 'No') },
+    { key: 'requiere_seguimiento', label: 'Seguimiento', render: s => (s.requiere_seguimiento ? (reglaCitas(s) ? `Sí · ${textoRegla(reglaCitas(s))}` : s.regla_seguimiento?.curaciones ? `Sí · ${s.regla_seguimiento.curaciones} curaciones` : 'Sí') : 'No'), valor: s => (s.requiere_seguimiento ? 'Sí' : 'No') },
     { key: 'requiere_consentimiento', label: 'Consent.', render: s => (s.requiere_consentimiento ? 'Sí' : 'No') },
     { key: 'precio_por_sede', label: 'Precio por sede', render: s => (s.precio_por_sede ? `Sí (${s.sedes_con_precio_propio})` : 'No') },
     { key: 'estado', label: 'Estatus', render: s => <StatusBadge estado={s.estado} />, filtro: true },
@@ -431,12 +433,13 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
   const esServ = kind === 'servicio'
   const tabla = esServ ? 'servicios' : 'productos'
   const [id, setId] = useState(fila?.id ?? null)
-  const [f, setF] = useState(() => fila ? { ...fila, aliasTxt: (fila.alias ?? []).join(', '), curaciones: fila.regla_seguimiento?.curaciones ?? '', intervalo: fila.regla_seguimiento?.intervalo ?? '' } : esServ
-    ? { codigo: '', nombre: '', categoria: 'Quiropodia', tipo_precio: 'fijo', duracion_min: 30, iva_tipo: 'exento', requiere_seguimiento: false, requiere_consentimiento: false, admite_videoconsulta: false, admite_domicilio: false, visible_portal: false, estado: 'activo', aliasTxt: '', curaciones: '', intervalo: '' }
+  const [f, setF] = useState(() => fila ? { ...fila, aliasTxt: (fila.alias ?? []).join(', '), ...(esServ ? formularioDeRegla(fila.regla_seguimiento) : {}) } : esServ
+    ? { codigo: '', nombre: '', categoria: 'Quiropodia', tipo_precio: 'fijo', duracion_min: 30, iva_tipo: 'exento', requiere_seguimiento: false, requiere_consentimiento: false, admite_videoconsulta: false, admite_domicilio: false, visible_portal: false, estado: 'activo', aliasTxt: '', ...formularioDeRegla(null) }
     : { sku: '', nombre: '', categoria: 'Cuidado en casa', tipo: 'venta', iva_tipo: '16', estado: 'activo', visible_portal: false, maneja_lote: false, maneja_caducidad: false })
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
   const [precio, setPrecio] = useState(() => { const visto = lev?.find(x => x.precio_observado != null); return { monto: visto ? String(visto.precio_observado) : '', desde: hoyISO(), motivo: visto ? 'Alta inicial' : 'Ajuste', sede: '' } })   // con levantamiento: precio visto sugerido
   const [guardando, setGuardando] = useState(false)
+  const servCitas = useLeer('servicios-activos', 'prp_servicios', { sedeCol: false, filtros: { estado: 'activo' }, orden: { columna: 'nombre' } }, esServ)
   const precios = useLeer('precios-item', 'precios', { sedeCol: false, filtros: esServ ? { servicio_id: id } : { producto_id: id }, orden: { columna: 'vigente_desde', asc: false }, limite: 200 }, !!id)
   // El precio que vio el inventarista solo se sugiere si es POSTERIOR al precio vigente: si Administración ya fijó el precio después
   // de la captura, el campo queda vacío (antes volvía a ofrecer el precio viejo y parecía que el cambio no se había guardado).
@@ -451,8 +454,10 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
   const guardarItem = async () => {
     if (!f.nombre.trim() || !(esServ ? f.codigo.trim() : f.sku.trim())) return toast.error('Código/SKU y nombre son obligatorios')
     const comunes = { nombre: f.nombre.trim(), categoria: f.categoria, iva_tipo: f.iva_tipo, estado: f.estado, visible_portal: !!f.visible_portal, clave_sat: f.clave_sat || null, unidad_sat: f.unidad_sat || null, renglon_edr: f.renglon_edr || null, precio_por_sede: !!f.precio_por_sede }
+    const seg = esServ ? reglaDeFormulario(f, fila?.regla_seguimiento) : {}
+    if (seg.error) return toast.error(seg.error)
     const datos = esServ ? { ...comunes, codigo: f.codigo.trim(), alias: f.aliasTxt.split(',').map(s => s.trim()).filter(Boolean), tipo_precio: f.tipo_precio, unidad_cobro: f.unidad_cobro || null, duracion_min: Number(f.duracion_min),
-        requiere_seguimiento: !!f.requiere_seguimiento, regla_seguimiento: f.requiere_seguimiento && f.curaciones ? { curaciones: Number(f.curaciones), intervalo: f.intervalo || 'diario' } : {}, revision_dias_min: f.revision_dias_min ? Number(f.revision_dias_min) : null, revision_dias_max: f.revision_dias_max ? Number(f.revision_dias_max) : null,
+        requiere_seguimiento: !!f.requiere_seguimiento, regla_seguimiento: seg.regla, revision_dias_min: f.revision_dias_min ? Number(f.revision_dias_min) : null, revision_dias_max: f.revision_dias_max ? Number(f.revision_dias_max) : null,
         requiere_consentimiento: !!f.requiere_consentimiento, garantia_dias: f.garantia_dias !== '' && f.garantia_dias != null ? Number(f.garantia_dias) : null, admite_videoconsulta: !!f.admite_videoconsulta, admite_domicilio: !!f.admite_domicilio,
         recargo_domicilio: f.recargo_domicilio ? Number(f.recargo_domicilio) : null, descripcion_publica: f.descripcion_publica || null, anticipo_monto_fijo: f.anticipo_monto_fijo !== '' && f.anticipo_monto_fijo != null ? Number(f.anticipo_monto_fijo) : null, es_curacion_incluida: !!f.es_curacion_incluida, valoracion_acreditable: !!f.valoracion_acreditable, admite_caracteristicas: !!f.admite_caracteristicas }
       : { ...comunes, sku: f.sku.trim(), codigo_barras: f.codigo_barras || null, marca: f.marca || null, modelo: f.modelo || null, talla: f.talla || null, color: f.color || null, tipo_producto_id: f.tipo_producto_id || null, presentacion: f.presentacion || null, tipo: f.tipo, maneja_lote: !!f.maneja_lote, maneja_caducidad: !!f.maneja_caducidad }
@@ -519,7 +524,15 @@ function EditorItem({ kind, fila, lev, sedes, categorias, tiposProducto = [], on
               <FormField label="Garantía (días)" type="number" min="0" value={f.garantia_dias ?? ''} onChange={e => set('garantia_dias', e.target.value)} />
             </div>
             <label style={{ fontSize: 13 }}><input type="checkbox" checked={!!f.requiere_seguimiento} onChange={e => set('requiere_seguimiento', e.target.checked)} /> Requiere seguimiento</label>
-            {f.requiere_seguimiento && <div className="grid3" style={{ marginTop: 6 }}><FormField label="Curaciones" type="number" min="0" value={f.curaciones} onChange={e => set('curaciones', e.target.value)} /><FormField label="Intervalo" value={f.intervalo} onChange={e => set('intervalo', e.target.value)} placeholder="diario" /><FormField label="Revisión (días mín–máx)" value={`${f.revision_dias_min ?? ''}${f.revision_dias_max ? '-' + f.revision_dias_max : ''}`} onChange={e => { const [a, b] = e.target.value.split('-'); set('revision_dias_min', a); set('revision_dias_max', b) }} /></div>}
+            {f.requiere_seguimiento && <div style={{ marginTop: 6 }}>
+              <div className="grid3">
+                <FormField label="Citas siguientes al cobrar" type="number" min="0" max={MAX_CITAS} value={f.seg_citas} onChange={e => set('seg_citas', e.target.value)} hint="Caja pide agendarlas. Vacío: no pide" />
+                <FormField label="Cada" type="number" min="1" value={f.seg_cada} onChange={e => set('seg_cada', e.target.value)} />
+                <FormField label="Periodo" as="select" value={f.seg_unidad} onChange={e => set('seg_unidad', e.target.value)} options={UNIDADES.map(([value, label]) => ({ value, label }))} />
+              </div>
+              <FormField label="Servicio de esas citas" as="select" placeholder="Este mismo servicio" value={f.seg_servicio} onChange={e => set('seg_servicio', e.target.value)} options={servCitas.filas.filter(s => s.id !== id && !/^ABIERTO-/.test(s.codigo ?? '')).map(s => ({ value: s.id, label: s.nombre }))} />
+              <label style={{ fontSize: 13, display: 'block', marginBottom: 8 }}><input type="checkbox" checked={!!f.seg_sin_costo} onChange={e => set('seg_sin_costo', e.target.checked)} /> Esas citas no se cobran (van incluidas en este servicio)</label>
+              <FormField label="Revisión (días mín–máx)" value={`${f.revision_dias_min ?? ''}${f.revision_dias_max ? '-' + f.revision_dias_max : ''}`} onChange={e => { const [a, b] = e.target.value.split('-'); set('revision_dias_min', a); set('revision_dias_max', b) }} /></div>}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 13, margin: '8px 0' }}>
               {[['requiere_consentimiento', 'Requiere consentimiento'], ['admite_videoconsulta', 'Admite videoconsulta'], ['admite_domicilio', 'Admite domicilio'], ['visible_portal', 'Visible en el portal'], ['precio_por_sede', 'Precio por sucursal'], ['es_curacion_incluida', 'Curación incluida ($0)'], ['valoracion_acreditable', 'Valoración acreditable'], ['admite_caracteristicas', 'Admite características (producto especial a la medida)']].map(([k, l]) =>
                 <label key={k}><input type="checkbox" checked={!!f[k]} onChange={e => set(k, e.target.checked)} /> {l}</label>)}

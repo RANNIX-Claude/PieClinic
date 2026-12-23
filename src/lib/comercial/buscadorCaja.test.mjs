@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buscarProductosCaja, preciosDeSede, textoExistencia, existenciasEnOtras, textoOtras } from './buscadorCaja.js'
+import { buscarProductosCaja, motivoSinPiezas, piezasPedidas, seOfreceAqui, preciosDeSede, textoExistencia, existenciasEnOtras, textoOtras } from './buscadorCaja.js'
 
 const P = [
   { id: 'r', nombre: 'RECIPIENTE CON TAPA PARA SILLA COMODO L35', sku: 'L50-UNI' },
@@ -15,6 +15,22 @@ test('dentro del mismo grupo, primero lo que hay en la sucursal; tener piezas no
   assert.deepEqual(ids('silla', p => ({ c: 2, r: 9 }[p.id] ?? 0)), ['c', 'a', 'b', 'r']))
 test('sin piezas aquí, va antes lo que hay en otra sucursal; lo que hay aquí sigue primero', () =>
   assert.deepEqual(buscarProductosCaja(P, 'silla', p => (p.id === 'b' ? 1 : 0), 8, p => (p.id === 'c' ? [{ sede: 'X', piezas: 2 }] : [])).filas.map(p => p.id), ['b', 'c', 'a', 'r']))
+test('solo lo de la sucursal: lo que aquí no hay no sale, pero se cuenta', () => {
+  const r = buscarProductosCaja(P, 'silla', p => ({ b: 1 }[p.id] ?? 0), 8, () => [], true)
+  assert.deepEqual([r.filas.map(p => p.id), r.total, r.fuera], [['b'], 1, 3])
+})
+test('sin dato de existencia no se esconde nada; lo que es sobre pedido siempre sale; los negativos no', () => {
+  assert.equal(buscarProductosCaja(P, 'silla', () => null, 8, () => [], true).fuera, 0)
+  assert.deepEqual([seOfreceAqui({ tipo: 'por_encargo' }, 0), seOfreceAqui({ tipo: 'venta' }, 0), seOfreceAqui({ tipo: 'venta' }, -1)], [true, false, false])
+})
+test('sin existencia no se vende: dice por qué y dónde hay; ni más piezas de las que hay', () => {
+  const p = { nombre: 'Silla', tipo: 'venta' }
+  assert.equal(motivoSinPiezas(p, 0, 1, [{ sede: 'Sendero', piezas: 2 }]), '«Silla»: no hay existencia en esta sucursal. Hay 2 en Sendero.')
+  assert.equal(motivoSinPiezas(p, 2, 3), '«Silla»: solo hay 2 pzas en esta sucursal.')
+  assert.deepEqual([motivoSinPiezas(p, 2, 2), motivoSinPiezas(p, null, 9), motivoSinPiezas({ ...p, tipo: 'por_encargo' }, 0), motivoSinPiezas(p, -3, 0)], [null, null, null, null])
+})
+test('piezas pedidas: suma renglones del mismo producto y no cuenta lo que ya traía la cuenta retomada', () =>
+  assert.deepEqual(piezasPedidas([{ tipo: 'producto', producto_id: 'a', cantidad: 2 }, { tipo: 'producto', producto_id: 'a', cantidad: '1' }, { tipo: 'producto', producto_id: 'b', cantidad: 3, previa: 2 }, { tipo: 'servicio', cantidad: 5 }]), { a: 3, b: 1 }))
 test('existencias en otras sucursales: sin la propia, sin ceros ni negativos, de más a menos', () => {
   const red = { sedes: [{ id: 1, nombre: 'Centenario (matriz)' }, { id: 2, nombre: 'Pie Clinic Pabellón del Valle' }, { id: 3, nombre: 'Pie Clinic Chalco Centro' }, { id: 4, nombre: 'Sendero' }],
     filas: [{ producto_id: 'a', sede_id: 1, existencia: 9 }, { producto_id: 'a', sede_id: 3, existencia: 1 }, { producto_id: 'a', sede_id: 2, existencia: '2' }, { producto_id: 'a', sede_id: 4, existencia: 1 }, { producto_id: 'b', sede_id: 2, existencia: -1 }] }

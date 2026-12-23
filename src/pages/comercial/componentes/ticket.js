@@ -1,5 +1,5 @@
 // Ticket imprimible de 80 mm (y corte de caja). Se arma como HTML y se imprime en una ventana aparte.
-import { moneda, fechaHora } from '../../../lib/formato'
+import { moneda, fechaHora, fechaLarga, hora } from '../../../lib/formato'
 import { anchoDeSede, cssAncho, nombreParaTicket } from '../../../lib/comercial/anchoTicket'
 import { espacioCorte } from '../../../lib/comercial/promocionesTicket'
 
@@ -25,7 +25,10 @@ const refPago = p => (p.referencia && ETQ_REF[p.metodo] ? `<div class="det">${ET
 /** Bloque de una promoción vigente (se imprime al pie, antes del QR). */
 const promoHtml = p => `<div class="promo">${/^data:image\/(png|jpeg|webp);base64,/.test(p.logo_data ?? '') ? `<img src="${esc(p.logo_data)}" alt="">` : ''}${p.subtitulo ? `<div class="b">${esc(p.subtitulo)}</div>` : ''}<div class="t">${esc(p.titulo)}</div>${p.texto ? `<div class="b">${esc(p.texto)}</div>` : ''}${p.codigo ? `<div class="cod">${esc(p.codigo)}</div>` : ''}<div class="sm">Vigente hasta ${esc(String(p.fecha_fin).slice(0, 10).split('-').reverse().join('/'))}</div></div>`
 
-export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, promos = [] }) {
+/** «Usted tiene las siguientes citas»: día, hora y servicio; la sucursal solo si no es la del ticket. */
+const citasHtml = (citas, sedeId) => (citas.length ? `<div class="c b">${citas.length === 1 ? 'USTED TIENE LA SIGUIENTE CITA' : 'USTED TIENE LAS SIGUIENTES CITAS'}</div>${citas.map(c => `<div class="b">${esc(fechaLarga(c.inicio).replace(/ de \d{4}$/, ''))} · ${esc(hora(c.inicio))} h</div><div class="det">${esc(c.servicio_nombre ?? '')}${c.sede_id && sedeId && c.sede_id !== sedeId ? ` · ${esc(c.sede_nombre ?? '')}` : ''}</div>`).join('')}<hr>` : '')
+
+export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, promos = [], citas = [] }) {
   const total = Number(venta.total)
   const pagoLinea = p => fila(`${ETQ_METODO[p.metodo] ?? p.metodo}${p.ultimos4 ? ` ****${p.ultimos4}` : ''}`, (p.metodo === 'anticipo' ? '-' : '') + moneda(p.metodo === 'efectivo' && p.efectivo_recibido ? p.efectivo_recibido : p.monto))
   const cuerpo = [
@@ -56,6 +59,7 @@ export function ticketHtml({ org, sede, venta, lineas, pagos, copia, logo, qr, p
     ...pagos.map(p => pagoLinea(p) + refPago(p)),
     ...pagos.filter(p => Number(p.cambio) > 0).map(p => fila('Cambio', moneda(p.cambio), true)),
     '<hr>',
+    citasHtml(citas, venta.sede_id ?? sede?.id),
     ...promos.map(promoHtml),
     qr ? `<img class="qr" src="${esc(qr)}" alt="QR del ticket">` : '',
     qr && sede?.ticket_qr_leyenda ? `<div class="c sm b">${esc(sede.ticket_qr_leyenda)}</div>` : '',

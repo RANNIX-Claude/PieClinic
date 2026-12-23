@@ -14,6 +14,13 @@ export async function cargarTicket(ventaId) {
   return { venta: v.data, lineas: l.data, pagos: p.data, error }
 }
 
+/** Próximas citas del cliente, para imprimirlas en su ticket. Si no se pueden leer, el ticket sale igual sin ellas. */
+async function proximasCitas(venta) {
+  if (!venta.paciente_id || venta.estado === 'cancelada') return []
+  const r = await leer('prp_agenda', { sedeCol: false, filtros: { paciente_id: venta.paciente_id, estado: ['por_confirmar', 'confirmada'], inicio: { gte: new Date().toISOString() } }, orden: { columna: 'inicio' }, limite: 6 }).catch(() => null)
+  return r?.error ? [] : r?.data ?? []
+}
+
 /** Imprime el ticket (con marca «COPIA n» si es reimpresión). Devuelve false si el navegador bloqueó la ventana. */
 export async function imprimirTicketDe(ventaId, { org, sede, copia } = {}) {
   const d = await cargarTicket(ventaId)
@@ -36,7 +43,7 @@ export async function imprimirTicketDe(ventaId, { org, sede, copia } = {}) {
   // El QR lleva a la URL que fijó el administrador para la sucursal; sin URL, al token de facturación (comportamiento anterior).
   const contenidoQr = urlDelQr(sedeTicket, d.venta) ?? (d.venta.qr_token ? String(d.venta.qr_token) : null)
   const qr = contenidoQr ? await QRCode.toDataURL(contenidoQr, { margin: 0, width: 240, errorCorrectionLevel: 'M' }).catch(() => null) : null
-  return imprimirHtml(ticketHtml({ org, sede: sedeTicket, venta: d.venta, lineas: d.lineas, pagos: d.pagos, copia, logo, qr, promos: impresas }))
+  return imprimirHtml(ticketHtml({ org, sede: sedeTicket, venta: d.venta, lineas: d.lineas, pagos: d.pagos, copia, logo, qr, promos: impresas, citas: await proximasCitas(d.venta) }))
 }
 
 /** Imprime el ticket de una devolución (o, con `soloMonedero`, el comprobante del abono al monedero) leyéndola por id de prp_devoluciones_ticket. */
