@@ -12,7 +12,6 @@ import { insertar, actualizar, borrar, rpc } from '../../../lib/api'
 import { moneda, fecha, fechaHora } from '../../../lib/formato'
 import { sugerirTraspaso } from '../../../lib/plataforma/compras'
 import PageHeader from '../../../components/ui/PageHeader'
-import KPICard from '../../../components/ui/KPICard'
 import DataTable from '../../../components/ui/DataTable'
 import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
@@ -37,7 +36,7 @@ import { imprimirHtml } from '../../comercial/componentes/ticket'
 import { anchoDeSede } from '../../../lib/comercial/anchoTicket'
 import { personasTraspaso, ticketTraspasoHtml } from '../../../lib/plataforma/ticketTraspaso'
 import { CODIGO_QR_TRASPASO } from './ValeTraspaso'
-import { VISTAS, filtrarVista } from '../../../lib/plataforma/traspasosRegistro'
+import { VISTAS, filtrarVista, metricasTraspasos } from '../../../lib/plataforma/traspasosRegistro'
 import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
 /** Nombres de quién pidió, quién envía y quién recibe (de la tabla traspasos + perfiles, que todos los de la clínica pueden leer). */
@@ -110,11 +109,6 @@ export default function Traspasos() {
     return m
   }, [lineasTodas.filas, mapaProd])
   const filas = useMemo(() => filtrarVista(t.filas, vista).filter(f => !mes || (f.created_at ?? '').startsWith(mes)).map(f => ({ ...f, estadoTxt: ESTADOS[f.estado] ?? f.estado, preparoTxt: nombresPrep[quienPrepara(f)] ?? '', articulosTxt: (articulosDe[f.id] ?? []).map(a => `${a.q} ${a.n} ${a.sku}`).join(' · ') })), [t.filas, mes, vista, articulosDe, nombresPrep])
-  const k = useMemo(() => ({
-    solic: t.filas.filter(f => f.estado === 'solicitado').length, aut: t.filas.filter(f => f.estado === 'autorizado').length, borr: t.filas.filter(f => f.estado === 'borrador').length, trans: t.filas.filter(f => f.estado === 'enviado').length,
-    dif: t.filas.filter(f => f.estado === 'recibido_con_diferencias').length, valorTrans: t.filas.filter(f => f.estado === 'enviado').reduce((s, f) => s + num(f.valor_total), 0),
-    unidadesTrans: t.filas.filter(f => f.estado === 'enviado').reduce((s, f) => s + num(f.unidades), 0),
-  }), [t.filas])
   const cols = columnasVisibles([
     { key: 'folio', label: 'Folio', render: f => <b>{f.folio}</b> },
     { key: 'created_at', label: 'Fecha de registro', render: f => (f.created_at ? fechaHora(f.created_at) : '—'), valor: f => f.created_at },
@@ -142,19 +136,42 @@ export default function Traspasos() {
       {autoriza && !vista && <MonitoreoTraspasos filas={t.filas} onAbrir={setDetalle} />}
       {!soloMias && (!vista || vista === 'surtir') && <PorSurtir traspasos={t.filas} onAbrir={setDetalle} />}
       {soloMias && <div className="card" style={{ marginBottom: 12, fontSize: 13 }}>Aquí ves <b>las solicitudes de traspaso que tú hiciste</b> y cada uno de sus movimientos (quién autorizó, quién empacó, quién lo lleva y cuándo llegó). Para pedir un producto: «Solicitar un producto», búscalo y escribe cuántas piezas necesitas.</div>}
-      <div className="grid-kpis" style={{ marginBottom: 14 }}>
-        <KPICard title="Por autorizar" value={k.solic} subtitle="la autoriza la supervisora o un propietario" icon={ShieldCheck} color="var(--accent2)" loading={t.cargando} />
-        <KPICard title="Autorizadas por surtir" value={k.aut} subtitle="la sucursal que tiene el producto lo empaca" icon={Inbox} loading={t.cargando} />
-        <KPICard title="Empacados por enviar" value={k.borr} icon={FileEdit} loading={t.cargando} />
-        <KPICard title="En tránsito" value={k.trans} subtitle={verCostos ? moneda(k.valorTrans) : `${qty(k.unidadesTrans)} unidades`} icon={Truck} color="var(--gold)" loading={t.cargando} />
-        <KPICard title="Con diferencias" value={k.dif} icon={AlertTriangle} color="var(--red)" subtitle="se aclaran en Traspasos › En conflicto" loading={t.cargando} onClick={() => nav('/traspasos/conflictos')} />
-        <KPICard title="Traspasos totales" value={t.filas.length} icon={Boxes} color="var(--green)" loading={t.cargando} />
-      </div>
       <DataTable columnas={cols} filas={filas} cargando={t.cargando} error={msgError(t.error)} exportarNombre="traspasos" placeholderBusqueda="Buscar folio…"
+        resumen={visibles => <MetricasTraspasos filas={visibles} vista={vista} cargando={t.cargando} verCostos={verCostos} onConflictos={() => nav('/traspasos/conflictos')} />}
         onFila={f => setDetalle(f.id)} acciones={<input type="month" value={mes} onChange={e => setMes(e.target.value)} aria-label="Mes" />}
         vacio={{ title: 'Sin traspasos', description: 'Crea un traspaso para mover producto de una sucursal a otra.' }} />
       {editor && <Editor id={editor.id} sedes={sedes} onClose={() => setEditor(null)} onVer={id => { setEditor(null); setDetalle(id) }} />}
       {detalle && <Detalle id={detalle} sedes={sedes} onClose={() => setDetalle(null)} onEliminado={() => t.refrescar?.()} onEditar={() => { const i = detalle; setDetalle(null); setEditor({ id: i }) }} />}
+    </div>
+  )
+}
+
+const METRICAS = {
+  solicitado: { label: 'Por autorizar', ayuda: 'Las autoriza la supervisora o un propietario', icon: ShieldCheck, color: 'var(--accent2)' },
+  autorizado: { label: 'Por surtir', ayuda: 'Autorizadas: la sucursal que tiene el producto lo empaca', icon: Inbox, color: 'var(--accent)' },
+  borrador: { label: 'Por enviar', ayuda: 'Ya empacados, falta enviarlos', icon: FileEdit, color: 'var(--accent)' },
+  enviado: { label: 'En tránsito', ayuda: 'Salieron del origen y aún no se reciben', icon: Truck, color: 'var(--gold)' },
+  recibido_con_diferencias: { label: 'Con diferencias', ayuda: 'Se aclaran en Traspasos › En conflicto (clic para ir)', icon: AlertTriangle, color: 'var(--red)' },
+  total: { label: 'Total', ayuda: 'Todos los traspasos que cumplen los filtros', icon: Boxes, color: 'var(--green)' },
+}
+
+/** Franja compacta de cifras, debajo de los filtros: cuenta solo los traspasos que cumplen lo filtrado. */
+function MetricasTraspasos({ filas, vista, cargando, verCostos, onConflictos }) {
+  return (
+    <div className="franja-metricas">
+      {metricasTraspasos(filas, vista).map(m => {
+        const { label, ayuda, icon: Icon, color } = METRICAS[m.clave]
+        const extra = m.clave === 'enviado' && !cargando && m.cantidad > 0 ? (verCostos ? moneda(m.valor) : `${qty(m.unidades)} unidades`) : null
+        const irA = m.clave === 'recibido_con_diferencias' ? onConflictos : undefined
+        const Caja = irA ? 'button' : 'div'
+        return (
+          <Caja key={m.clave} className="fm" title={ayuda} onClick={irA} {...(irA ? { type: 'button' } : {})}>
+            <Icon size={16} color={color} style={{ flexShrink: 0 }} />
+            <b>{cargando ? '…' : m.cantidad}</b>
+            <span>{label}{extra && <small>{extra}</small>}</span>
+          </Caja>
+        )
+      })}
     </div>
   )
 }

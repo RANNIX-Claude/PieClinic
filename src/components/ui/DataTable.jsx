@@ -19,6 +19,7 @@ import { puedeExportar } from '../../lib/exportarPermiso'
  *              junto: 'clave' (columnas seguidas con la misma clave comparten UNA celda, en dos columnas de datos; cada dato conserva
  *              su orden, su filtro y su columna al exportar), corto: etiqueta breve para esa celda,
  *              clase: clase CSS de su encabezado y sus celdas, soloExportar: true = no se ve en pantalla pero sale al exportar }]
+ * resumen(filasVisibles) → franja entre los filtros y la tabla, calculada con TODO lo filtrado (no solo la página). Solo modo cliente.
  * clase: clase CSS de la tabla. filaTotales(columna) → contenido de un renglón de totales fijo bajo los encabezados.
  *
  * MODO CLIENTE (por defecto): recibe todas las filas y ordena/filtra/pagina en el navegador (hasta unos miles).
@@ -35,7 +36,7 @@ const cmp = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : 
 
 export default function DataTable({
   columnas, filas = [], cargando, error, vacio, tamanoPagina = 25, buscador = true, placeholderBusqueda = 'Buscar…',
-  exportarNombre, onFila, filaKey = 'id', servidor, sinPaginacion, acciones, compacto, exportar = true, criterios, titulo, clase, filaTotales,
+  exportarNombre, onFila, filaKey = 'id', servidor, sinPaginacion, acciones, compacto, exportar = true, criterios, titulo, clase, filaTotales, resumen,
 }) {
   const [orden, setOrden] = useState(null)       // { key, dir }
   const [busqueda, setBusqueda] = useState('')
@@ -149,6 +150,7 @@ export default function DataTable({
           </div>
         </div>
       )}
+      {resumen && !servidor && !error && resumen(visibles)}
       {error ? (
         <EmptyState title="No se pudo cargar" description={typeof error === 'string' ? error : error.message} />
       ) : cargando ? (

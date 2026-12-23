@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { filtrarVista, partidasRegistro, conflictos, resumenTraspasos, VISTAS } from './traspasosRegistro.js'
+import { filtrarVista, partidasRegistro, conflictos, resumenTraspasos, metricasTraspasos, VISTAS } from './traspasosRegistro.js'
 
 const T = [
   { id: 't1', folio: 'CEN-TRA-000001', estado: 'recibido_con_diferencias', sede_origen: 'Centenario', sede_destino: 'Norte', solicitado_por: 'u1', solicitado_en: '2026-12-01T10:00:00Z', enviado_en: '2026-12-02T10:00:00Z', recibido_en: '2026-12-03T10:00:00Z' },
@@ -54,6 +54,19 @@ test('conflictos: solo partidas con faltante sin aclarar, agrupadas por traspaso
   assert.deepEqual(c[0].partidas.map(p => [p.producto, p.enviada, p.recibida, p.pendiente, p.motivo]), [['Rodillera T-M', 5, 3, 2, 'Faltante']])
   // ya aclarado (pendiente 0) → sale del conflicto
   assert.equal(conflictos(T, L.map(l => ({ ...l, pendiente_diferencia: 0 })), P).length, 0)
+})
+
+test('métricas de la franja: cuentan solo lo filtrado y, en una vista, solo sus etapas', () => {
+  const filas = [{ estado: 'enviado', unidades: 4, valor_total: '10.5' }, { estado: 'enviado', unidades: '3', valor_total: null }, { estado: 'solicitado', unidades: 1 }, { estado: 'cancelado' }]
+  const de = (fs, v) => Object.fromEntries(metricasTraspasos(fs, v).map(m => [m.clave, m]))
+  const todo = de(filas, null)
+  assert.deepEqual(Object.keys(todo), ['solicitado', 'autorizado', 'borrador', 'enviado', 'recibido_con_diferencias', 'total'])
+  assert.equal(todo.enviado.cantidad, 2); assert.equal(todo.enviado.unidades, 7); assert.equal(todo.enviado.valor, 10.5)
+  assert.equal(todo.solicitado.cantidad, 1); assert.equal(todo.autorizado.cantidad, 0); assert.equal(todo.total.cantidad, 4)
+  assert.equal(de(filas.slice(0, 1), null).total.cantidad, 1)
+  assert.deepEqual(Object.keys(de(filas, 'transito')), ['enviado', 'total'])
+  assert.deepEqual(Object.keys(de(filas, 'surtir')), ['autorizado', 'borrador', 'total'])
+  assert.ok(metricasTraspasos([], null).every(m => m.cantidad === 0))
 })
 
 test('resumen por etapa y piezas en conflicto', () => {

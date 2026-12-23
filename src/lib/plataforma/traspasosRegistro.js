@@ -80,6 +80,17 @@ export function conflictos(traspasos, lineas, productos = {}, hoy = Date.now()) 
   return [...grupos.values()].sort((a, b) => (b.dias ?? 0) - (a.dias ?? 0) || String(a.folio).localeCompare(String(b.folio)))
 }
 
+/**
+ * Cifras de la franja de Traspasos sobre las filas YA filtradas. En una vista del menú solo salen sus etapas
+ * (las demás darían siempre cero). «total» cuenta todo lo filtrado, también recibidos completos y cancelados.
+ */
+export function metricasTraspasos(filas, vista) {
+  const estados = VISTAS[vista]?.estados
+  const claves = ['solicitado', 'autorizado', 'borrador', 'enviado', 'recibido_con_diferencias'].filter(c => !estados || estados.includes(c))
+  const cifra = (clave, fs) => ({ clave, cantidad: fs.length, unidades: fs.reduce((s, f) => s + n(f.unidades), 0), valor: fs.reduce((s, f) => s + n(f.valor_total), 0) })
+  return [...claves.map(c => cifra(c, filas.filter(f => f.estado === c))), cifra('total', filas)]
+}
+
 /** Cifras de la sección: cuántos hay en cada etapa y cuántas piezas siguen en conflicto. */
 export function resumenTraspasos(traspasos, lineas = []) {
   const r = Object.fromEntries(ETAPAS.map(([k]) => [k, 0]))
