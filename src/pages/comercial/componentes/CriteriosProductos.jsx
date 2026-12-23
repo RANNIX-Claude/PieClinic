@@ -26,7 +26,7 @@ const etiquetaValor = (k, v, notas) => {
   return v
 }
 
-export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, alcance = 'en las sucursales que puedes ver', conProveedor, extras, notas, onVerNotas }) {
+export default function CriteriosProductos({ filas, filtradas, criterios, onCambio, ctx, sedeNombre, alcance = 'en las sucursales que puedes ver', conProveedor, extras, notas, onVerNotas, inventario }) {
   // Siempre sobre los criterios más recientes (el texto se aplica con retraso y no debe pisar una lista elegida mientras tanto).
   const actual = useRef(criterios)
   actual.current = criterios
@@ -74,7 +74,7 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
           <SlidersHorizontal size={13} style={{ verticalAlign: -2 }} /> {mas ? 'Menos criterios' : 'Más criterios'}
         </button>
         <button type="button" className="btn o sm" disabled={!chips.length} onClick={() => { setTexto(''); onCambio({ ...CRITERIOS_VACIOS }) }}
-          title="Quita todos los filtros y vuelve al catálogo completo">
+          title={`Quita todos los filtros y vuelve ${inventario ? 'al inventario' : 'al catálogo'} completo`}>
           <X size={13} style={{ verticalAlign: -2 }} /> Limpiar filtros{chips.length ? ` (${chips.length})` : ''}
         </button>
       </div>
@@ -82,9 +82,9 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
       {mas && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           <select value={criterios.estatus} onChange={e => set('estatus', e.target.value)} aria-label="Estatus">{OPC_ESTATUS.map(([v, l]) => <option key={v} value={v}>Estatus: {l}</option>)}</select>
-          <select value={criterios.existencia} onChange={e => set('existencia', e.target.value)} aria-label="Existencia">
+          {!inventario && <select value={criterios.existencia} onChange={e => set('existencia', e.target.value)} aria-label="Existencia">
             {OPC_EXISTENCIA.map(([v, l]) => <option key={v} value={v} disabled={v === 'sede' && !sedeNombre}>{v === 'sede' && sedeNombre ? `Con existencia en ${sedeNombre}` : l}</option>)}
-          </select>
+          </select>}
           <select value={criterios.precio} onChange={e => set('precio', e.target.value)} aria-label="Precio de lista">{OPC_PRECIO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select value={criterios.precioSede} onChange={e => set('precioSede', e.target.value)} aria-label="Precio por sucursal">{OPC_PRECIO_SEDE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <span style={{ fontSize: 13, color: 'var(--muted)' }}>Precio de venta</span>
@@ -94,9 +94,10 @@ export default function CriteriosProductos({ filas, filtradas, criterios, onCamb
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border, #eee)' }} aria-live="polite">
-        <Cifra titulo="Productos" valor={`${m.productos.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`} nota={`${pct(m.productos, total)} del catálogo`} color="var(--primary, #6d4bb3)" />
-        <Cifra titulo="Con existencia" valor={m.conExistencia.toLocaleString('es-MX')} nota={pct(m.conExistencia, m.productos)} color="var(--green)" />
-        <Cifra titulo="Sin existencia" valor={m.sinExistencia.toLocaleString('es-MX')} nota={pct(m.sinExistencia, m.productos)} color="var(--gold)" />
+        <Cifra titulo="Productos" valor={`${m.productos.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')}`} nota={`${pct(m.productos, total)} del ${inventario ? 'inventario' : 'catálogo'}`} color="var(--primary, #6d4bb3)" />
+        {/* En el inventario todo tiene piezas: solo se avisa de lo que quedó en negativo. */}
+        {!inventario && <Cifra titulo="Con existencia" valor={m.conExistencia.toLocaleString('es-MX')} nota={pct(m.conExistencia, m.productos)} color="var(--green)" />}
+        {(!inventario || m.sinExistencia > 0) && <Cifra titulo={inventario ? 'Existencia negativa' : 'Sin existencia'} valor={m.sinExistencia.toLocaleString('es-MX')} nota={pct(m.sinExistencia, m.productos)} color={inventario ? 'var(--red)' : 'var(--gold)'} />}
         <Cifra titulo="Piezas" valor={m.piezas.toLocaleString('es-MX')} nota={alcance} />
         <Cifra titulo="Sin precio de lista" valor={m.sinPrecio.toLocaleString('es-MX')} nota={pct(m.sinPrecio, m.productos)} color="var(--red)" />
         <Cifra titulo="Valor a precio de venta" valor={moneda(m.valorVenta)} nota="piezas × precio vigente" />

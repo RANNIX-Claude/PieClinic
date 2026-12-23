@@ -9,21 +9,28 @@ import { AvisoError } from './comun'
 const qty = v => Number(v ?? 0).toLocaleString('es-MX', { maximumFractionDigits: 2 })
 const corto = s => s.replace(/^pie clinic\s+/i, '')
 
-/** red = respuesta de inv_matriz_existencias: null (cargando) · { sedes, filas } · { error }. La pide el catálogo, que con ella también filtra y suma. */
-export default function MatrizSucursales({ red, productos, sedesPropias, invPropio, cargando, criterios, onAbrir }) {
+/** red = respuesta de inv_matriz_existencias: null (cargando) · { sedes, filas } · { error }. Con setPedir (consulta de inventario) agrega color, talla y
+ *  la columna «Solicitar» (pedir = { producto_id: cantidad }) y pone primero la sucursal activa. La pide el catálogo, que con ella también filtra y suma. */
+export default function MatrizSucursales({ red, productos, sedesPropias, invPropio, cargando, criterios, onAbrir, sedeActivaId, pedir, setPedir }) {
   const parcial = !!red?.error
   const conDatos = useMemo(() => new Set(invPropio.map(i => i.sede_id)), [invPropio])
-  const sedes = useMemo(() => (parcial ? sedesPropias.filter(s => conDatos.has(s.id)) : red?.sedes ?? []), [parcial, red, sedesPropias, conDatos])
+  const sedes = useMemo(() => {
+    const l = parcial ? sedesPropias.filter(s => conDatos.has(s.id)) : red?.sedes ?? []
+    return sedeActivaId ? [...l.filter(s => s.id === sedeActivaId), ...l.filter(s => s.id !== sedeActivaId)] : l
+  }, [parcial, red, sedesPropias, conDatos, sedeActivaId])
   const matriz = useMemo(() => matrizExistencias(sedes, parcial ? invPropio : red?.filas), [sedes, parcial, invPropio, red])
   const r = useMemo(() => renglonesMatriz(productos, sedes, matriz), [productos, sedes, matriz])
   const cols = useMemo(() => [
     { key: 'sku', label: 'SKU (ID)' }, { key: 'codigo_barras', label: 'Código de barras', render: p => p.codigo_barras ?? '—' },
     { key: 'nombre', label: 'Producto', anchoMin: 320 },
+    ...(setPedir ? [{ key: 'color', label: 'Color', junto: 'datos' }, { key: 'talla', label: 'Talla', junto: 'datos' },
+      { key: 'pedir', label: 'Solicitar', align: 'right', sortable: false, exportar: false, render: p => <input type="number" min="0" inputMode="numeric" placeholder="0" value={pedir[p.id] ?? ''} aria-label={`Piezas a solicitar de ${p.sku}`}
+        style={{ width: 70, textAlign: 'right', border: '1px solid var(--accent)', borderRadius: 8, padding: '5px 8px', background: 'var(--card, #fff)' }} onWheel={e => e.currentTarget.blur()} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onChange={e => { const v = e.target.value; setPedir(x => ({ ...x, [p.id]: v })) }} /> }] : []),
     // El total va antes que las sucursales: así se ve siempre y a su derecha queda cómo se reparte.
     { key: 'total', label: 'Total', align: 'right', valor: p => matriz.total[p.id] ?? 0, render: p => <b style={{ fontSize: 15 }}>{qty(matriz.total[p.id])}</b> },
     ...sedes.map(s => ({ key: `s_${s.id}`, label: corto(s.nombre), align: 'right', valor: p => matriz.porProducto[p.id]?.[s.id] ?? 0,
       render: p => { const v = matriz.porProducto[p.id]?.[s.id]; return v ? <b style={{ color: v < 0 ? 'var(--red)' : undefined }}>{qty(v)}</b> : <span style={{ color: 'var(--muted)' }}>—</span> } })),
-  ], [sedes, matriz])
+  ], [sedes, matriz, pedir, setPedir])
 
   return (<>
     {parcial && red.error.code === 'SIN_CONEXION' && <AvisoError error={red.error} />}

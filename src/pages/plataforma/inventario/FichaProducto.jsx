@@ -76,7 +76,7 @@ export default function FichaProducto({ producto: p, onClose, onEditar, onCambio
     <Modal open onClose={onClose} title={`${p.sku} · ${p.nombre}`} size="wide"
       footer={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%' }}>
         <button className="btn o" onClick={() => nav(`/productos/etiquetas?sku=${encodeURIComponent(p.sku)}`)}><Printer size={14} /> Imprimir etiqueta</button>
-        <button className="btn o" onClick={() => nav('/inventario/consulta')}><ArrowRightLeft size={14} /> Consultar y solicitar traspaso</button>
+        <button className="btn o" onClick={() => nav(`/inventario/consulta?vista=sucursales&buscar=${encodeURIComponent(p.sku ?? '')}`)}><ArrowRightLeft size={14} /> Consultar y solicitar traspaso</button>
         {verCostos && <button className="btn o" onClick={() => nav(`/inventario/producto/${p.id}`)}><FileText size={14} /> Expediente completo</button>}
         <span style={{ flex: 1 }} />
         {puedeEditar && <button className="btn o" onClick={() => onEditar?.(p)}><Pencil size={14} /> Editar</button>}

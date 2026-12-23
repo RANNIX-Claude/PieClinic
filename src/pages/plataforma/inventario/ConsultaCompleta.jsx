@@ -178,7 +178,7 @@ function FichaCompleta({ p, sedes, porSede, minimos, compra, provProd, nomProv, 
     <Modal open onClose={onClose} title={`${p.sku} · ${p.nombre}`} size="wide"
       footer={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%' }}>
         <button className="btn o" onClick={() => nav(`/productos/etiquetas?sku=${encodeURIComponent(p.sku)}`)}><Printer size={14} /> Etiqueta</button>
-        <button className="btn o" onClick={() => nav(`/inventario/consulta`)}><ArrowRightLeft size={14} /> Solicitar traspaso</button>
+        <button className="btn o" onClick={() => nav('/inventario/consulta?vista=sucursales')}><ArrowRightLeft size={14} /> Solicitar traspaso</button>
         <button className="btn o" onClick={() => nav(`/inventario/producto/${p.id}`)}><FileText size={14} /> Expediente completo</button>
         <span style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cerrar</button>
       </div>}>
