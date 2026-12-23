@@ -213,8 +213,8 @@ export default function Catalogo({ modo }) {
   // Cifras del catálogo: solo lo que tiene piezas en la sucursal elegida arriba (sin elegir, en las que puede ver; en «Por sucursal», en todo el grupo).
   const cifras = useMemo(() => {
     const m = deTodas || !sedeActivaId ? existencia : existenciaSede
-    return { existencia: p => m[p.id] ?? 0, lista: !inv.cargando && !inv.error, alcance: deTodas ? alcanceVista : alcanceExistencia(sedes, perfil?.sedes, sedeActiva?.nombre) }
-  }, [deTodas, sedeActivaId, existencia, existenciaSede, inv.cargando, !!inv.error, alcanceVista, sedes, perfil?.sedes, sedeActiva?.nombre]) // eslint-disable-line react-hooks/exhaustive-deps
+    return { existencia: p => m[p.id] ?? 0, lista: !prodBase.cargando && !inv.cargando && !inv.error, alcance: deTodas ? alcanceVista : alcanceExistencia(sedes, perfil?.sedes, sedeActiva?.nombre) }
+  }, [deTodas, sedeActivaId, existencia, existenciaSede, prodBase.cargando, inv.cargando, !!inv.error, alcanceVista, sedes, perfil?.sedes, sedeActiva?.nombre]) // eslint-disable-line react-hooks/exhaustive-deps
   const ultimoCambio = hp.filas.reduce((m, p) => (p.cambiado_en > m ? p.cambiado_en : m), '')
   const categorias = [...new Set(serv.filas.map(s => s.categoria))].sort()
 
