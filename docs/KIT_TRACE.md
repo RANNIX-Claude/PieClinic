@@ -1,10 +1,11 @@
-# Kit Trace: especificación completa (v2, 2026-12-24)
+# Kit Trace: especificación completa (v2.1, 2026-12-24)
 
 Documento maestro para que Claude Code construya, pruebe y entregue el módulo **Kit Trace** de Pie Clinic / Pie Firme, **con control de avance** (sección 15). Sustituye a la propuesta del 2026-12-17.
 
 - **Origen:** PDF «Kit Trace — Control de kits Pie Clinic» (RANNIX, dic-2026) más los dictados del dueño del 2026-12-18 al 2026-12-24 (entrega al podólogo, lealtad, supervisión semanal, cámaras, caja de 50 kits) y el caso real de Vanessa (sección 2).
-- **Fase 1 (ya construida en QA, migraciones 490–493, commit `e178177`):** esquema, ciclo de cinco estados, remisiones, recepción, uso, arqueo, renglón amarrado en Caja, tablero, cuatro alertas y costo. **No se rehace**; se extiende. Su detalle está en la sección 14.
+- **Fase 1 (ya construida en QA, migraciones 600–603, commit `e178177`):** esquema, ciclo de cinco estados, remisiones, recepción, uso, arqueo, renglón amarrado en Caja, tablero, cuatro alertas y costo. **No se rehace**; se extiende. Su detalle está en la sección 14.
 - **Fase 2 (esta especificación, por construir):** catálogo de servicios ordenado, etiqueta QR adhesiva, entrega al podólogo, visita abierta, programa de lealtad, supervisión semanal obligatoria, control de la caja de 50 kits, auditoría por cámara y caso real. Secciones 5 a 12.
+- **Alcance y acceso (decisión del dueño, 2026-12-24):** Kit Trace **no es un producto aparte**: es un módulo del sistema de Podólogos, en el **mismo repositorio y la misma base**. **Por ahora solo el Superadministrador (`es_rannix()`) accede a todo el proceso**; los demás roles quedan fuera hasta que el dueño los abra. La matriz por rol de la sección 4 está construida y dormida: se activa con `update piefirme.kit_config set solo_superadmin = false` (migración 604) y cambiando `SOLO_SUPER` en `src/routes/kit_trace.jsx` y `src/menu/kit_trace.js`.
 - Todo número, receta, precio, umbral y regla de puntos es **valor de ejemplo: «decidido por defecto, revisable»** hasta que el dueño confirme (sección 16).
 
 ---
@@ -14,7 +15,7 @@ Documento maestro para que Claude Code construya, pruebe y entregue el módulo *
 1. **Ambientes.** Solo QA: Supabase `cruvkwgziksavetxtrvk`, esquema `piefirme`. **No aplicar nada a desarrollo (`esximvxedczymlueyzfb`) ni a producción, ni subir a `main`, sin que Roberto lo confirme por escrito.** Desarrollo no recibe datos de prueba.
 2. **Secretos.** Nunca credenciales de producción en el código; `service_role` solo en servidor (funciones de Netlify). Nunca imprimir ni versionar `.env.local`. No compartir `docs/formatos_reales/`.
 3. **Escritura solo por RPC.** Las tablas `kit_*` y `lealtad_*` son de solo lectura por RLS; toda escritura pasa por funciones `security definer` que activan `app.kit_rpc='on'` (patrón de la fase 1). Los registros de lectura son **inmutables** (trigger).
-4. **Numeración de migraciones.** La fase 1 usa 490–493. Otras ramas ya usan 474–483, 520, 521, 530, 540–542. La fase 2 usa **550–559**; antes de crear una, verificar con `ls migraciones` que el número está libre.
+4. **Numeración de migraciones.** La fase 1 usa 600–603 y el candado de Superadministrador 604 (se renumeraron desde 490–493 porque `origin/main` ya trae 490–492, 494–508, 520–522, 530 y 560–565, y la rama de cámaras usa 540–542). La fase 2 usa **605–619**; antes de crear una, verificar con `ls migraciones` que el número está libre.
 5. **Pruebas primero.** Cada migración trae su prueba en `scripts/test-kit-trace-qa.mjs` (o archivo hermano), **transaccional con ROLLBACK siempre**. Una fase no se marca «hecha» si sus pruebas no pasan.
 6. **Una fase = un commit** con el mensaje `feat(kit-trace): fase 2.N <nombre>`, terminado con `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Sin `git push` ni `prod` sin confirmación.
 7. **Marca.** Todo entregable con marca usa el logo RANNIX 2026: `C:\Users\asus\OneDrive\work\rANNIX\logo\Logo_2026\rannix_logo_2026.png`. No usar el hexágono viejo.
@@ -63,6 +64,8 @@ Criterio de aceptación: con Kit Trace, esos 47 kits habrían quedado en estado 
 ---
 
 ## 4. Roles y permisos
+
+**Hoy: solo Superadministrador, para todo.** La tabla siguiente es la matriz **destino** (cuando se abra a más roles); ya está implementada en `kit_exigir` y se prueba con el candado abierto.
 
 | Rol | Puede | No puede |
 |---|---|---|
@@ -259,15 +262,15 @@ Cada pantalla: móvil primero (el podólogo y la supervisora escanean con celula
 
 ## 14. Fase 1: lo ya construido (no rehacer)
 
-Construido y probado en QA (migraciones 490–493, commit `e178177`, rama `feat/kit-trace`):
-- **490** esquema, folios, tokens, lecturas inmutables, RLS. **491** lotes, remisiones, recepción con firma, uso, arqueo, historial. **492** renglón amarrado en Caja; el descuento global lo respeta. **493** tablero, cuatro alertas, costo real, vistas `prp_kit_*`.
+Construido y probado en QA (migraciones 600–603, commit `e178177`, rama `feat/kit-trace`):
+- **600** esquema, folios, tokens, lecturas inmutables, RLS. **601** lotes, remisiones, recepción con firma, uso, arqueo, historial. **602** renglón amarrado en Caja; el descuento global lo respeta. **603** tablero, cuatro alertas, costo real, vistas `prp_kit_*`. **604** candado «solo Superadministrador» (`kit_config`).
 - RPC principales: `kit_tipo_guardar`, `kit_lote_revisar`, `kit_lote_generar`, `kit_etiquetas`, `kit_remision_abrir/escanear/quitar/enviar/cancelar`, `kit_recibir`, `kit_remision_cerrar_recepcion`, `kit_usar`, `kit_arqueo_abrir/escanear/cerrar/cancelar`, `kit_historial`, `kit_para_caja`, `kit_alertas_evaluar_ahora`, `kit_alertas_programadas`, `kit_tablero`, `kit_costo_servicio`.
 - Pruebas: `scripts/test-kit-trace-qa.mjs` (16, transaccional), `src/lib/plataforma/kitTrace.test.mjs` (14).
 - Cuatro alertas: usado sin cobro a la hora (umbral ejemplo 60 min); folio repetido; cobro sin kit (diario); diferencia de arqueo (semanal).
 - Pendiente de la fase 1: planificador activo de `auditoria-alertas-programadas`; envío real de push/WhatsApp/correo (simulado); kits en Caja sin internet (no se admiten).
 - Detalle: KPI «Kits usados» se corrigió para no contar doble.
 
-**Condición previa de la fase 2:** la rama `feat/kit-trace` se cortó de un `main` local que divergió de `origin/main`. Antes de abrir PR hay que rehacerla desde `origin/main` con solo el commit `e178177` y comprobar si las migraciones 474–481 (aplicadas en QA, no en `origin/main`) son dependencias de 490–493 (Q9).
+**Rama rehecha (2026-12-24):** `feat/kit-trace` se reconstruyó desde `origin/main`. Las migraciones 474–481 **no** son dependencia de Kit Trace (solo 470/471, ya en `main`). Aviso: **QA ya tiene aplicadas las versiones originales 490–493** (mismo contenido, otro número); las nuevas 600–603 son idempotentes, pero conviene confirmarlo antes de aplicarlas. En esta rehechura no se aplicó nada en QA, desarrollo ni producción.
 
 ---
 
@@ -277,15 +280,15 @@ Leyenda: ⬜ pendiente · 🟨 en curso · ✅ hecho y probado · ⛔ no hecho, 
 
 | Fase | Entrega | Migración | Prueba que debe pasar | Estado | Fecha | Commit | Evidencia |
 |---|---|---|---|---|---|---|---|
-| 1 | Ciclo de 5 estados, caja, tablero, alertas | 490–493 | 16 QA + 14 unit | ✅ | 2026-12-17 | `e178177` | corrida QA, navegador |
-| 2.0 | Rehacer rama desde `origin/main`, verificar dependencias 474–481 | — | `git log` limpio, build OK | ⬜ | | | |
-| 2.1 | Catálogo de servicios y precios | 550 | alta/edición/inactivo, precio congelado, lote rechazado si inactivo | ⬜ | | | |
-| 2.2 | Etiqueta térmica, reimpresión, destructible | 551 | reimpresión conserva token, registro con motivo | ⬜ | | | |
-| 2.3 | Entrega al podólogo y visita abierta | 552–553 | caso de 8.3 completo | ⬜ | | | |
-| 2.4 | Lealtad por teléfono y portal | 554–555 | caso de 9.5 completo | ⬜ | | | |
-| 2.5 | Supervisión semanal obligatoria | 556 | alertas a 7/14/30 días, impedimento de autosupervisión | ⬜ | | | |
-| 2.6 | Cámaras por cubículo ligadas a visita | 557 | cruce simulado ocupación vs kit | ⬜ | | | |
-| 2.7 | Control de la caja de 50 | 558 | caso de 12 completo, salto de folio | ⬜ | | | |
+| 1 | Ciclo de 5 estados, caja, tablero, alertas | 600–603 (antes 490–493) | 16 QA + 14 unit | ✅ | 2026-12-17 | `e178177` | corrida QA, navegador |
+| 2.0 | Rehacer rama desde `origin/main`, renumerar 490–493 → 600–603, candado Superadministrador | 600–604 | 17/17 QA, 689 unit, build | ✅ | 2026-12-24 | ver `git log` de `feat/kit-trace` | conflictos resueltos en permisos, registro y CajaCobro |
+| 2.1 | Catálogo de servicios y precios | 605 | alta/edición/inactivo, precio congelado, lote rechazado si inactivo | ⬜ | | | |
+| 2.2 | Etiqueta térmica, reimpresión, destructible | 606 | reimpresión conserva token, registro con motivo | ⬜ | | | |
+| 2.3 | Entrega al podólogo y visita abierta | 607–608 | caso de 8.3 completo | ⬜ | | | |
+| 2.4 | Lealtad por teléfono y portal | 609–610 | caso de 9.5 completo | ⬜ | | | |
+| 2.5 | Supervisión semanal obligatoria | 611 | alertas a 7/14/30 días, impedimento de autosupervisión | ⬜ | | | |
+| 2.6 | Cámaras por cubículo ligadas a visita | 612 | cruce simulado ocupación vs kit | ⬜ | | | |
+| 2.7 | Control de la caja de 50 | 613 | caso de 12 completo, salto de folio | ⬜ | | | |
 | 2.8 | Caso real (47 kits) como escenario de prueba | — | escenario produce usados sin cobro y casos | ⬜ | | | |
 | 2.9 | Documentos: REGLAS_NEGOCIO, MATRIZ_ROLES, DICCIONARIO_DATOS, MODELO_ESTADOS, METRICAS | — | revisión cruzada de nombres y estados | ⬜ | | | |
 | 3 | Aplicar a desarrollo / producción | — | **solo con confirmación escrita de Roberto** | ⛔ | | | |
@@ -308,9 +311,10 @@ Leyenda: ⬜ pendiente · 🟨 en curso · ✅ hecho y probado · ⛔ no hecho, 
 | Q6 | Material de etiqueta destructible (compra) | Solo se registra la bandera |
 | Q7 | Proveedor de cámaras, conteo en el borde, retención | Datos simulados |
 | Q8 | Equipo y cámaras reales, sucursal piloto | Piloto sin definir |
-| Q9 | Rama: rehacer desde `origin/main` con un commit, o subir con otro nombre | Pendiente de Roberto |
-| Q10 | Módulo aparte con mensualidad por sucursal | Sin precio en pantallas ni documentos |
+| Q9 | Rama | **Resuelta 2026-12-24:** rehecha desde `origin/main` |
+| Q10 | ¿Módulo aparte? | **Resuelta 2026-12-24:** no; es parte del sistema de Podólogos, mismo repositorio. Sin precio en pantallas ni documentos |
 | Q11 | Aviso de privacidad redactado por abogado | Texto borrador marcado «no válido legalmente» |
+| Q13 | ¿Cuándo se abre a otros roles? | Solo Superadministrador |
 | Q12 | Tolerancia de salto de folio y vigencia de puntos | 5 folios; sin vencimiento |
 
 ---

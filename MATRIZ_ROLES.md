@@ -192,7 +192,8 @@ Límite conocido: algunas funciones antiguas (conteos y servicios de auditoría)
 
 Capacidad `comunicacion.usar` para administrador, podólogo, operario, encargado, supervisor e inventarista. Grupos: administrador, supervisor y encargado. Canales y mensajes a toda la clínica o a un puesto: solo administrador. Mensajes a una sucursal completa: administrador, y supervisor o encargado en las suyas. Estado de una pantalla con falla: administrador o quien la reportó. Un chat directo solo lo leen sus dos participantes. Detalle en `docs/COMUNICACION.md`.
 
-## Kit Trace (migraciones 490–493, decidido por defecto, revisable)
+## Kit Trace (migraciones 600–604, decidido por defecto, revisable)
+**Hoy solo el Superadministrador accede a todo Kit Trace** (candado `kit_config.solo_superadmin`, migración 604; decisión del dueño 2026-12-24). La tabla es la matriz destino, ya implementada y dormida.
 | Acción | Admin | Supervisor | Encargado | Operario | Podólogo |
 |---|---|---|---|---|---|
 | Tipos de kit y recetas | ✔ | — | — | — | — |

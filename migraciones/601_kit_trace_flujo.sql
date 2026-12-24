@@ -1,4 +1,4 @@
--- 491 · KIT TRACE (2/4) · FLUJO: tipos y receta, armado de lote con descuento de insumos, etiquetas, envío con remisión automática,
+-- 601 · KIT TRACE (2/4) · FLUJO: tipos y receta, armado de lote con descuento de insumos, etiquetas, envío con remisión automática,
 -- recepción por escaneo con firma, uso en el cubículo (una sola vez) y arqueo por folio de la supervisora.
 --   · Toda lectura del QR queda en kit_lectura con usuario y hora del servidor, aceptada o RECHAZADA. Por eso las RPC de escaneo NO lanzan error ante
 --     un kit inválido: devuelven {ok:false, motivo, mensaje} y dejan el registro (un error desharía la lectura rechazada).
@@ -8,7 +8,7 @@
 --   configurar tipos ........ administrador          armar / enviar ..... administrador, supervisor, encargado, operario (de la sede)
 --   recibir ................. todos los de la sucursal (también podólogo)   usar en cubículo ... administrador, encargado, podólogo
 --   llevar a caja ........... administrador, encargado, operario           arqueo ............. administrador, supervisor
--- Depende de: 490, 200 (ctl_*), 212 (ctl_abrir_caso), 230 (ctl_consumo_esperado), 245 (ctl_alerta_nueva), 471 (patrón del personal que recibe).
+-- Depende de: 600, 200 (ctl_*), 212 (ctl_abrir_caso), 230 (ctl_consumo_esperado), 245 (ctl_alerta_nueva), 471 (patrón del personal que recibe).
 set search_path = piefirme, piefirme_app, extensions;
 
 -- ───────────────────────────── utilerías internas ─────────────────────────────

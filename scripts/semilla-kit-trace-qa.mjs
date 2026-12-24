@@ -1,4 +1,4 @@
-// Semilla de KIT TRACE para QA (migraciones 490–493). IDEMPOTENTE: si el tipo de kit «EXT» ya existe no hace nada.
+// Semilla de KIT TRACE para QA (migraciones 600–603). IDEMPOTENTE: si el tipo de kit «EXT» ya existe no hace nada.
 //   node scripts/semilla-kit-trace-qa.mjs [--ambiente=qa]       (solo QA; desarrollo y producción se rechazan)
 // Deja listo para probar en el navegador: insumos clínicos de ejemplo con existencia en Centenario, la receta (consumo esperado) de «Extracción de uña» y «Quiropodia»,
 // y dos tipos de kit (EXT, QRP). Las recetas, costos y precios son VALORES DE EJEMPLO: «decidido por defecto, revisable» (REGLAS_NEGOCIO.md · Kit Trace).

@@ -1,4 +1,4 @@
--- 492 · KIT TRACE (3/4) · CAJA: el renglón del servicio entra por el QR del kit, con servicio y precio amarrados.
+-- 602 · KIT TRACE (3/4) · CAJA: el renglón del servicio entra por el QR del kit, con servicio y precio amarrados.
 --   · venta_lineas gana kit_id. Un renglón con kit lo arma el SERVIDOR: servicio = el del tipo de kit, cantidad 1, precio de catálogo (o el pactado en la cita),
 --     sin descuento. Después no se edita ni se cambia por otro servicio (trigger t_0_kit, corre antes que t_venta_linea_bi).
 --   · Solo entra un kit «usado» en el cubículo de la misma sucursal y que no esté ya en otro ticket. Quitar el renglón antes de cobrar lo libera (queda registrado).
@@ -6,7 +6,7 @@
 --   · El descuento global del ticket ya no se reparte sobre el renglón del kit (decidido por defecto, revisable).
 --   · Caja escanea con kit_para_caja: valida, registra la lectura y devuelve folio, servicio y precio. Un kit ya cobrado = «folio repetido».
 -- Caja sin conexión: un kit no entra en modo offline (la validación es del servidor).
--- Depende de: 026, 290–291 (precio no editable, descuento global), 490, 491.
+-- Depende de: 026, 290–291 (precio no editable, descuento global), 600, 601.
 set search_path = piefirme, piefirme_app, extensions;
 
 alter table piefirme.venta_lineas add column if not exists kit_id uuid references piefirme.kit(id);
@@ -160,7 +160,7 @@ begin
     select nombre into v_motivo from piefirme.ctl_motivo where id = p_motivo_id and organizacion_id = v.organizacion_id and tipo = 'descuento' and activo;
     if not found then raise exception 'el motivo de descuento no está en el catálogo vigente' using errcode = 'PF400'; end if;
   end if;
-  -- Kit Trace (492): el renglón que entró por el QR de un kit no lleva descuento; el global se reparte entre los demás renglones
+  -- Kit Trace (602): el renglón que entró por el QR de un kit no lleva descuento; el global se reparte entre los demás renglones
   select coalesce(sum(importe_bruto), 0), count(*) into v_bruto, v_n from piefirme.venta_lineas where venta_id = p_venta and kit_id is null;
   if v_n = 0 or v_bruto = 0 then raise exception 'no hay importe sobre el cual descontar (el renglón de un kit no lleva descuento)' using errcode = 'PF409'; end if;
   v_resto := case when p_tipo = 'monto' then least(p_valor, v_bruto) else 0 end;

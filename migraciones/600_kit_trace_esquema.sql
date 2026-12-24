@@ -1,4 +1,4 @@
--- 490 · KIT TRACE (1/4) · ESQUEMA: kits individuales con folio y token QR, lotes armados con receta, remisiones, lecturas y arqueos por folio.
+-- 600 · KIT TRACE (1/4) · ESQUEMA: kits individuales con folio y token QR, lotes armados con receta, remisiones, lecturas y arqueos por folio.
 -- Fuente: docs/KIT_TRACE.md (propuesta RANNIX dic-2026). Ataca el robo «por servicios» de Pie Clinic: se abre el kit de una extracción y se cobra una
 -- curación, el servicio se cobra por fuera sin nota, o el kit desaparece del anaquel.
 --   · kit_tipo: qué servicio consume el kit (uno por servicio). La RECETA no es tabla nueva: es ctl_consumo_esperado de ese servicio (Auditoría F5.5).
@@ -9,7 +9,7 @@
 --   · kit_lectura: TODA lectura del QR, aceptada o rechazada, con usuario y hora del servidor (solo inserción).
 --   · kit_arqueo / kit_arqueo_kit: arqueo sorpresa por folio de la supervisora (solo administrador y supervisor).
 --   · movimientos_inventario gana el tipo 'armado_kit' (salida de insumos al armar). No cuenta como consumo de la sucursal en el cuadre F3.4.
--- Todo se escribe por RPC SECURITY DEFINER (491–493): la app solo tiene SELECT y el RLS filtra por organización, rol y sucursal.
+-- Todo se escribe por RPC SECURITY DEFINER (601–603): la app solo tiene SELECT y el RLS filtra por organización, rol y sucursal.
 -- Depende de: 001, 020, 026, 040, 200, 230 (ctl_consumo_esperado.activo), 281 (ctl_o_salidas_insumo), 350–351 (roles operario/encargado).
 set search_path = piefirme, piefirme_app, extensions;
 

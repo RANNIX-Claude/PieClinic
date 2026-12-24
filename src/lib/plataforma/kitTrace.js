@@ -1,4 +1,4 @@
-// KIT TRACE (migraciones 490–493): lógica pura del frontend. La autoridad real es la base (RPC piefirme.kit_* y RLS); esto solo
+// KIT TRACE (migraciones 600–603): lógica pura del frontend. La autoridad real es la base (RPC piefirme.kit_* y RLS); esto solo
 // lee el código escaneado, nombra los estados, calcula lo que se ve antes de llamar a la base y resume remisiones, arqueos y el tablero.
 // Todo es determinista y sin red: se prueba con `node --test src/lib`.
 

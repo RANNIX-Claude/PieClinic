@@ -35,7 +35,7 @@ export default async req => {
   const ctx = { url, service }
   const evaluacion = await rpcServicio(ctx, 'ctl_alertas_programadas', { p_org: null, p_ahora: ahora })
   if (!evaluacion.ok) return json(502, { error: evaluacion.error })
-  // Kit Trace (migración 493): usado sin cobro (hora), cobro sin kit (día) y diferencia de arqueo (semana). Cada hecho genera UNA alerta (se deduplica por referencia),
+  // Kit Trace (migración 603): usado sin cobro (hora), cobro sin kit (día) y diferencia de arqueo (semana). Cada hecho genera UNA alerta (se deduplica por referencia),
   // así que evaluar 'todas' en cada pasada es seguro. Un fallo aquí no tira las alertas de Auditoría: se informa aparte.
   const kitQue = ['hora', 'dia', 'semana', 'todas'].includes(b.kit) ? b.kit : 'todas'
   const kit = await rpcServicio(ctx, 'kit_alertas_programadas', { p_org: null, p_ahora: ahora, p_que: kitQue })

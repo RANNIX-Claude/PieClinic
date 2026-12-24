@@ -1,5 +1,5 @@
 // KIT TRACE · piezas comunes de las pantallas: sucursal de trabajo, campo de escaneo (lector USB/teclado o cámara), etiqueta de estado,
-// resultado del último escaneo y una carga de datos sencilla. Toda la operación se hace con RPC piefirme.kit_* (migraciones 490–493).
+// resultado del último escaneo y una carga de datos sencilla. Toda la operación se hace con RPC piefirme.kit_* (migraciones 600–604).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Camera, CameraOff, ScanLine, CheckCircle2, XCircle } from 'lucide-react'

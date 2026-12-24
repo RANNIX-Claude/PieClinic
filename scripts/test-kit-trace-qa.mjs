@@ -1,6 +1,6 @@
-// Pruebas de KIT TRACE (migraciones 490–493) contra la base QA.   node --test scripts/test-kit-trace-qa.mjs   [--con-migraciones]
+// Pruebas de KIT TRACE (migraciones 600–603) contra la base QA.   node --test scripts/test-kit-trace-qa.mjs   [--con-migraciones]
 //
-// UNA transacción que SIEMPRE se deshace (no deja kits, folios, ventas, casos ni alertas). Con --con-migraciones aplica primero 490–493 DENTRO de la
+// UNA transacción que SIEMPRE se deshace (no deja kits, folios, ventas, casos ni alertas). Con --con-migraciones aplica primero 600–603 DENTRO de la
 // transacción (sirve para probar antes de aplicar de verdad). Se siembra como dueño de la base y se actúa «como» cada cuenta de prueba
 // (SET LOCAL ROLE authenticated + claims JWT). Sucursales, servicio e insumos nuevos, creados dentro de la transacción.
 // Recorrido: receta y tipo de kit → lote de 10 con descuento de insumos y aviso de insuficiente → etiquetas → envío por escaneo (remisión sola) →
@@ -16,7 +16,7 @@ import crypto from "node:crypto";
 import { ROOT, ambiente, conectar } from "./lib/env.mjs";
 
 const CON_MIGRACIONES = process.argv.includes("--con-migraciones") || process.env.KIT_CON_MIGRACIONES === "1";
-const MIGRACIONES = ["490_kit_trace_esquema.sql", "491_kit_trace_flujo.sql", "492_kit_trace_caja.sql", "493_kit_trace_tablero_alertas.sql"];
+const MIGRACIONES = ["600_kit_trace_esquema.sql", "601_kit_trace_flujo.sql", "602_kit_trace_caja.sql", "603_kit_trace_tablero_alertas.sql", "604_kit_trace_solo_superadmin.sql"];
 const ORG = "00000000-0000-0000-0000-00000000c0de";
 const CORREOS = ["m@g.com", "s@g.com", "e@g.com", "r@g.com", "p@g.com"];
 const c = await conectar(ambiente("qa"));
@@ -51,6 +51,12 @@ before(async () => {
   await c.query("begin");
   await c.query("set local statement_timeout = '15min'");
   if (CON_MIGRACIONES) for (const m of MIGRACIONES) await c.query(fs.readFileSync(path.join(ROOT, "migraciones", m), "utf8"));
+  // La semilla de QA (semilla-kit-trace-qa.mjs) deja tipos de ejemplo con los mismos códigos: dentro de esta transacción (que se deshace) se apartan.
+  await c.query("select set_config('app.kit_rpc', 'on', true)");
+  await c.query("update piefirme.kit_tipo set codigo = upper(translate(substr(md5(id::text), 1, 5), '0123456789', 'GHIJKLMNOP')) where organizacion_id = $1", [ORG]);
+  await c.query("select set_config('app.kit_rpc', '', true)");
+  // 604: por defecto solo el Superadministrador; las pruebas de la matriz por rol corren con el candado abierto y una prueba final lo cierra.
+  await c.query("insert into piefirme.kit_config (organizacion_id, solo_superadmin) values ($1, false) on conflict (organizacion_id) do update set solo_superadmin = false", [ORG]);
   for (const r of (await c.query("select email, id from piefirme.perfiles where email = any($1)", [CORREOS])).rows) ids[r.email] = r.id;
   for (const e of CORREOS) assert.ok(ids[e], `falta la cuenta de prueba ${e}: corre scripts/qa-usuarios-prueba.mjs qa`);
   const sede = async (clave) => (await uno("insert into piefirme.sedes (organizacion_id, clave, nombre) values ($1, $2, $3) returning id", [ORG, clave, `Prueba Kit ${clave}`])).id;
@@ -60,7 +66,7 @@ before(async () => {
   X.serv2 = (await uno("insert into piefirme.servicios (organizacion_id, codigo, nombre, categoria, tipo_precio, iva_tipo) values ($1, 'KT-CUR', 'Curación prueba Kit', 'Ungueal', 'fijo', 'exento') returning id", [ORG])).id;
   await c.query("insert into piefirme.precios (organizacion_id, item_tipo, servicio_id, precio, vigente_desde) values ($1, 'servicio', $2, 800, current_date - 30), ($1, 'servicio', $3, 300, current_date - 30)", [ORG, X.serv, X.serv2]);
   const insumo = async (sku, nombre) => (await uno("insert into piefirme.productos (organizacion_id, sku, nombre, tipo) values ($1, $2, $3, 'insumo_clinico') returning id", [ORG, sku, nombre])).id;
-  X.gasa = await insumo("KT-GASA", "Gasa estéril prueba"); X.hoja = await insumo("KT-HOJA", "Hoja de bisturí prueba");
+  X.gasa = await insumo("KTT-GASA", "Gasa estéril prueba"); X.hoja = await insumo("KTT-HOJA", "Hoja de bisturí prueba");
   await c.query("insert into piefirme.movimientos_inventario (organizacion_id, sede_id, producto_id, tipo, cantidad, costo_unitario) values ($1, $2, $3, 'compra', 50, 10), ($1, $2, $4, 'compra', 50, 5)", [ORG, S.CEN, X.gasa, X.hoja]);
   X.turno = (await uno("insert into piefirme.turnos_caja (organizacion_id, sede_id, caja, cajero_id, fondo_inicial) values ($1, $2, 'Caja 1', $3, 0) returning id", [ORG, S.SUC, ids["r@g.com"]])).id;
   X.paciente = (await uno("select id from piefirme.pacientes where organizacion_id = $1 order by created_at limit 1", [ORG])).id;
@@ -354,4 +360,16 @@ test("tablero del dueño y costo real del servicio", async () => {
   const ext = cs.res.tipos.find((x) => x.codigo === "EXT");
   assert.ok(ext.kits_cobrados >= 1); assert.equal(Number(ext.costo_promedio), 25); assert.equal(Number(ext.costo_receta_hoy), 25);
   assert.ok(cs.res.lotes.some((l) => Number(l.costo_kit) === 25 && l.receta.length === 2));
+});
+
+test("604 · con el candado cerrado (por defecto) ni el administrador opera Kit Trace; solo es_rannix", async () => {
+  await owner();
+  await c.query("update piefirme.kit_config set solo_superadmin = true where organizacion_id = $1", [ORG]);
+  const adm = await rpc("m@g.com", "kit_historial", [X.paciente]);
+  assert.equal(adm.ok, false, "el administrador queda fuera mientras solo_superadmin = true"); assert.equal(adm.code, "PF403");
+  const pod = await rpc("p@g.com", "kit_historial", [X.paciente]);
+  assert.equal(pod.ok, false); assert.equal(pod.code, "PF403");
+  await owner();
+  const d = await uno("select solo_superadmin from piefirme.kit_config where organizacion_id = $1", [ORG]);
+  assert.equal(d.solo_superadmin, true);
 });

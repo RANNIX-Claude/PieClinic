@@ -1,4 +1,4 @@
--- 493 · KIT TRACE (4/4) · TABLERO DEL DUEÑO, CUATRO ALERTAS, COSTO REAL DEL SERVICIO Y VISTAS DE LECTURA.
+-- 603 · KIT TRACE (4/4) · TABLERO DEL DUEÑO, CUATRO ALERTAS, COSTO REAL DEL SERVICIO Y VISTAS DE LECTURA.
 --   · Alertas en el catálogo de Auditoría (ctl_alerta_catalogo → regla, destinatarios, techo diario y envíos SIMULADOS de la Etapa 6):
 --       kit_usado_sin_cobro (cada hora) · kit_folio_repetido (al momento, desde kit_usar y kit_para_caja) · kit_cobro_sin_kit (cada día) · kit_diferencia_arqueo (cada semana).
 --   · Parámetro con tope: kit_sin_cobro_min (minutos de un kit usado sin cobrar antes de avisar; 60 por omisión, decidido por defecto, revisable).
@@ -6,7 +6,7 @@
 --   · kit_tablero: por sucursal y periodo, kits enviados, recibidos, usados, cobrados, usados sin cobro, sin localizar, en anaquel, cobros sin kit y pesos en riesgo.
 --   · kit_costo_servicio: costo real por tipo de kit a partir de la receta congelada de cada lote, contra lo cobrado.
 --   · Vistas prp_kit_* (security_invoker): ninguna trae el token ni costos.
--- Depende de: 240/245 (alertas), 241 (ctl_log_consulta, ctl_zona), 490–492.
+-- Depende de: 240/245 (alertas), 241 (ctl_log_consulta, ctl_zona), 600–602.
 set search_path = piefirme, piefirme_app, extensions;
 
 -- ───────────────────────────── parámetro y catálogo de alertas ─────────────────────────────
