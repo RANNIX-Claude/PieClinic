@@ -26,7 +26,7 @@ await db.exec(`
 `);
 const correr = async (f) => db.exec(fs.readFileSync(path.join(dir, f), "utf8").replace(/create extension[^;]*;/gi, ""));
 let omitidas = 0;
-const NUEVAS = ["612_precio_compra_referencia.sql"];
+const NUEVAS = ["612_precio_compra_referencia.sql", "613_productos_compra_una_llamada.sql"];
 for (const f of archivos.filter((x) => !NUEVAS.includes(x))) { try { await correr(f); } catch { await db.exec("rollback").catch(() => {}); omitidas++; } }
 if (omitidas) console.log(`(${omitidas} migraciones de otros módulos no aplican en PGlite y se omiten)`);
 
@@ -82,5 +82,12 @@ ok(pv.length === 3 && pv.filter((x) => x.comprado).length === 2, "por proveedor:
 ok(new Set(pv.map((x) => x.id)).size === pv.length, "un renglón por proveedor y producto");
 ok(!(await de(X(10), ENC)) && !(await q(ENC, "select 1 from piefirme.prp_proveedor_productos_compra")).length, "la encargada no ve costos");
 ok(!(await de(X(10), AJENO)), "otra organización no ve nada");
+const rpc = async (u, solo = false) => (await q(u, "select piefirme.compras_productos($1) r", [solo]))[0].r;
+const todo = await rpc(ADM), min = await rpc(ADM, true);
+ok(todo.productos.length === (await q(ADM, "select 1 from piefirme.prp_productos_compra")).length && todo.pares.length === (await q(ADM, "select 1 from piefirme.prp_proveedor_productos_compra")).length, "613: la llamada única trae lo mismo que las vistas");
+ok(Number(min.productos.find((x) => x.id === X(11))?.precio_compra) === 120 && !min.pares, "613: versión corta con el precio de referencia");
+ok(!!(await falla(ENC, "select piefirme.compras_productos()")), "613: la encargada no puede");
+const aj = await q(AJENO, "select piefirme.compras_productos() r").catch(() => null);
+ok(!aj || !aj[0].r.productos.some((x) => x.id === X(10)), "613: otra organización no ve estos productos");
 console.log(fallos ? `\n${fallos} falla(s)` : "\nTodo bien");
 process.exit(fallos ? 1 : 0);

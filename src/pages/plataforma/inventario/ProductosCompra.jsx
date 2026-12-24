@@ -16,7 +16,8 @@ import EmptyState from '../../../components/ui/EmptyState'
 import FotoMini from '../../../components/ui/FotoMini'
 import Analitica from '../../../components/ui/Analitica'
 import VistasConmutador from '../../../components/ui/VistasConmutador'
-import { useLectura, msgError, num, qty, CATEGORIAS_PROVEEDOR } from './comun'
+import { useProductosCompra } from '../../../lib/plataforma/useProductosCompra'
+import { msgError, num, qty, CATEGORIAS_PROVEEDOR } from './comun'
 
 const VER = [['comprados', 'Los que compramos'], ['comprados_sin', 'Los que compramos, sin precio de factura'], ['existencia', 'Con existencia'], ['existencia_sin', 'Con existencia, sin precio de compra'], ['todos', 'Todo el catálogo']]
 const TOPE = 120
@@ -37,9 +38,8 @@ export default function ProductosCompra() {
   const tab = sp.get('tab') ?? inicial, vista = sp.get('vista') ?? 'grid', ver = sp.get('ver') ?? 'comprados', proveedor = sp.get('proveedor') ?? ''
   const poner = o => setSp(x => { const y = new URLSearchParams(x); for (const [k, v] of Object.entries(o)) { if (v) y.set(k, v); else y.delete(k) } return y }, { replace: true })
 
-  const prods = useLectura('productos-compra', 'prp_productos_compra', { sedeCol: false, orden: { columna: 'id' }, limite: 20000 }, puede)
-  const pares = useLectura('proveedor-productos-compra', 'prp_proveedor_productos_compra', { sedeCol: false, orden: { columna: 'id' }, limite: 30000 }, puede)
-  const cargando = prods.cargando || pares.cargando, error = prods.error || pares.error
+  const { productos, pares: filasPares, cargando, error } = useProductosCompra({}, puede)
+  const prods = { filas: productos, cargando, error }, pares = { filas: filasPares, cargando, error }
 
   const cob = useMemo(() => cobertura(prods.filas), [prods.filas])
   const provs = useMemo(() => porProveedor(pares.filas), [pares.filas])
@@ -77,10 +77,10 @@ export default function ProductosCompra() {
         subtitulo="Del catálogo de cada proveedor, lo que compramos de verdad y a qué precio. El precio de compra se toma solo de la factura más reciente." />
       {error && <div className="card" style={{ color: 'var(--red)', marginBottom: 10 }}>{msgError(error)}</div>}
       <div className="grid-kpis" style={{ marginBottom: 12 }}>
-        <KPICard title="Productos distintos que compramos" value={comp.total} icon={ShoppingCart} subtitle={`de ${cob[2].total.toLocaleString('es-MX')} en el catálogo`} loading={cargando} />
-        <KPICard title="De ellos, con precio de factura" value={comp.factura} icon={BadgeDollarSign} color="var(--green)" subtitle={comp.total ? pct((comp.factura / comp.total) * 100) : undefined} loading={cargando} />
-        <KPICard title="Comprados sin precio de factura" value={comp.total - comp.factura} icon={AlertCircle} color={comp.total - comp.factura ? 'var(--red)' : 'var(--green)'} loading={cargando} />
-        <KPICard title="Con existencia y sin precio de compra" value={exist.sin} icon={Boxes} color={exist.sin ? 'var(--gold)' : 'var(--green)'} subtitle={`de ${exist.total.toLocaleString('es-MX')} con existencia`} loading={cargando} />
+        <KPICard title="Productos distintos que compramos" value={comp.total} icon={ShoppingCart} subtitle={`de ${cob[2].total.toLocaleString('es-MX')} en el catálogo`} loading={cargando || !!error} />
+        <KPICard title="De ellos, con precio de factura" value={comp.factura} icon={BadgeDollarSign} color="var(--green)" subtitle={comp.total ? pct((comp.factura / comp.total) * 100) : undefined} loading={cargando || !!error} />
+        <KPICard title="Comprados sin precio de factura" value={comp.total - comp.factura} icon={AlertCircle} color={comp.total - comp.factura ? 'var(--red)' : 'var(--green)'} loading={cargando || !!error} />
+        <KPICard title="Con existencia y sin precio de compra" value={exist.sin} icon={Boxes} color={exist.sin ? 'var(--gold)' : 'var(--green)'} subtitle={`de ${exist.total.toLocaleString('es-MX')} con existencia`} loading={cargando || !!error} />
       </div>
       <Tabs value={tab} onChange={t => poner({ tab: t === inicial ? '' : t })} items={[{ id: 'productos', label: 'Productos' }, { id: 'proveedores', label: 'Por proveedor' }, { id: 'resumen', label: 'Cuántos tienen precio' }]} />
       {tab === 'resumen' && <DataTable buscador={false} cargando={cargando} filas={cob} exportarNombre="cobertura_precio_compra"

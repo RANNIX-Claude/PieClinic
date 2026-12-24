@@ -24,6 +24,7 @@ import GaleriaProducto from './GaleriaProducto'
 import { filtrar as filtrarProductos, desdeURL, aURL } from '../../../lib/comercial/criteriosProductos'
 import { alcanceExistencia } from '../../../lib/sedeActiva'
 import { existenciasPorSede, resumenPorSede, totalNegocio, ultimaCompra, comprasDeReferencia, margenPct } from '../../../lib/plataforma/consultaCompleta'
+import { useProductosCompra } from '../../../lib/plataforma/useProductosCompra'
 import { origenTexto } from '../../../lib/plataforma/productosCompra'
 import { useLectura, msgError, num, qty, TIPO_MOV } from './comun'
 
@@ -66,7 +67,8 @@ export default function ConsultaCompleta() {
   const tiposProd = useTodo('tipos', 'tipos_producto', 'id,nombre')
   const inv = useTodo('inv', 'prp_inventario', 'id,producto_id,existencia,minimo,sede_id')
   const provProd = useTodo('provprod', 'proveedor_productos', 'id,producto_id,proveedor_id,ultimo_costo,ultima_compra,updated_at,sku_proveedor')
-  const refs = useTodo('precio-ref', 'prp_productos_compra', 'id,precio_compra,precio_origen,precio_fecha,proveedor_id,proveedor_nombre')   // 612: precio de compra de referencia
+  const ref = useProductosCompra({ soloPrecio: true })   // 612-613: precio de compra de referencia
+  const refs = { filas: ref.productos, error: ref.error }
   const provs = useTodo('provs', 'prp_proveedores', 'id,nombre')
   const deptos = useTodo('deptos', 'departamentos', 'id,nombre')
 

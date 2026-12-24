@@ -1,6 +1,7 @@
 // Catálogo y precios (mockup 19): servicios y productos, tipos de precio (fijo / desde / por unidad / a valorar / gratis),
 // vigencia con HISTÓRICO (el precio nunca se sobrescribe: cada cambio es una versión nueva), precio por sede e importación.
 // Lee prp_servicios, prp_productos, prp_precios_historial, prp_inventario; escribe servicios, productos y precios.
+import { useProductosCompra } from '../../lib/plataforma/useProductosCompra'
 import { origenTexto } from '../../lib/plataforma/productosCompra'
 import { UNIDADES, MAX_CITAS, formularioDeRegla, reglaDeFormulario, reglaCitas, textoRegla } from '../../lib/comercial/citasSiguientes'
 import { useEffect, useMemo, useState } from 'react'
@@ -221,8 +222,8 @@ export default function Catalogo({ modo }) {
   // y a qué costo (comprasProducto.js). Costos: solo administrador y supervisor.
   const compDocs = useLeer('cat-compdocs', 'compras_documentos', { sedeCol: false, columnas: 'id,folio,serie,fecha,proveedor_id,proveedor_texto,subtotal,total,renglones_omitidos,archivo_path', limite: 10000 }, modo !== 'servicios' && verCostos)
   const compRen = useLeer('cat-compren', 'compras_renglones', { sedeCol: false, columnas: 'producto_id,documento_id,cantidad,costo_unitario,importe', limite: 10000 }, modo !== 'servicios' && verCostos)
-  const precioRef = useLeer('cat-precioref', 'prp_productos_compra', { sedeCol: false, columnas: 'id,precio_compra,precio_origen,precio_fecha', orden: { columna: 'id' }, limite: 20000 }, modo !== 'servicios' && verCostos)   // 612
-  const refDe = useMemo(() => Object.fromEntries(precioRef.filas.filter(r => Number(r.precio_compra) > 0).map(r => [r.id, r])), [precioRef.cargando ? SIN : precioRef.filas]) // eslint-disable-line react-hooks/exhaustive-deps
+  const precioRef = useProductosCompra({ soloPrecio: true }, modo !== 'servicios' && verCostos)   // 612-613
+  const refDe = useMemo(() => Object.fromEntries(precioRef.productos.filter(r => Number(r.precio_compra) > 0).map(r => [r.id, r])), [precioRef.productos])
   const docsCompra = useMemo(() => {
     const nom = Object.fromEntries(provs.filas.map(x => [x.id, x.nombre]))
     return compDocs.filas.map(d => ({ ...d, proveedor: nom[d.proveedor_id] ?? d.proveedor_texto ?? '' }))
