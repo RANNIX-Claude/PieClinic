@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { BookOpen, Search, Download, Pencil } from 'lucide-react'
+import { BookOpen, Search, Download, Pencil, Plus } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { leer, contarFilas } from '../../lib/api'
 import { exportarExcel } from '../../lib/finanzas/exportar'
@@ -12,6 +12,7 @@ import { CATALOGOS_SISTEMA, NOMBRES_CATALOGO, columnasDe, filtrarFilas, textoCel
 import PageHeader from '../../components/ui/PageHeader'
 import EmptyState from '../../components/ui/EmptyState'
 import { useDatos, EstadoConsulta, errMsg } from './comun'
+import AgregarElemento from '../../components/catalogos/AgregarElemento'
 import EditorCatalogosClinica from '../../components/catalogos/EditorCatalogosClinica'
 
 const GRUPOS = [...new Set(CATALOGOS_SISTEMA.map(c => c.grupo))]
@@ -37,7 +38,7 @@ export default function Catalogos() {
 
   return (
     <div className="pagina">
-      <PageHeader titulo="Catálogos" subtitulo="Todos los catálogos del sistema en un solo lugar. Tallas, colores y los catálogos de la clínica se editan aquí mismo; los demás, con el botón «Editar»." />
+      <PageHeader titulo="Catálogos" subtitulo="Todos los catálogos del sistema en un solo lugar. En todos se pueden agregar elementos con «Agregar»: los de formulario simple se dan de alta aquí mismo y los demás abren su pantalla de alta." />
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(230px, 280px) 1fr', gap: 14, alignItems: 'start' }} className="cat-grid">
         <div className="card" style={{ padding: 8 }}>
           {GRUPOS.map(g => (
@@ -62,6 +63,8 @@ export default function Catalogos() {
                 <div style={{ fontWeight: 800 }}>{sel.nombre}</div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>{visibles.length.toLocaleString('es-MX')} de {base.length.toLocaleString('es-MX')} registro(s)</div>
               </div>
+              {sel.agregar && <AgregarElemento key={sel.id} cat={sel} />}
+              {sel.agregarEn && <Link className="btn sm" to={sel.agregarEn}><Plus size={12} style={{ verticalAlign: -2 }} /> Agregar en {sel.editarLabel}</Link>}
               {sel.editar && <Link className="btn o sm" to={sel.editar}><Pencil size={12} style={{ verticalAlign: -2 }} /> Editar en {sel.editarLabel}</Link>}
               <button type="button" className="btn sm" onClick={exportar} disabled={!visibles.length}><Download size={12} style={{ verticalAlign: -2 }} /> Exportar a Excel</button>
             </div>
