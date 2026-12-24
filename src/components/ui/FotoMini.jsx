@@ -30,7 +30,7 @@ function firmar(bucket, ruta) {
   })
 }
 
-export default function FotoMini({ buckets, ruta, alt, lado = 44, enlace = true }) {
+export default function FotoMini({ buckets, ruta, alt, lado = 44, enlace = true, ajuste = 'cover' }) {
   const ref = useRef(null)
   const [url, setUrl] = useState(undefined)   // undefined = pendiente · null = no abrió
   const clave = buckets.join('|')
@@ -49,9 +49,9 @@ export default function FotoMini({ buckets, ruta, alt, lado = 44, enlace = true 
     return () => { vivo = false; obs.disconnect() }
   }, [clave, ruta])
   if (!ruta) return <span style={{ color: 'var(--muted)' }}>—</span>
-  const caja = { width: lado, height: lado, borderRadius: 6, background: 'rgba(0,0,0,.05)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', verticalAlign: 'middle' }
+  const caja = { width: lado, height: lado, borderRadius: 6, background: ajuste === 'contain' ? '#fff' : 'rgba(0,0,0,.05)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', verticalAlign: 'middle' }
   if (!url) return <span ref={ref} style={{ ...caja, fontSize: 9, color: 'var(--muted)', textAlign: 'center' }}>{url === null ? 'No abrió' : ''}</span>
-  if (!enlace) return <span ref={ref} style={caja}><img src={url} alt={alt} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></span>   // dentro de un botón no puede ir una liga
+  if (!enlace) return <span ref={ref} style={caja}><img src={url} alt={alt} loading="lazy" style={{ width: '100%', height: '100%', objectFit: ajuste }} /></span>   // dentro de un botón no puede ir una liga
   return <a ref={ref} href={url} target="_blank" rel="noopener noreferrer" title={`${alt} · abrir en grande`} onClick={e => e.stopPropagation()} style={caja}>
-    <img src={url} alt={alt} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></a>
+    <img src={url} alt={alt} loading="lazy" style={{ width: '100%', height: '100%', objectFit: ajuste }} /></a>
 }

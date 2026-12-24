@@ -9,10 +9,7 @@ export default {
     { label: 'Validación física', path: '/inventario/validacion', icon: 'ClipboardCheck', roles: ['administrador'] },   // hoja impresa para palomear en el piso; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Captura de precios', path: '/inventario/precios', icon: 'Tags', roles: ['administrador'] },
     { label: 'Movimientos', path: '/inventario/movimientos', icon: 'History', roles: ['administrador', 'podologo', 'recepcion'] },
-    { label: 'Cargar compras', path: '/compras/cargar', icon: 'Upload', roles: ['administrador'] },
-    { label: 'Reporte de compras', path: '/compras/reporte', icon: 'Receipt', roles: ['administrador'] },
-    { label: 'Órdenes de compra', path: '/compras', icon: 'ShoppingCart', roles: ['administrador', 'recepcion'] },
-    { label: 'Proveedores', path: '/proveedores', icon: 'Truck', roles: ['administrador'] },
+    // Órdenes de compra, compras realizadas, cargar, reporte y proveedores viven en la sección COMPRAS (compras.js).
     { label: 'Mermas y conteos', path: '/mermas-conteos', icon: 'ClipboardCheck', roles: ['administrador', 'recepcion'] },
     // Conteo inicial, Inventario inicial (móvil y consolidado), Diferencias de precios e Inventario móvil (revisión) viven en la sección INVENTARIO INICIAL (inventario_inicial.js).
     { label: 'Vista de fotografías', path: '/inventario/fotografias', icon: 'PackageSearch', roles: ['administrador'] },   // el supervisor entra por RUTAS_SUPERVISOR

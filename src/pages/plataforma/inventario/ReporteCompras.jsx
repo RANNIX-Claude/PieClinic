@@ -15,7 +15,8 @@ import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import Tabs from '../../../components/ui/Tabs'
 import DataTable from '../../../components/ui/DataTable'
-import { useLectura, useProductos, num, qty } from './comun'
+import LogoProveedor from '../../../components/ui/LogoProveedor'
+import { useLectura, useProductos, useProveedores, num, qty } from './comun'
 
 // Estado de pago de la compra (migración 400: la factura abre su cuenta por pagar; se paga en Finanzas → Cuentas por pagar)
 const PAGO = { sin_cuenta: ['Sin cuenta por pagar', 'var(--muted)'], programada: ['Por pagar', 'var(--gold)'], parcial: ['Pago parcial', 'var(--gold)'], vencida: ['Vencida', 'var(--red)'], pagada: ['Pagada', 'var(--green)'], cancelada: ['Cancelada', 'var(--muted)'] }
@@ -40,6 +41,7 @@ export default function ReporteCompras() {
   const docs = useLectura('compras-docs', 'prp_compras_documentos', { sedeCol: false, orden: { columna: 'fecha', asc: false }, limite: 3000 }, puede)
   const reng = useLectura('compras-reng', 'compras_renglones', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 20000 }, puede)
   const { mapa } = useProductos()
+  const { mapa: provs } = useProveedores()
 
   const docsFiltrados = useMemo(() => docs.filas.filter(d =>
     (!desde || d.fecha >= desde) && (!hasta || d.fecha <= hasta) && (!sede || d.sede_id === sede) && (!prov || d.proveedor_nombre === prov)), [docs.filas, desde, hasta, sede, prov])
@@ -107,7 +109,7 @@ export default function ReporteCompras() {
   const colsDocs = [
     { key: 'fecha', label: 'Fecha', render: d => fecha(d.fecha) },
     { key: 'folio', label: 'Factura', valor: d => d.folio ? `${d.serie ?? ''}${d.folio}` : '—' },
-    { key: 'proveedor_nombre', label: 'Proveedor', filtro: true },
+    { key: 'proveedor_nombre', label: 'Proveedor', filtro: true, render: d => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><LogoProveedor nombre={d.proveedor_nombre ?? '?'} ruta={provs[d.proveedor_id]?.logo_path} lado={30} />{d.proveedor_nombre ?? '—'}</span> },
     { key: 'rfc_emisor', label: 'RFC' },
     { key: 'sede_nombre', label: 'Sucursal', filtro: true },
     { key: 'fuente', label: 'Origen', valor: d => FUENTE[d.fuente] ?? d.fuente, filtro: true },

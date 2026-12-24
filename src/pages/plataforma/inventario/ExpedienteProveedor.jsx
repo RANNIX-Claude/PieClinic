@@ -22,6 +22,7 @@ import StatusBadge from '../../../components/ui/StatusBadge'
 import { useConfirmacion } from '../../../components/ui/ConfirmDialog'
 import { useLectura, useProductos, useProveedores, useAccion, msgError, CATEGORIAS_PROVEEDOR, SelectorProducto, num, qty } from './comun'
 import { ModalProveedor } from './Proveedores'
+import LogoProveedor from '../../../components/ui/LogoProveedor'
 import { ESTADO_OC } from './OrdenDetalle'
 import { colsPedido } from '../pedidos/comun'
 import { SeccionContratos, SeccionDocumentos, ModalDocProveedor, ModalCompraDetalle, SeccionEstadoCuenta, SeccionPagos } from './ProveedorSecciones'
@@ -90,7 +91,7 @@ export default function ExpedienteProveedor() {
   return (
     <div className="pagina">
       {dialogo}
-      <PageHeader titulo={p.nombre} subtitulo={`${p.clave} · ${CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria}${p.rfc ? ` · ${p.rfc}` : ''}`}
+      <PageHeader titulo={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}><LogoProveedor nombre={p.nombre} ruta={p.logo_path} lado={52} />{p.nombre}</span>} subtitulo={`${p.clave} · ${CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria}${p.rfc ? ` · ${p.rfc}` : ''}`}
         acciones={<>
           <button className="btn o" onClick={() => nav('/proveedores')}><ArrowLeft size={14} /> Proveedores</button>
           {esAdmin && <><button className="btn" onClick={() => nav(`/compras?nueva=1&proveedor=${id}`)}>Nueva orden de compra</button>

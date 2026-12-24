@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, List, LayoutGrid, Truck, Wallet, AlertTriangle, FileSignature, ShoppingCart } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { insertar } from '../../../lib/api'
-import { telefono, moneda, fecha, iniciales } from '../../../lib/formato'
+import { telefono, moneda, fecha } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import DataTable from '../../../components/ui/DataTable'
@@ -14,6 +14,9 @@ import Modal from '../../../components/ui/Modal'
 import FormField from '../../../components/ui/FormField'
 import StatusBadge from '../../../components/ui/StatusBadge'
 import EmptyState from '../../../components/ui/EmptyState'
+import LogoProveedor from '../../../components/ui/LogoProveedor'
+import LogoProveedorCampo, { subirLogo, quitarArchivoLogo } from './LogoProveedorCampo'
+import { useApp } from '../../../context/AppContext'
 import { useProveedores, useLectura, useAccion, msgError, CATEGORIAS_PROVEEDOR, condicionPago, num } from './comun'
 
 export const RFC_RE = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/
@@ -52,6 +55,7 @@ export default function Proveedores() {
     contratosPorVencer: res.filas.reduce((a, r) => a + num(r.contratos_por_vencer), 0),
   }), [proveedores, res.filas])
   const cols = [
+    { key: 'logo', label: 'Logo', sortable: false, exportar: false, render: p => <LogoProveedor nombre={p.nombre} ruta={p.logo_path} lado={40} /> },
     { key: 'clave', label: 'Clave' },
     { key: 'nombre', label: 'Proveedor', valor: p => `${p.nombre} · ${p.rfc ?? 'sin RFC'}`, render: p => <><b>{p.nombre}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{[p.razon_social, p.rfc ?? 'sin RFC'].filter(Boolean).join(' · ')}</div></> },
     { key: 'categoriaTxt', label: 'Categoría', filtro: true, valor: p => CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria },
@@ -125,7 +129,7 @@ function TarjetaProveedor({ p, verCifras, onAbrir }) {
   return (
     <div className="card" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, borderTop: venc ? '3px solid var(--red)' : undefined }} onClick={() => onAbrir()}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-        <div aria-hidden style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--accent-light)', color: 'var(--accent-dark)', display: 'grid', placeItems: 'center', fontWeight: 800, flex: 'none' }}>{iniciales(p.nombre.replace(/\([^)]*\)/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' '))}</div>
+        <LogoProveedor nombre={p.nombre} ruta={p.logo_path} lado={48} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}><b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</b><StatusBadge estado={p.activo ? 'activo' : 'inactivo'} label={p.estatus} /></div>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>{p.clave} · {CATEGORIAS_PROVEEDOR[p.categoria] ?? p.categoria} · {p.rfc ?? 'sin RFC'}</div>
@@ -151,6 +155,8 @@ function TarjetaProveedor({ p, verCifras, onAbrir }) {
 /** Alta (sin id) o edición (con `proveedor`) de los datos generales. */
 export function ModalProveedor({ proveedor, onClose, onCreado, onGuardar }) {
   const { correr, ocupado } = useAccion()
+  const { organizacion } = useApp()
+  const [logo, setLogo] = useState(undefined)   // undefined = sin cambio · null = quitar · Blob = nuevo
   const [f, setF] = useState({
     clave: '', nombre: '', razon_social: '', rfc: '', categoria: 'insumos', es_laboratorio: false, activo: true, telefono: '', email: '', contacto: '',
     condiciones_pago: 'contado', dias_credito: 0, dias_entrega: '', notas: '', whatsapp_grupo: '', whatsapp_contacto: '', anticipo_pct: '', pedidos_tipos: [], ...(proveedor ? Object.fromEntries(Object.entries(proveedor).map(([k, v]) => [k, v ?? (typeof v === 'boolean' ? v : '')])) : {}), ...(proveedor ? { condiciones_pago: condicionPago(proveedor.condiciones_pago) } : {}),
@@ -164,13 +170,23 @@ export function ModalProveedor({ proveedor, onClose, onCreado, onGuardar }) {
       telefono: f.telefono || null, email: f.email || null, contacto: f.contacto || null, condiciones_pago: f.condiciones_pago || 'contado', dias_credito: Number(f.dias_credito) || 0, dias_entrega: f.dias_entrega || null, notas: f.notas || null,
       whatsapp_grupo: f.whatsapp_grupo || null, whatsapp_contacto: f.whatsapp_contacto || null, anticipo_pct: f.anticipo_pct === '' || f.anticipo_pct == null ? null : Number(f.anticipo_pct), pedidos_tipos: f.pedidos_tipos ?? [],
     }
-    if (proveedor) { const ok = await correr(() => onGuardar(datos), 'Proveedor actualizado'); if (ok) onClose() } else {
-      const r = await correr(() => insertar('proveedores', datos), 'Proveedor creado'); if (r) onCreado?.(r[0]?.id)
+    // El logo se sube aquí; si el registro no se guarda, se retira el archivo nuevo, y si se guarda, el anterior
+    const conLogo = async guardarDatos => {
+      if (logo === undefined) return guardarDatos(datos)
+      const nueva = logo ? await subirLogo(organizacion.id, logo) : null
+      const r = await guardarDatos({ ...datos, logo_path: nueva })
+      const guardado = !r?.error && !!r?.data   // sin permiso, la base no marca error: simplemente no devuelve el renglón
+      await quitarArchivoLogo(guardado ? proveedor?.logo_path : nueva)
+      return r
+    }
+    if (proveedor) { const ok = await correr(() => conLogo(onGuardar), 'Proveedor actualizado'); if (ok) onClose() } else {
+      const r = await correr(() => conLogo(d => insertar('proveedores', d)), 'Proveedor creado'); if (r) onCreado?.(r[0]?.id)
     }
   }
   return (
     <Modal open onClose={onClose} title={proveedor ? 'Editar datos del proveedor' : 'Nuevo proveedor'} size="wide" cerrarAlClicFuera={false}
       footer={<><button className="btn o" onClick={onClose}>Cancelar</button><button className="btn" disabled={ocupado || Object.values(err).some(Boolean)} onClick={guardar}>Guardar</button></>}>
+      <LogoProveedorCampo nombre={f.nombre} rutaActual={proveedor?.logo_path} valor={logo} onCambio={setLogo} />
       <div className="grid2">
         <FormField label="Clave" required value={f.clave} onChange={e => set('clave', e.target.value)} error={f.clave !== '' || proveedor ? err.clave : undefined} disabled={!!proveedor} hint="Corta y única (ej. PODO)" />
         <FormField label="Nombre comercial" required value={f.nombre} onChange={e => set('nombre', e.target.value)} />
