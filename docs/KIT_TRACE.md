@@ -12,7 +12,7 @@ Documento maestro para que Claude Code construya, pruebe y entregue el módulo *
 
 ## 0. Reglas de ejecución para Claude Code (obligatorias)
 
-1. **Ambientes.** Solo QA: Supabase `cruvkwgziksavetxtrvk`, esquema `piefirme`. **No aplicar nada a desarrollo (`esximvxedczymlueyzfb`) ni a producción, ni subir a `main`, sin que Roberto lo confirme por escrito.** Desarrollo no recibe datos de prueba.
+1. **Ambientes.** Ambientes vigentes: **desarrollo** (`esximvxedczymlueyzfb`, esquema `pieclinic`) y **QA2** (`eobtgqtojriidyhmpupj`, esquema `pieclinic`, migraciones las corre Roberto en SQL Editor). La numeración y las pruebas transaccionales se hicieron contra el QA antiguo (`cruvkwgziksavetxtrvk`), que ya no se usa. **Ambientes de liberación (2026-12-24): desarrollo y QA2; QA ya no se usa. No aplicar nada a producción, ni subir a `main`, sin que Roberto lo confirme por escrito.** Desarrollo no recibe datos de prueba.
 2. **Secretos.** Nunca credenciales de producción en el código; `service_role` solo en servidor (funciones de Netlify). Nunca imprimir ni versionar `.env.local`. No compartir `docs/formatos_reales/`.
 3. **Escritura solo por RPC.** Las tablas `kit_*` y `lealtad_*` son de solo lectura por RLS; toda escritura pasa por funciones `security definer` que activan `app.kit_rpc='on'` (patrón de la fase 1). Los registros de lectura son **inmutables** (trigger).
 4. **Numeración de migraciones.** La fase 1 usa 600–603 y el candado de Superadministrador 604 (se renumeraron desde 490–493 porque `origin/main` ya trae 490–492, 494–508, 520–522, 530 y 560–565, y la rama de cámaras usa 540–542). La fase 2 usa **605–619**; antes de crear una, verificar con `ls migraciones` que el número está libre.
@@ -291,7 +291,9 @@ Leyenda: ⬜ pendiente · 🟨 en curso · ✅ hecho y probado · ⛔ no hecho, 
 | 2.7 | Control de la caja de 50 | 613 | caso de 12 completo, salto de folio | ⬜ | | | |
 | 2.8 | Caso real (47 kits) como escenario de prueba | — | escenario produce usados sin cobro y casos | ⬜ | | | |
 | 2.9 | Documentos: REGLAS_NEGOCIO, MATRIZ_ROLES, DICCIONARIO_DATOS, MODELO_ESTADOS, METRICAS | — | revisión cruzada de nombres y estados | ⬜ | | | |
-| 3 | Aplicar a desarrollo / producción | — | **solo con confirmación escrita de Roberto** | ⛔ | | | |
+| 3a | Aplicar 600–604 en **desarrollo** | 600–604 | 5 aplicadas, 23 funciones `kit_*`, 0 kits | ✅ | 2026-12-24 | — | consulta a `pieclinic._rannix_migraciones` |
+| 3b | Aplicar 600–604 en **QA2** | 600–604 | llamada anónima a `kit_historial` responde 42501 | 🟨 | | | archivo `QA2_kit_trace_600-604.sql`; lo corre Roberto en SQL Editor |
+| 3c | Producción | — | **solo con confirmación escrita de Roberto** (aún no existe) | ⛔ | | | |
 
 **Criterios de «terminado» de cada fase:** (1) migración idempotente aplicada en QA; (2) prueba transaccional pasa; (3) `node --test src/lib` y `npm run build` pasan; (4) pantalla probada en navegador contra QA cuando la fase tiene UI; (5) tabla actualizada; (6) commit.
 
