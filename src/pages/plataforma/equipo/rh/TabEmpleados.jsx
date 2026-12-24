@@ -1,8 +1,10 @@
 // Catálogo de personal (clon del de IRP): fotografía y expediente completo en dos formatos — MOSAICO (tarjetas) y GRID (tabla con todas las columnas).
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Pencil, LayoutGrid, Table2, FileText, Search, MapPin, Phone, Contact, Briefcase, AlertTriangle } from 'lucide-react'
+import { Pencil, FileText, Search, MapPin, Phone, Contact, Briefcase, AlertTriangle } from 'lucide-react'
 import DataTable from '../../../../components/ui/DataTable'
+import VistasConmutador from '../../../../components/ui/VistasConmutador'
+import AnaliticaRH from './analiticaRH'
 import KPICard from '../../../../components/ui/KPICard'
 import StatusBadge from '../../../../components/ui/StatusBadge'
 import { useApp } from '../../../../context/AppContext'
@@ -156,6 +158,13 @@ export default function TabEmpleados({ nuevo, onNuevoCerrado }) {
     { key: 'faltan', label: 'Documentos que faltan', valor: e => faltan(e).map(nombreDoc).join(', '), render: e => { const f = faltan(e); return f.length ? <span style={{ color: 'var(--red)', fontSize: 12 }}>{f.map(nombreDoc).join(', ')}</span> : <span className="bd v">Completo</span> } },
     { key: 'acc', label: '', sortable: false, exportar: false, render: e => editar && <button className="btn o sm" onClick={ev => { ev.stopPropagation(); setSel(e) }}><Pencil size={12} /> Editar</button> },
   ]
+  if (vista === 'analitica') return (
+    <>
+      <div className="toolbar"><VistasConmutador vista={vista} onVista={cambiarVista} /></div>
+      <AnaliticaRH />
+      <ModalEmpleado abierto={nuevo || !!sel} empleado={sel} siguienteNumero={siguiente} onClose={() => { setSel(null); onNuevoCerrado?.() }} />
+    </>
+  )
   return (
     <>
       <div className="grid-kpis">
@@ -172,10 +181,7 @@ export default function TabEmpleados({ nuevo, onNuevoCerrado }) {
         <select value={fSede} onChange={e => setFSede(e.target.value)} aria-label="Sede"><option value="">Todas las sedes</option>{sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
         <select value={fPuesto} onChange={e => setFPuesto(e.target.value)} aria-label="Puesto"><option value="">Todos los puestos</option>{['podologo', 'recepcion', 'apoyo', 'administrador', 'otro'].map(p => <option key={p} value={p}>{etiquetaPuesto(p)}</option>)}</select>
         <label style={{ fontSize: 12, display: 'flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={verBajas} onChange={e => setVerBajas(e.target.checked)} /> Ver bajas</label>
-        <div style={{ display: 'flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }} role="group" aria-label="Formato">
-          <button className={`btn sm ${vista === 'mosaico' ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => cambiarVista('mosaico')} title="Mosaico: tarjetas con el expediente completo"><LayoutGrid size={14} style={{ verticalAlign: -3 }} /> Mosaico</button>
-          <button className={`btn sm ${vista === 'grid' ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => cambiarVista('grid')} title="Grid: tabla con todas las columnas"><Table2 size={14} style={{ verticalAlign: -3 }} /> Grid</button>
-        </div>
+        <VistasConmutador vista={vista} onVista={cambiarVista} />
       </div>
       <Estado q={q} vacio={{ title: 'Sin empleados', description: 'Da de alta al primer empleado con «Nuevo empleado».' }}>
         {vista === 'mosaico'

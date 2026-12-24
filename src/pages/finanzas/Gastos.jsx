@@ -1,6 +1,7 @@
 // Gastos operativos · capturar ticket (mockup 34; clon de IRP GastosOperativos.jsx). Lee prp_gastos; escribe en gastos / gasto_lineas /
 // comprobantes_carga. Reglas: comprobante fiscal desde el umbral (P-093), rubros del fondo (P-095), anular con motivo (no se borra), OCR simulado (P-126).
 import { useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2, Camera, Ban, Image as ImagenIcono, UserPlus } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -20,6 +21,8 @@ import DataTable from '../../components/ui/DataTable'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Modal from '../../components/ui/Modal'
 import FormField from '../../components/ui/FormField'
+import VistasConmutador from '../../components/ui/VistasConmutador'
+import AnaliticaGastos from './analiticaGastos.jsx'
 import { useConfirmacion } from '../../components/ui/ConfirmDialog'
 import { useVista, SelectorMes, anioMesActual, mensajeError, VistaNoDisponible, Chips, hoy, AvisoSimulado } from './componentes/comunes.jsx'
 import SubirComprobante, { verComprobante } from './componentes/SubirComprobante.jsx'
@@ -45,11 +48,17 @@ export default function Gastos() {
   const [form, setForm] = useState(null) // null | {} (nuevo) | fila (editar)
   const [carga, setCarga] = useState(false)
   const { confirmar, dialogo } = useConfirmacion()
+  const nav = useNavigate()
+  const [sp, setSp] = useSearchParams()
+  const enAnalitica = useLocation().pathname.endsWith('/analitica')
+  const vista = esAdmin && (enAnalitica || sp.get('vista') === 'analitica') ? 'analitica' : sp.get('vista') === 'mosaico' ? 'mosaico' : 'grid'
+  const setVista = v => (enAnalitica ? nav(`/gastos${v === 'grid' ? '' : `?vista=${v}`}`) : setSp(v === 'grid' ? {} : { vista: v }, { replace: true }))
 
   const hoyIso = hoy()
   const año0 = `${anio}-01-01`, año1 = `${anio}-12-31`
   const gastosAnio = useVista('gastos', 'prp_gastos', { filtros: { fecha: { gte: año0, lte: año1 } }, orden: [{ columna: 'fecha', asc: false }, { columna: 'created_at', asc: false }], limite: 5000 })
   const grupos = useVista('grupos', 'grupos_gasto', { sedeCol: false, filtros: { activo: true }, orden: [{ columna: 'orden' }], limite: 100 })
+  const conceptos = useVista('conceptos', 'prp_conceptos_gasto', { sedeCol: false, orden: [{ columna: 'orden' }], limite: 1000 })
   const provs = useVista('prov', 'prp_proveedores', { sedeCol: false, columnas: 'id,nombre,activo', filtros: { activo: true }, orden: [{ columna: 'nombre' }], limite: 3000 })
   const fondos = useVista('fondos-activos', 'fondos_revolventes', { filtros: { activo: true }, limite: 50 })
   const invalidar = () => qc.invalidateQueries({ queryKey: ['finanzas'] })
@@ -74,6 +83,7 @@ export default function Gastos() {
     { key: 'fecha', label: 'Fecha', render: g => <>{fecha(g.fecha)}{g.estado === 'anulado' && <span className="bd n" style={{ marginLeft: 4 }}>Anulado</span>}</>, valor: g => g.fecha },
     { key: 'proveedor', label: 'Proveedor', render: g => <>{g.proveedor_nombre ?? '—'}{!g.proveedor_id && g.proveedor_texto && <span className="bd a" style={{ marginLeft: 4 }} title="Texto libre: aún sin ligar al catálogo">sin catálogo</span>}</>, valor: g => g.proveedor_nombre ?? '' },
     { key: 'grupo', label: 'Grupo', valor: g => g.grupo_nombre, filtro: true },
+    { key: 'concepto', label: 'Concepto', valor: g => g.concepto_nombre ?? '', render: g => g.concepto_nombre ?? '—', filtro: true },
     { key: 'sede', label: 'Sede', valor: g => (g.compartido ? 'Compartido (clínica)' : g.sede_nombre), filtro: true },
     { key: 'descripcion', label: 'Descripción', render: g => <>{g.descripcion ?? '—'}{g.num_lineas > 0 && <span className="bd m" style={{ marginLeft: 4 }}>{g.num_lineas} art.</span>}</>, valor: g => g.descripcion ?? '' },
     { key: 'metodo', label: 'Pago', valor: g => etiquetaMetodo(g.metodo_pago) },
@@ -89,9 +99,9 @@ export default function Gastos() {
 
   async function exportar() {
     await exportarExcel(`gastos_${mesKey}`, [{ nombre: 'Gastos', columnas: [
-      { label: 'Fecha', key: 'fecha' }, { label: 'Sede', key: 'sede' }, { label: 'Proveedor', key: 'prov' }, { label: 'Grupo', key: 'grupo' }, { label: 'Descripción', key: 'desc' },
+      { label: 'Fecha', key: 'fecha' }, { label: 'Sede', key: 'sede' }, { label: 'Proveedor', key: 'prov' }, { label: 'Grupo', key: 'grupo' }, { label: 'Concepto', key: 'concepto' }, { label: 'Descripción', key: 'desc' },
       { label: 'Pago', key: 'pago' }, { label: 'Folio/UUID', key: 'folio' }, { label: 'Subtotal', key: 'subtotal', formato: 'moneda' }, { label: 'IVA', key: 'iva', formato: 'moneda' }, { label: 'Total', key: 'total', formato: 'moneda' }, { label: 'Estado', key: 'estado' },
-    ], filas: enMes.map(g => ({ fecha: g.fecha, sede: g.compartido ? 'Compartido' : g.sede_nombre, prov: g.proveedor_nombre ?? '', grupo: g.grupo_nombre, desc: g.descripcion ?? '', pago: etiquetaMetodo(g.metodo_pago), folio: g.folio_comprobante ?? g.cfdi_uuid ?? '', subtotal: Number(g.subtotal), iva: Number(g.iva), total: Number(g.total), estado: g.estado })) }],
+    ], filas: enMes.map(g => ({ fecha: g.fecha, sede: g.compartido ? 'Compartido' : g.sede_nombre, prov: g.proveedor_nombre ?? '', grupo: g.grupo_nombre, concepto: g.concepto_nombre ?? '', desc: g.descripcion ?? '', pago: etiquetaMetodo(g.metodo_pago), folio: g.folio_comprobante ?? g.cfdi_uuid ?? '', subtotal: Number(g.subtotal), iva: Number(g.iva), total: Number(g.total), estado: g.estado })) }],
     { entidad: 'gastos', detalle: { filas: enMes.length, periodo: mesKey }, sedeId: sedeActivaId })
   }
 
@@ -113,16 +123,19 @@ export default function Gastos() {
           <KPICard title="Sin comprobante exigido" value={String(vigentes.filter(g => g.exige_comprobante && !g.comprobante_ok && g.origen_modulo === 'manual').length)} subtitle={`Desde ${moneda(params.comprobante_gasto_desde)}`} color="var(--red)" loading={gastosAnio.cargando} />
         </div>
         <div className="toolbar" style={{ marginTop: 12 }}>
-          <SelectorMes anio={anio} mes={mes} onChange={setPeriodo} />
-          <select value={estado} onChange={e => setEstado(e.target.value)} aria-label="Estado"><option value="guardado">Guardados</option><option value="anulado">Anulados</option><option value="todos">Todos</option></select>
+          {vista !== 'analitica' && <><SelectorMes anio={anio} mes={mes} onChange={setPeriodo} />
+            <select value={estado} onChange={e => setEstado(e.target.value)} aria-label="Estado"><option value="guardado">Guardados</option><option value="anulado">Anulados</option><option value="todos">Todos</option></select></>}
+          <VistasConmutador vista={vista} onVista={setVista} vistas={esAdmin ? undefined : ['grid', 'mosaico']} />
         </div>
+        {vista === 'analitica' ? <AnaliticaGastos /> : <>
         <div style={{ marginBottom: 10 }}>
           <Chips valor={grupoFiltro} onChange={setGrupoFiltro} opciones={[{ value: 'todos', label: 'Todos' }, ...grupos.filas.map(g => ({ value: g.id, label: g.nombre }))]} />
         </div>
-        <DataTable columnas={columnas} filas={enMes} cargando={gastosAnio.cargando} error={gastosAnio.error} onFila={g => setForm(g)} placeholderBusqueda="Buscar proveedor o descripción…" tamanoPagina={30}
-          vacio={{ title: 'Sin gastos', description: 'No hay tickets con estos filtros en el mes.' }} />
+        {vista === 'mosaico' ? <MosaicoGastos filas={enMes} cargando={gastosAnio.cargando} onAbrir={setForm} /> : <DataTable columnas={columnas} filas={enMes} cargando={gastosAnio.cargando} error={gastosAnio.error} onFila={g => setForm(g)} placeholderBusqueda="Buscar proveedor o descripción…" tamanoPagina={30}
+          vacio={{ title: 'Sin gastos', description: 'No hay tickets con estos filtros en el mes.' }} />}
+        </>}
       </>}
-      {form && <ModalGasto base={form} onClose={() => setForm(null)} onListo={() => invalidar()} sedes={sedes} sedeActivaId={sedeActivaId} grupos={grupos.filas} provs={provs.filas} fondos={fondos.filas} params={params} esAdmin={esAdmin} puedeCapturar={puedeCapturar} />}
+      {form && <ModalGasto base={form} onClose={() => setForm(null)} onListo={() => invalidar()} sedes={sedes} sedeActivaId={sedeActivaId} grupos={grupos.filas} conceptos={conceptos.filas} provs={provs.filas} fondos={fondos.filas} params={params} esAdmin={esAdmin} puedeCapturar={puedeCapturar} />}
       {carga && <ModalCarga onClose={() => setCarga(false)} onListo={invalidar} sedes={sedes} sedeActivaId={sedeActivaId} grupos={grupos.filas} params={params} />}
       {dialogo}
     </div>
@@ -132,13 +145,38 @@ export default function Gastos() {
 // ───────────────────────── Nuevo / editar gasto ─────────────────────────
 const lineaVacia = () => ({ sku: '', descripcion: '', cantidad: 1, precio_unitario: '', impuesto_pct: 16 })
 
-function ModalGasto({ base, onClose, onListo, sedes, sedeActivaId, grupos, provs, fondos, params, esAdmin, puedeCapturar }) {
+function MosaicoGastos({ filas, cargando, onAbrir }) {
+  const grupos = useMemo(() => {
+    const m = new Map()
+    for (const g of filas) { const x = m.get(g.grupo_id) ?? { id: g.grupo_id, nombre: g.grupo_nombre, total: 0, gastos: [] }; x.gastos.push(g); if (g.estado !== 'anulado') x.total += Number(g.total); m.set(g.grupo_id, x) }
+    return [...m.values()].sort((a, b) => b.total - a.total)
+  }, [filas])
+  const total = grupos.reduce((a, g) => a + g.total, 0)
+  if (cargando) return <div className="card">Leyendo…</div>
+  if (!grupos.length) return <div className="card" style={{ color: 'var(--muted)' }}>No hay gastos con estos filtros en el mes.</div>
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 12, alignItems: 'start' }}>
+      {grupos.map(g => { const p = total ? Math.round((g.total / total) * 100) : 0; return (
+        <div key={g.id} className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{g.nombre}</b><b>{moneda(g.total)}</b></div>
+          <div style={{ height: 6, borderRadius: 4, background: 'var(--border)', margin: '8px 0 4px' }}><div style={{ width: `${p}%`, height: '100%', borderRadius: 4, background: 'var(--accent)' }} /></div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>{p} % del mes · {g.gastos.length} gasto(s)</div>
+          <div style={{ maxHeight: 260, overflowY: 'auto' }}>{g.gastos.map(x => (
+            <button key={x.id} type="button" onClick={() => onAbrir(x)} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, padding: '6px 0', border: 0, borderTop: '1px solid var(--border)', background: 'none', cursor: 'pointer', textAlign: 'left', fontSize: 12.5, color: 'inherit', textDecoration: x.estado === 'anulado' ? 'line-through' : undefined }}>
+              <span>{x.concepto_nombre ?? x.descripcion ?? x.proveedor_nombre ?? 'Gasto'}<span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>{fecha(x.fecha)} · {x.compartido ? 'Compartido' : x.sede_nombre}</span></span><span style={{ whiteSpace: 'nowrap' }}>{moneda(x.total)}</span>
+            </button>))}</div>
+        </div>) })}
+    </div>)
+}
+
+export function ModalGasto({ base, onClose, onListo, sedes, sedeActivaId, grupos, conceptos = [], provs, fondos, params, esAdmin, puedeCapturar }) {
   const editando = !!base.id
+  const delFijo = !editando && base.recurrente_id   // viene de «Gastos fijos»
   const bloqueado = editando && (base.estado === 'anulado' || base.origen_modulo !== 'manual') || !puedeCapturar
   const sedeIni = base.sede_id ?? sedeActivaId ?? (sedes.length === 1 ? sedes[0].id : '')
   const [f, setF] = useState(() => ({
     fecha: base.fecha ?? hoy(), sede_id: sedeIni, compartido: !!base.compartido, proveedor_id: base.proveedor_id ?? '', proveedor_texto: base.proveedor_texto ?? '',
-    grupo_id: base.grupo_id ?? '', metodo_pago: base.metodo_pago ?? (esAdmin ? 'tarjeta_clinica' : 'efectivo_fondo'),
+    grupo_id: base.grupo_id ?? '', concepto_id: base.concepto_id ?? '', metodo_pago: base.metodo_pago ?? (esAdmin ? 'tarjeta_clinica' : 'efectivo_fondo'),
     total: base.total ?? '', conIva: base.id ? Number(base.iva) > 0 : true, iva: base.iva ?? '', ticket_total: base.ticket_total && base.id ? base.ticket_total : '',
     folio_comprobante: base.folio_comprobante ?? '', cfdi_uuid: base.cfdi_uuid ?? '', factura_url: base.factura_url ?? null, ticket_url: base.ticket_url ?? null,
     descripcion: base.descripcion ?? '', pagado_por_nombre: base.pagado_por_nombre ?? '',
@@ -183,7 +221,7 @@ function ModalGasto({ base, onClose, onListo, sedes, sedeActivaId, grupos, provs
     const fila = {
       sede_id: f.compartido ? null : f.sede_id, compartido: f.compartido, fecha: f.fecha, proveedor_id: f.proveedor_id || null,
       proveedor_texto: f.proveedor_id ? (provs.find(p => p.id === f.proveedor_id)?.nombre ?? f.proveedor_texto) : f.proveedor_texto.trim() || null,
-      grupo_id: f.grupo_id, metodo_pago: f.metodo_pago, fondo_id: f.metodo_pago === 'efectivo_fondo' ? (fondo?.id ?? null) : null,
+      grupo_id: f.grupo_id, ...(conceptos.length ? { concepto_id: f.concepto_id || null } : {}), ...(delFijo ? { recurrente_id: delFijo } : {}), metodo_pago: f.metodo_pago, fondo_id: f.metodo_pago === 'efectivo_fondo' ? (fondo?.id ?? null) : null,
       subtotal: des.subtotal, iva: des.iva, total: des.total, ticket_total: f.ticket_total === '' ? null : Number(f.ticket_total),
       folio_comprobante: f.folio_comprobante.trim() || null, cfdi_uuid: f.cfdi_uuid.trim() || null, tiene_factura: tieneFactura, factura_url: f.factura_url,
       ticket_url: f.ticket_url, descripcion: f.descripcion.trim() || null,
@@ -210,7 +248,7 @@ function ModalGasto({ base, onClose, onListo, sedes, sedeActivaId, grupos, provs
     <Modal open onClose={onClose} size="wide" cerrarAlClicFuera={false} title={editando ? `Gasto ${fecha(base.fecha)} · ${moneda(base.total)}` : 'Nuevo gasto'}
       footer={<>
         <button type="button" className="btn o" onClick={onClose}>{bloqueado ? 'Cerrar' : 'Cancelar'}</button>
-        {!bloqueado && !editando && <button type="button" className="btn o" disabled={guardando} onClick={() => guardar(true)}>Guardar y agregar otro</button>}
+        {!bloqueado && !editando && !delFijo && <button type="button" className="btn o" disabled={guardando} onClick={() => guardar(true)}>Guardar y agregar otro</button>}
         {!bloqueado && <button type="button" className="btn" disabled={guardando} onClick={() => guardar(false)}>{guardando ? 'Guardando…' : 'Guardar gasto'}</button>}
       </>}>
       {bloqueado && editando && <div className="hint" style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>{base.estado === 'anulado' ? `Gasto anulado: ${base.anulado_motivo ?? ''}` : 'Este gasto no se edita aquí (lo generó otro módulo o no tienes permiso).'}</div>}
@@ -220,7 +258,8 @@ function ModalGasto({ base, onClose, onListo, sedes, sedeActivaId, grupos, provs
           <FormField label="Sede" required as="select" value={f.compartido ? '' : f.sede_id} disabled={f.compartido || bloqueado} onChange={e => set('sede_id', e.target.value)} options={sedes.map(s => ({ value: s.id, label: s.nombre }))} hint={esAdmin ? undefined : undefined} />
           <FormField label="Proveedor (catálogo)" as="select" value={f.proveedor_id} onChange={e => set('proveedor_id', e.target.value)} placeholder="— Sin catálogo (texto libre) —" options={provs.map(p => ({ value: p.id, label: p.nombre }))} />
           {!f.proveedor_id && <FormField label="Proveedor (texto libre)" required value={f.proveedor_texto} onChange={e => set('proveedor_texto', e.target.value)} hint="Se liga solo al catálogo si coincide con un nombre o alias." />}
-          <FormField label="Categoría / grupo" required as="select" value={f.grupo_id} onChange={e => set('grupo_id', e.target.value)} options={grupos.map(g => ({ value: g.id, label: g.nombre + (g.permite_fondo ? '' : ' (no del fondo)') }))} />
+          <FormField label="Categoría / grupo" required as="select" value={f.grupo_id} onChange={e => setF(x => ({ ...x, grupo_id: e.target.value, concepto_id: '' }))} options={grupos.map(g => ({ value: g.id, label: g.nombre + (g.permite_fondo ? '' : ' (no del fondo)') }))} />
+          {!!f.grupo_id && conceptos.some(c => c.grupo_id === f.grupo_id) && <FormField label="Concepto" as="select" value={f.concepto_id} onChange={e => set('concepto_id', e.target.value)} placeholder="— Sin concepto —" options={conceptos.filter(c => c.grupo_id === f.grupo_id && (c.activo || c.id === f.concepto_id)).map(c => ({ value: c.id, label: c.nombre }))} />}
           <FormField label="Método de pago" required as="select" value={f.metodo_pago} onChange={e => set('metodo_pago', e.target.value)} options={esAdmin ? METODOS_PAGO : METODOS_PAGO.slice(0, 1)} hint={f.metodo_pago === 'efectivo_fondo' ? (fondo ? `Fondo: ${fondo.nombre}` : 'La sede no tiene fondo activo') : undefined} />
           {f.metodo_pago === 'pagado_por_empleado' && <FormField label="Empleado que pagó" required value={f.pagado_por_nombre} onChange={e => set('pagado_por_nombre', e.target.value)} />}
           <FormField label="Total (con IVA)" required type="number" min="0" step="0.01" value={f.total} onChange={e => set('total', e.target.value)}

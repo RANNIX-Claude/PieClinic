@@ -25,6 +25,9 @@ import { ModalProveedor } from './Proveedores'
 import LogoProveedor from '../../../components/ui/LogoProveedor'
 import { ESTADO_OC } from './OrdenDetalle'
 import { colsPedido } from '../pedidos/comun'
+import Analitica from '../../../components/ui/Analitica'
+import { ListaVencimientos } from './Vencimientos'
+import { useTemasProveedores } from './analiticaProveedores'
 import { SeccionContratos, SeccionDocumentos, ModalDocProveedor, ModalCompraDetalle, SeccionEstadoCuenta, SeccionPagos } from './ProveedorSecciones'
 
 export default function ExpedienteProveedor() {
@@ -101,6 +104,7 @@ export default function ExpedienteProveedor() {
         { id: 'resumen', label: 'Resumen' }, { id: 'datos', label: 'Datos generales' },
         { id: 'contratos', label: 'Contratos', badge: k.contratos || null, oculto: !esAdmin }, { id: 'documentos', label: 'Documentos', badge: docs.filas.length || null, oculto: !esAdmin },
         { id: 'compras', label: 'Compras', badge: (ocs.filas.length + facs.filas.length) || null },
+        { id: 'vencimientos', label: 'Lotes y por vencer', oculto: !verCostos }, { id: 'analitica', label: 'Analítica', oculto: !verCostos || !esAdmin },
         { id: 'cxp', label: 'Cuentas por pagar' }, { id: 'facturas', label: 'Facturas recibidas' },
         { id: 'edocta', label: 'Estado de cuenta', oculto: !esAdmin }, { id: 'pagos', label: 'Pagos (egresos)', badge: pagos.filas.length || null },
         { id: 'pedidos', label: 'Pedidos especiales', badge: k.pedidosAbiertos || null }, { id: 'productos', label: 'Productos que surte', badge: pp.filas.length || null },
@@ -150,6 +154,8 @@ export default function ExpedienteProveedor() {
           { key: 'entrega_esperada', label: 'Entrega', render: o => (o.entrega_esperada ? fecha(o.entrega_esperada) : '—') },
           ...(esAdmin ? [{ key: 'docs', label: 'Documentos', sortable: false, exportar: false, render: o => <button className="btn o sm" onClick={e => { e.stopPropagation(); setSubirDoc({ tipo: 'nota_compra', orden_compra_id: o.id }) }}><Paperclip size={11} /> {docsPor.o[o.id] ?? 0} · Agregar</button> }] : []),
         ]} vacio={{ title: 'Sin órdenes de compra', description: 'Crea una orden con «Nueva orden de compra».' }} />}
+      {tab === 'vencimientos' && verCostos && <ListaVencimientos proveedorId={id} />}
+      {tab === 'analitica' && verCostos && esAdmin && <AnaliticaProveedor p={p} />}
       {tab === 'cxp' && <DataTable cargando={cxp.cargando} error={msgError(cxp.error)} filas={cxp.filas} exportarNombre={`cxp_${p.clave}`}
         columnas={[
           { key: 'folio_factura', label: 'Factura', render: c => c.folio_factura ?? '—' }, { key: 'fecha_emision', label: 'Emisión', render: c => fecha(c.fecha_emision) }, { key: 'fecha_vencimiento', label: 'Vence', render: c => fecha(c.fecha_vencimiento) },
@@ -231,4 +237,9 @@ function ModalVincular({ proveedorId, productos, existentes, onClose, correr, oc
       <FormField label="Costo de referencia (sin IVA)" type="number" min="0" step="any" value={f.ultimo_costo} onChange={e => setF({ ...f, ultimo_costo: e.target.value })} />
     </Modal>
   )
+}
+
+function AnaliticaProveedor({ p }) {
+  const uno = useMemo(() => [p], [p])
+  return <Analitica temas={useTemasProveedores({ proveedores: uno, proveedorId: p.id })} nombre={`proveedor_${p.clave}`} />
 }

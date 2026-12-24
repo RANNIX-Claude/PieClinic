@@ -8,7 +8,7 @@ const modRutas = import.meta.glob('../routes/*.jsx', { eager: true })
 const modMenu = import.meta.glob('../menu/*.js', { eager: true })
 
 /** Orden fijo de los grupos del menú (mockups). RANNIX va aparte y al final. */
-export const GRUPOS_ORDEN = ['INICIO', 'MENSAJERÍA', 'AGENDA', 'PACIENTES', 'CLÍNICA', 'VENTAS', 'INVENTARIO INICIAL', 'INVENTARIO', 'TRASPASOS', 'COMPRAS', 'KIT TRACE', 'FINANZAS', 'EQUIPO', 'ANÁLISIS', 'AUDITORÍA', 'ADMIN', 'PROMOCIONES', 'UTILERÍAS', 'RANNIX']
+export const GRUPOS_ORDEN = ['INICIO', 'MENSAJERÍA', 'AGENDA', 'PACIENTES', 'CLÍNICA', 'VENTAS', 'INVENTARIO INICIAL', 'INVENTARIO', 'TRASPASOS', 'COMPRAS', 'PROVEEDORES', 'KIT TRACE', 'GASTOS', 'FINANZAS', 'RECURSOS HUMANOS', 'ANÁLISIS', 'AUDITORÍA', 'ADMIN', 'PROMOCIONES', 'UTILERÍAS', 'RANNIX']
 
 /** Todas las rutas declaradas por los módulos (aplanadas). Una ruta repetida avisa en consola. */
 export function obtenerRutas() {
@@ -30,7 +30,7 @@ export const tituloDeRuta = (path, rutas = obtenerRutas()) =>
   rutas.find(r => r.path === path)?.titulo ?? null
 
 // Grupos del menú que ven únicamente las cuentas de Superadministrador (decisión del dueño, dic-2026).
-export const GRUPOS_SOLO_SUPERADMIN = ['ADMIN', 'AUDITORÍA', 'FINANZAS']
+export const GRUPOS_SOLO_SUPERADMIN = ['ADMIN', 'AUDITORÍA', 'FINANZAS', 'GASTOS']
 
 /**
  * Menú visible para un rol: grupos en orden, ítems filtrados por `roles`.
@@ -46,7 +46,7 @@ export function menuParaRol(rol, liberacion) {
     .filter(({ a, def }) => (def && Array.isArray(def.items)) || (console.warn(`[menú] ${a} debe exportar {grupo, orden, items}`), false))
     .sort((x, y) => (x.def.orden ?? 100) - (y.def.orden ?? 100))
   for (const { def } of archivos) {
-    if (GRUPOS_SOLO_SUPERADMIN.includes(def.grupo) && !esSuperadmin()) continue   // ADMIN, AUDITORÍA y FINANZAS: solo el Superadministrador
+    if (GRUPOS_SOLO_SUPERADMIN.includes(def.grupo) && !esSuperadmin()) continue   // ADMIN, AUDITORÍA, FINANZAS y GASTOS: solo el Superadministrador
     const items = def.items.filter(i => !(esOperativo(rol) && OCULTO_OPERATIVO.includes(i.path)) && rolPermitido(rol, i.roles, i.path) && (!i.cap || puede(rol, i.cap)) && rutaLiberada(i.path, liberacion, rol))
     if (!items.length) continue
     const g = grupos.get(def.grupo) ?? []

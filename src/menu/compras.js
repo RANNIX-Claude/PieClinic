@@ -6,6 +6,5 @@ export default {
     { label: 'Compras realizadas', path: '/compras/realizadas', icon: 'Receipt', roles: ['administrador'] },
     { label: 'Cargar compras', path: '/compras/cargar', icon: 'Upload', roles: ['administrador'] },
     { label: 'Reporte de compras', path: '/compras/reporte', icon: 'BarChart3', roles: ['administrador'] },
-    { label: 'Proveedores', path: '/proveedores', icon: 'Truck', roles: ['administrador'] },
   ],
 }

@@ -16,6 +16,7 @@ import KPICard from '../../../components/ui/KPICard'
 import Tabs from '../../../components/ui/Tabs'
 import DataTable from '../../../components/ui/DataTable'
 import LogoProveedor from '../../../components/ui/LogoProveedor'
+import { CeldaLotes, ModalLotes } from './LotesCompra'
 import { useLectura, useProductos, useProveedores, num, qty } from './comun'
 
 // Estado de pago de la compra (migración 400: la factura abre su cuenta por pagar; se paga en Finanzas → Cuentas por pagar)
@@ -29,6 +30,7 @@ export default function ReporteCompras() {
   const [sp, setSp] = useSearchParams()
   const { sedes } = useApp()
   const puede = usePermiso('inventario.ver_costos')
+  const esAdmin = usePermiso('compras.editar')
   const tab = sp.get('tab') || 'facturas'
   const docId = sp.get('doc')
   const [desde, setDesde] = useState('')   // sin fecha por omisión: la carga inicial y las compras viejas deben verse
@@ -41,6 +43,9 @@ export default function ReporteCompras() {
   const docs = useLectura('compras-docs', 'prp_compras_documentos', { sedeCol: false, orden: { columna: 'fecha', asc: false }, limite: 3000 }, puede)
   const reng = useLectura('compras-reng', 'compras_renglones', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 20000 }, puede)
   const { mapa } = useProductos()
+  const lot = useLectura('compras-lotes', 'prp_compras_renglones', { sedeCol: false, columnas: 'id,lotes,lotes_texto,vence', orden: { columna: 'id' }, limite: 20000 }, puede)   // 610
+  const lotesDe = useMemo(() => Object.fromEntries(lot.filas.filter(r => r.lotes).map(r => [r.id, r])), [lot.filas])
+  const [lotear, setLotear] = useState(null)
   const { mapa: provs } = useProveedores()
 
   const docsFiltrados = useMemo(() => docs.filas.filter(d =>
@@ -137,6 +142,8 @@ export default function ReporteCompras() {
     { key: 'talla', label: 'Talla', filtro: true },
     { key: 'categoria', label: 'Línea', filtro: true },
     { key: 'cantidad', label: 'Cantidad', align: 'right', render: r => qty(r.cantidad), valor: r => num(r.cantidad) },
+    { key: 'lote', label: 'Lote', valor: r => lotesDe[r.id]?.lotes_texto ?? '', render: r => <CeldaLotes lotes={lotesDe[r.id]?.lotes} onEditar={esAdmin && !lot.error ? () => setLotear(r) : null} /> },
+    { key: 'vence', label: 'Vence', valor: r => lotesDe[r.id]?.vence ?? '', render: r => (lotesDe[r.id]?.vence ? fecha(lotesDe[r.id].vence) : '—') },
     { key: 'costo_unitario', label: 'Precio de compra', align: 'right', render: r => moneda(r.costo_unitario), valor: r => num(r.costo_unitario) },
     { key: 'importe', label: 'Importe', align: 'right', render: r => moneda(r.importe), valor: r => num(r.importe) },
   ]
@@ -164,6 +171,7 @@ export default function ReporteCompras() {
       <PageHeader titulo="Reporte de compras" subtitulo="Facturas de proveedor cargadas y su detalle. El precio de compra es el precio unitario de la factura, sin IVA."
         acciones={<button className="btn" onClick={() => nav('/compras/cargar')}><Upload size={14} /> Cargar compra</button>} />
 
+      {lotear && <ModalLotes renglon={lotear} producto={mapa[lotear.producto_id]} lotes={lotesDe[lotear.id]?.lotes} onClose={() => setLotear(null)} />}
       {doc && (
         <div className="card" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>

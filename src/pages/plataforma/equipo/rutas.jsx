@@ -2,9 +2,15 @@
 import { lazy } from 'react'
 import { rolesCon } from '../../../lib/permisos'
 
+const RH = lazy(() => import('./RH.jsx'))   // una sola pantalla: la pestaña sale de la dirección
+
 export default [
-  { path: '/rh', element: lazy(() => import('./RH.jsx')), roles: rolesCon('rh.ver'), titulo: 'RH y nómina', cap: 'rh.ver' },
-  { path: '/rh/nuevo', element: lazy(() => import('./RH.jsx')), roles: rolesCon('rh.editar'), titulo: 'Alta de empleado', cap: 'rh.editar' },
+  { path: '/rh', element: RH, roles: rolesCon('rh.ver'), titulo: 'RH y nómina', cap: 'rh.ver' },
+  { path: '/rh/asistencia', element: RH, roles: rolesCon('rh.ver'), titulo: 'Entrada y salida', cap: 'rh.ver' },
+  { path: '/rh/nomina', element: RH, roles: rolesCon('rh.ver'), titulo: 'Nómina', cap: 'rh.ver' },
+  { path: '/rh/documentacion', element: RH, roles: rolesCon('rh.ver'), titulo: 'Documentación del personal', cap: 'rh.ver' },
+  { path: '/rh/analitica', element: RH, roles: rolesCon('rh.ver'), titulo: 'Analítica de personal', cap: 'rh.ver' },
+  { path: '/rh/nuevo', element: RH, roles: rolesCon('rh.editar'), titulo: 'Alta de empleado', cap: 'rh.editar' },
   { path: '/rh/empleado/:id', element: lazy(() => import('./ExpedienteEmpleado.jsx')), roles: rolesCon('rh.ver'), titulo: 'Expediente de empleado', cap: 'rh.ver' },
   { path: '/rh/asignacion', element: lazy(() => import('./AsignacionPersonal.jsx')), roles: rolesCon('personal.asignar'), titulo: 'Asignación de personal', cap: 'personal.asignar' },
   { path: '/rh/rotacion', element: lazy(() => import('./RotacionPersonal.jsx')), roles: rolesCon('personal.asignar'), titulo: 'Rotación de personal', cap: 'personal.asignar' },

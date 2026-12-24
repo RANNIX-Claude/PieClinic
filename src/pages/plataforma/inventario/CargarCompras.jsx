@@ -22,6 +22,8 @@ import { buscarDuplicados, filtroCandidatos } from '../../../lib/plataforma/comp
 import { fecha as fmtFecha, fechaHora } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import { useProductos, useProveedores, SelectorProducto, useAccion, qty } from './comun'
+import { CampoLotes } from './LotesCompra'
+import { faltaEnLotes, limpiarLotes, lotesDeTexto } from '../../../lib/plataforma/lotesCompra'
 import CompraIndividual from './CompraIndividual'
 
 const VIA = { clave: ['Código', 'var(--ok, #15803d)'], nombre: ['Nombre', 'var(--ok, #15803d)'], sugerido: ['Sugerido', '#b45309'], manual: ['Elegido', 'var(--accent)'] }
@@ -105,7 +107,7 @@ export default function CargarCompras() {
   const cruzar = (conceptos, vinc = vinculos) => conceptos.map((c, i) => {
     const m = cruzarConcepto(c, productos, vinc)
     return { k: `${Date.now()}-${i}`, clave: c.clave ?? '', descripcion: c.descripcion ?? '', cantidad: c.cantidad ?? '', costo: c.costoUnitario ?? c.valorUnitario ?? '',
-             producto_id: m.producto_id ?? '', via: m.via }
+             producto_id: m.producto_id ?? '', via: m.via, lotes: lotesDeTexto(c.descripcion) }
   })
 
   const elegirProveedor = (d) => {
@@ -190,6 +192,8 @@ export default function CargarCompras() {
     }
     if (!tot.validas.length) return toast.error('No hay renglones ligados a un producto con cantidad y precio')
     if (fuente === 'manual' && lineas.some(l => !l.producto_id && (l.clave || l.descripcion || l.cantidad || l.costo))) return toast.error('Cada renglón debe estar ligado a un producto del catálogo. Lígalo, dalo de alta o quita el renglón.')
+    const conFalla = tot.validas.find(l => faltaEnLotes(l.lotes, num(l.cantidad), mapa[l.producto_id]))
+    if (conFalla) return toast.error(`${mapa[conFalla.producto_id]?.nombre ?? conFalla.descripcion}: ${faltaEnLotes(conFalla.lotes, num(conFalla.cantidad), mapa[conFalla.producto_id])}`)
     if (tot.sugeridos && !window.confirm(`${tot.sugeridos} renglón(es) se ligaron por parecido del nombre. ¿Ya los revisaste?`)) return
     if (tot.sinLigar && !window.confirm(`${tot.sinLigar} renglón(es) sin producto NO entrarán al inventario. ¿Continuar?`)) return
     let archivo_path = null
@@ -204,7 +208,7 @@ export default function CargarCompras() {
       serie: doc.serie || null, folio: doc.folio || null, uuid_fiscal: doc.uuid || null, moneda: 'MXN', subtotal: doc.subtotal ?? tot.subtotal, iva: doc.iva ?? null, total: doc.total ?? null,
       fuente, archivo_path, omitidos: tot.sinLigar, nota: modoLectura || null, abrir_cuenta_pagar: !contado, fecha_vencimiento: vence || null }
     const p_lineas = tot.validas.map(l => ({ producto_id: l.producto_id, descripcion: l.descripcion || mapa[l.producto_id]?.nombre, clave_proveedor: l.clave || null,
-      cantidad: num(l.cantidad), costo_unitario: num(l.costo), importe: r2(num(l.cantidad) * num(l.costo)) }))
+      cantidad: num(l.cantidad), costo_unitario: num(l.costo), importe: r2(num(l.cantidad) * num(l.costo)), lotes: limpiarLotes(l.lotes, num(l.cantidad)) }))
     const r = await correr(() => rpc('compra_registrar', { p_doc, p_lineas }), null)
     if (r) {
       toast.success(`Compra ${r.folio} registrada: ${r.renglones} renglones, ${tot.piezas} piezas entraron al inventario`
@@ -286,8 +290,8 @@ export default function CargarCompras() {
 
       {doc && (
         <div className="card" style={{ marginTop: 10, overflowX: 'auto' }}>
-          <table className="tabla" style={{ width: '100%', minWidth: 900 }}>
-            <thead><tr><th>#</th><th>Código</th><th>Descripción en la factura</th><th style={{ minWidth: 260 }}>Producto del catálogo</th><th>Cruce</th><th>Cantidad</th><th>Precio de compra (sin IVA)</th><th>Importe</th><th /></tr></thead>
+          <table className="tabla" style={{ width: '100%', minWidth: 1180 }}>
+            <thead><tr><th>#</th><th>Código</th><th>Descripción en la factura</th><th style={{ minWidth: 260 }}>Producto del catálogo</th><th>Cruce</th><th>Cantidad</th><th>Lote y vencimiento</th><th>Precio de compra (sin IVA)</th><th>Importe</th><th /></tr></thead>
             <tbody>
               {lineas.map((l, i) => { const p = mapa[l.producto_id]; const v = VIA[l.via]; return (
                 <tr key={l.k}>
@@ -298,6 +302,7 @@ export default function CargarCompras() {
                     {p && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{[p.modelo && `Modelo ${p.modelo}`, p.color, p.talla && `Talla ${p.talla}`, p.codigo_barras].filter(Boolean).join(' · ')}</div>}</td>
                   <td>{v ? <span style={{ color: v[1], fontSize: 12, fontWeight: 600 }}>{v[0]}</span> : <span style={{ color: 'var(--danger, #b91c1c)', fontSize: 12 }}>Sin ligar</span>}</td>
                   <td><input value={l.cantidad} onChange={e => cambiar(l.k, 'cantidad', e.target.value)} style={{ width: 70, textAlign: 'right' }} /></td>
+                  <td><CampoLotes value={l.lotes} onChange={v => cambiar(l.k, 'lotes', v)} cantidad={num(l.cantidad)} producto={p} /></td>
                   <td><input value={l.costo} onChange={e => cambiar(l.k, 'costo', e.target.value)} style={{ width: 100, textAlign: 'right' }} /></td>
                   <td style={{ textAlign: 'right' }}>{num(l.cantidad) > 0 && num(l.costo) != null ? moneda(num(l.cantidad) * num(l.costo)) : '—'}</td>
                   <td><button className="btn o sm" title="Quitar renglón" onClick={() => quitar(l.k)}><Trash2 size={13} /></button></td>

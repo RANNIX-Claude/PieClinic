@@ -13,9 +13,11 @@ import { moverResaltado, puedeBuscar, textoConteo } from '../../../lib/plataform
 import { aNumero, buscarProductos, calcularCompra, duplicadosRelevantes, enCatalogo, faltaEnCompra, productoPorCodigo } from '../../../lib/plataforma/compraIndividual'
 import FormField from '../../../components/ui/FormField'
 import AltaProductoCompra from './AltaProductoCompra'
+import { CampoLotes } from './LotesCompra'
+import { faltaEnLotes, limpiarLotes } from '../../../lib/plataforma/lotesCompra'
 import { useAccion, msgError, qty } from './comun'
 
-const VACIA = { producto_id: '', cantidad: '1', precio: '', es: 'pieza', conIva: false, nota: '' }
+const VACIA = { producto_id: '', cantidad: '1', precio: '', es: 'pieza', conIva: false, nota: '', lotes: [] }
 const detalle = p => [p.marca, p.modelo && `Modelo ${p.modelo}`, p.color, p.talla && `Talla ${p.talla}`, p.codigo_barras].filter(Boolean).join(' · ')
 
 function BuscarProducto({ productos, cargando, error, onElegir, onAlta, entrada }) {
@@ -96,6 +98,8 @@ export default function CompraIndividual({ sede, sedes, onSede, puedeAlta, prov,
     const falta = faltaEnCompra({ ...f, sede, fecha }, hoyISO())
     if (falta) return toast.error(falta)
     if (!enCatalogo(p)) return toast.error('El producto no está en el catálogo: elígelo de la lista o dalo de alta')
+    const faltaLote = faltaEnLotes(f.lotes, aNumero(f.cantidad), p)
+    if (faltaLote) return toast.error(faltaLote)
     // ¿Ya se registró? Mismo folio, o misma fecha y monto.
     const d = { folio: folio.trim() || null, serie: null, fecha, subtotal: imp.subtotal, total: imp.total }
     const filtro = filtroCandidatos(d)
@@ -114,7 +118,7 @@ export default function CompraIndividual({ sede, sedes, onSede, puedeAlta, prov,
     const p_doc = { sede_id: sede, proveedor_id: prov || null, proveedor_texto: pv ? null : (dondeCompro.trim() || null), fecha, folio: folio.trim() || null, moneda: 'MXN',
       subtotal: imp.subtotal, iva: imp.iva, total: imp.total, fuente: 'manual', archivo_path, omitidos: 0,
       nota: ['Compra individual', f.nota.trim()].filter(Boolean).join(' · '), abrir_cuenta_pagar: !contado, fecha_vencimiento: contado ? null : (vence || null) }
-    const p_lineas = [{ producto_id: f.producto_id, descripcion: p?.nombre, cantidad: aNumero(f.cantidad), costo_unitario: imp.costo, importe: imp.subtotal }]
+    const p_lineas = [{ producto_id: f.producto_id, descripcion: p?.nombre, cantidad: aNumero(f.cantidad), costo_unitario: imp.costo, importe: imp.subtotal, lotes: limpiarLotes(f.lotes, aNumero(f.cantidad)) }]
     const r = await correr(() => rpc('compra_registrar', { p_doc, p_lineas }), null)
     if (!r) return
     toast.success(`Compra ${r.folio} registrada: ${qty(aNumero(f.cantidad))} pza(s) entraron a ${sedeNombre}` + (r.cuenta_pagar_id ? ` · cuenta por pagar, vence ${fmtFecha(r.vence)}` : ''))
@@ -158,6 +162,9 @@ export default function CompraIndividual({ sede, sedes, onSede, puedeAlta, prov,
             <FormField label="Ese precio es"><select aria-label="Ese precio es" value={f.es} onChange={e => poner({ es: e.target.value })}><option value="pieza">Por pieza</option><option value="total">Total pagado</option></select></FormField>
             <FormField label="IVA"><select aria-label="IVA" value={f.conIva ? 'si' : 'no'} onChange={e => poner({ conIva: e.target.value === 'si' })}><option value="no">Sin IVA</option><option value="si">Ya incluye IVA (16 %)</option></select></FormField>
           </div>
+          <FormField label="Lote y fecha de vencimiento" required={!!(p?.maneja_lote || p?.maneja_caducidad)} hint="Medicamentos y todo lo que caduca. Si llegó en varios lotes, usa el botón +.">
+            <CampoLotes value={f.lotes} onChange={v => poner({ lotes: v })} cantidad={aNumero(f.cantidad)} producto={p} />
+          </FormField>
           <div className="row">
             <FormField label="Fecha de la compra" required><input aria-label="Fecha de la compra" type="date" max={hoyISO()} value={fecha} onChange={e => setFecha(e.target.value)} /></FormField>
             <FormField label="Folio del ticket o nota"><input aria-label="Folio" value={folio} placeholder="Opcional" onChange={e => setFolio(e.target.value)} /></FormField>

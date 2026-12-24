@@ -1,8 +1,13 @@
+// Sección RECURSOS HUMANOS (antes EQUIPO; pedido del dueño, 2026-12-24): personal, entrada y salida, nómina, documentación y analítica.
 export default {
-  grupo: 'EQUIPO', orden: 10,
+  grupo: 'RECURSOS HUMANOS', orden: 10,
   items: [
+    { label: 'Personal: consulta', path: '/rh', end: true, icon: 'UserCog', roles: ['administrador'] },
     { label: 'Alta de empleado', path: '/rh/nuevo', icon: 'UserCheck', roles: ['administrador'], cap: 'rh.editar' },
-    { label: 'RH y nómina', path: '/rh', end: true, icon: 'UserCog', roles: ['administrador'] },
+    { label: 'Entrada y salida', path: '/rh/asistencia', icon: 'Clock', roles: ['administrador'] },
+    { label: 'Nómina', path: '/rh/nomina', icon: 'Wallet', roles: ['administrador'] },
+    { label: 'Documentación', path: '/rh/documentacion', icon: 'Folder', roles: ['administrador'] },
+    { label: 'Analítica de personal', path: '/rh/analitica', icon: 'BarChart3', roles: ['administrador'] },
     { label: 'Asignación de personal', path: '/rh/asignacion', icon: 'ArrowRightLeft', roles: ['administrador'], cap: 'personal.asignar' },
     { label: 'Rotación de personal', path: '/rh/rotacion', icon: 'CalendarDays', roles: ['administrador', 'supervisor'], cap: 'personal.asignar' },
     { label: 'Mi sucursal', path: '/mi-sucursal', icon: 'Store', roles: ['podologo'], cap: 'sucursal.ver' },

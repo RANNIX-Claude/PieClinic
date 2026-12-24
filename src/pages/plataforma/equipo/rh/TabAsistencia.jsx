@@ -63,6 +63,35 @@ function Semana() {
   )
 }
 
+/** Entradas y salidas: un renglón por persona y día, con sus horas. */
+function EntradasSalidas() {
+  const { sedes } = useApp()
+  const [desde, setDesde] = useState(suma(hoy(), -7)), [hasta, setHasta] = useState(hoy())
+  const q = useVista(['entradas', desde, hasta], 'prp_asistencia', { filtros: { fecha: { gte: desde, lte: hasta } }, orden: [{ columna: 'fecha', asc: false }, { columna: 'id' }], limite: 20000 })
+  const filas = q.data ?? []
+  const sinSalida = filas.filter(a => a.hora_entrada && !a.hora_salida && a.fecha < hoy()).length
+  return (
+    <>
+      <div className="toolbar">
+        <FormField label="Desde" type="date" value={desde} onChange={e => setDesde(e.target.value)} style={{ maxWidth: 160 }} />
+        <FormField label="Hasta" type="date" value={hasta} onChange={e => setHasta(e.target.value)} style={{ maxWidth: 160 }} />
+        {sinSalida > 0 && <span className="bd a">{sinSalida} día(s) sin salida registrada</span>}
+      </div>
+      <Estado q={q}>
+        <DataTable exportarNombre="entradas_salidas" filas={filas} tamanoPagina={50} placeholderBusqueda="Buscar persona…" vacio={{ title: 'Sin registros en estas fechas', description: 'Aparecen al checar en el reloj, al importar el checador o con una checada manual.' }}
+          columnas={[
+            { key: 'fecha', label: 'Fecha', render: a => fechaCorta(a.fecha) }, { key: 'nombre_completo', label: 'Empleado', render: a => <b>{a.nombre_completo}</b> },
+            { key: 'sede', label: 'Sucursal', filtro: true, valor: a => sedes.find(s => s.id === a.sede_id)?.nombre ?? '—' },
+            { key: 'hora_entrada', label: 'Entrada', valor: a => a.hora_entrada ?? '', render: a => (a.hora_entrada ? hora(a.hora_entrada) : '—') },
+            { key: 'hora_salida', label: 'Salida', valor: a => a.hora_salida ?? '', render: a => (a.hora_salida ? hora(a.hora_salida) : '—') },
+            { key: 'horas', label: 'Horas', align: 'right', valor: a => Number(a.horas) || 0 }, { key: 'minutos_retardo', label: 'Min. de retardo', align: 'right', valor: a => Number(a.minutos_retardo) || 0 },
+            { key: 'estado', label: 'Resultado', filtro: true, render: a => <span className={`bd ${COLOR[a.estado] ?? 'n'}`}>{a.estado}</span> },
+          ]} />
+      </Estado>
+    </>
+  )
+}
+
 function Checadas() {
   const puede = usePermiso('rh.editar')
   const { sedes, sedeActivaId } = useApp()
@@ -199,10 +228,10 @@ export default function TabAsistencia() {
   return (
     <>
       <div className="toolbar">
-        {[['semana', 'Semana'], ['checadas', 'Checadas'], ['mes', 'Resumen mensual']].map(([id, l]) => <button key={id} className={`btn sm ${sub === id ? '' : 'o'}`} onClick={() => setSub(id)}>{l}</button>)}
+        {[['semana', 'Semana'], ['entradas', 'Entradas y salidas'], ['checadas', 'Checadas'], ['mes', 'Resumen mensual']].map(([id, l]) => <button key={id} className={`btn sm ${sub === id ? '' : 'o'}`} onClick={() => setSub(id)}>{l}</button>)}
         {puede && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => setImp(true)}><Upload size={12} style={{ verticalAlign: -2 }} /> Importar checador</button>}
       </div>
-      {sub === 'semana' && <Semana />}{sub === 'checadas' && <Checadas />}{sub === 'mes' && <ResumenMes />}
+      {sub === 'semana' && <Semana />}{sub === 'entradas' && <EntradasSalidas />}{sub === 'checadas' && <Checadas />}{sub === 'mes' && <ResumenMes />}
       <ImportarChecadas abierto={imp} onClose={() => setImp(false)} />
     </>
   )

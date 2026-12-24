@@ -18,6 +18,7 @@ import EmptyState from '../../../components/ui/EmptyState'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner'
 import LogoProveedor from '../../../components/ui/LogoProveedor'
 import OrdenDetalle from './OrdenDetalle'
+import { CeldaLotes, ModalLotes } from './LotesCompra'
 import { useLectura, useProductos, useProveedores, msgError, num, qty } from './comun'
 
 const TANDA = 60
@@ -28,6 +29,7 @@ export default function ComprasRealizadas() {
   const { sedes } = useApp()
   const [sp, setSp] = useSearchParams()
   const puede = usePermiso('inventario.ver_costos')
+  const puedeEditar = usePermiso('compras.editar')
   const por = sp.get('por') === 'proveedor' ? 'proveedor' : 'mes'
   const [f, setF] = useState({ ...FILTROS0, proveedor: sp.get('proveedor') ?? '' })
   const [abiertas, setAbiertas] = useState(() => new Set())
@@ -40,6 +42,9 @@ export default function ComprasRealizadas() {
   const reng = useLectura('compras-reng', 'compras_renglones', { sedeCol: false, orden: { columna: 'created_at', asc: false }, limite: 20000 }, puede)
   const ocs = useLectura('compras-hechas-oc', 'prp_ordenes_compra', { sedeCol: false, orden: { columna: 'fecha', asc: false }, limite: 3000 }, puede)
   const recs = useLectura('compras-hechas-rec', 'prp_recepciones', { sedeCol: false, limite: 3000 }, puede)
+  const lot = useLectura('compras-lotes', 'prp_compras_renglones', { sedeCol: false, columnas: 'id,lotes,lotes_texto,vence', orden: { columna: 'id' }, limite: 20000 }, puede)   // 610
+  const lotesDe = useMemo(() => Object.fromEntries(lot.filas.filter(r => r.lotes).map(r => [r.id, r])), [lot.filas])
+  const [lotear, setLotear] = useState(null)
   const { mapa: productos } = useProductos()
   const { mapa: provs } = useProveedores()
 
@@ -110,7 +115,7 @@ export default function ComprasRealizadas() {
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{g.compras.length} compra{g.compras.length === 1 ? '' : 's'} · {moneda(g.total)}</span>
             </div>
             <div style={{ display: 'grid', gap: 8 }}>
-              {g.ver.map(c => <TarjetaCompra key={c.id} c={c} logo={provs[c.proveedor_id]?.logo_path} abierta={abiertas.has(c.id)} detalle={detalle[c.id] ?? []} cargandoDetalle={reng.cargando} productos={productos}
+              {g.ver.map(c => <TarjetaCompra key={c.id} c={c} logo={provs[c.proveedor_id]?.logo_path} abierta={abiertas.has(c.id)} detalle={detalle[c.id] ?? []} cargandoDetalle={reng.cargando} productos={productos} lotesDe={lotesDe} onLotear={puedeEditar && !lot.error ? setLotear : null}
                 onAlternar={() => (c.tipo === 'orden' ? setOrden(c.ref) : alternar(c.id))} onDocumento={() => verDocumento(c)} onProveedor={() => nav(`/proveedores/${c.proveedor_id}?tab=compras`)} onReporte={() => nav(`/compras/reporte?doc=${c.ref}`)} />)}
             </div>
           </section>))}
@@ -120,6 +125,7 @@ export default function ComprasRealizadas() {
         footer={<><button className="btn o" onClick={() => window.open(visor.url, '_blank', 'noopener')}>Abrir en otra pestaña</button><button className="btn" onClick={() => setVisor(null)}>Cerrar</button></>}>
         <img src={visor.url} alt={`Documento de la compra a ${visor.compra.proveedor}`} style={{ display: 'block', maxWidth: '100%', margin: '0 auto' }} />
       </Modal>}
+      {lotear && <ModalLotes renglon={lotear} producto={productos[lotear.producto_id]} lotes={lotesDe[lotear.id]?.lotes} onClose={() => setLotear(null)} />}
       {orden && <OrdenDetalle id={orden} onClose={() => setOrden(null)} onEditar={() => nav(`/compras?oc=${orden}`)} />}
     </div>
   )
@@ -127,7 +133,7 @@ export default function ComprasRealizadas() {
 
 const Dato = ({ k, ancho, children }) => <div style={{ width: ancho }}><div style={{ fontSize: 10.5, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.03em' }}>{k}</div><div style={{ fontSize: 13.5 }}>{children}</div></div>
 
-function TarjetaCompra({ c, logo, abierta, detalle, cargandoDetalle, productos, onAlternar, onDocumento, onProveedor, onReporte }) {
+function TarjetaCompra({ c, logo, abierta, detalle, cargandoDetalle, productos, lotesDe, onLotear, onAlternar, onDocumento, onProveedor, onReporte }) {
   const hayDetalle = c.tipo === 'orden' || c.renglones > 0
   return (
     <article className="card" style={{ padding: 12 }}>
@@ -151,12 +157,13 @@ function TarjetaCompra({ c, logo, abierta, detalle, cargandoDetalle, productos, 
       {abierta && <div style={{ marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
         {cargandoDetalle ? <LoadingSpinner /> : <div style={{ overflowX: 'auto' }}>
           <table className="tabla" style={{ width: '100%', fontSize: 13 }}>
-            <thead><tr><th style={{ textAlign: 'left' }}>Foto</th><th style={{ textAlign: 'left' }}>Producto</th><th style={{ textAlign: 'left' }}>Clave</th><th style={{ textAlign: 'right' }}>Cantidad</th><th style={{ textAlign: 'right' }}>Precio de compra</th><th style={{ textAlign: 'right' }}>Importe</th></tr></thead>
+            <thead><tr><th style={{ textAlign: 'left' }}>Foto</th><th style={{ textAlign: 'left' }}>Producto</th><th style={{ textAlign: 'left' }}>Clave</th><th style={{ textAlign: 'left' }}>Lote y vencimiento</th><th style={{ textAlign: 'right' }}>Cantidad</th><th style={{ textAlign: 'right' }}>Precio de compra</th><th style={{ textAlign: 'right' }}>Importe</th></tr></thead>
             <tbody>{detalle.map(r => { const p = productos[r.producto_id]; return (
               <tr key={r.id}>
                 <td><FotoMini buckets={[BUCKETS.catalogo]} ruta={p?.imagen_path} alt={p?.nombre ?? 'Producto'} lado={38} /></td>
                 <td><b>{p?.nombre ?? r.descripcion}</b>{p && r.descripcion && r.descripcion !== p.nombre && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{r.descripcion}</div>}</td>
                 <td>{r.clave_proveedor ?? p?.sku ?? '—'}</td>
+                <td><CeldaLotes lotes={lotesDe[r.id]?.lotes} onEditar={onLotear ? () => onLotear(r) : null} /></td>
                 <td style={{ textAlign: 'right' }}>{qty(r.cantidad)}</td><td style={{ textAlign: 'right' }}>{moneda(r.costo_unitario)}</td><td style={{ textAlign: 'right' }}><b>{moneda(r.importe)}</b></td>
               </tr>) })}</tbody>
           </table></div>}

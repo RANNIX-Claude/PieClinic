@@ -15,6 +15,7 @@ import FormField from '../../../components/ui/FormField'
 import StatusBadge from '../../../components/ui/StatusBadge'
 import KPICard from '../../../components/ui/KPICard'
 import EmptyState from '../../../components/ui/EmptyState'
+import { CeldaLotes, ModalLotes } from './LotesCompra'
 import { useLectura, msgError, num, qty } from './comun'
 
 const FORMAS = { transferencia: 'Transferencia', cheque: 'Cheque', tarjeta_clinica: 'Tarjeta de la clínica' }
@@ -150,6 +151,9 @@ export function ModalDocProveedor({ proveedorId, preset = {}, compras = [], orde
 export function ModalCompraDetalle({ compra, docs, prods, onClose, onSubir, confirmar, correr }) {
   const nav = useNavigate()
   const reng = useLectura(`prov-reng-${compra.id}`, 'compras_renglones', { sedeCol: false, filtros: { documento_id: compra.id }, orden: { columna: 'orden' } })
+  const lot = useLectura(`prov-lotes-${compra.id}`, 'prp_compras_renglones', { sedeCol: false, filtros: { documento_id: compra.id }, columnas: 'id,lotes' })
+  const lotesDe = useMemo(() => Object.fromEntries(lot.filas.map(r => [r.id, r.lotes ?? []])), [lot.filas])
+  const [lotear, setLotear] = useState(null)
   const adjuntos = docs.filas.filter(d => d.compra_documento_id === compra.id)
   const total = reng.filas.reduce((a, r) => a + num(r.importe), 0)
   return (
@@ -168,6 +172,7 @@ export function ModalCompraDetalle({ compra, docs, prods, onClose, onSubir, conf
           { key: 'producto', label: 'Producto', valor: r => prods[r.producto_id]?.nombre ?? r.descripcion, render: r => { const nom = prods[r.producto_id]?.nombre ?? r.descripcion; return <><b>{nom}</b>{r.descripcion && r.descripcion !== nom && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{r.descripcion}</div>}</> } },
           { key: 'clave_proveedor', label: 'Clave proveedor', render: r => r.clave_proveedor ?? '—' },
           { key: 'cantidad', label: 'Cantidad', align: 'right', valor: r => num(r.cantidad), render: r => qty(r.cantidad) },
+          { key: 'lotes', label: 'Lote y vencimiento', valor: r => (lotesDe[r.id] ?? []).map(l => `${l.numero_lote ?? 'sin número'}${l.caducidad ? ` vence ${l.caducidad}` : ''}`).join('; '), render: r => <CeldaLotes lotes={lotesDe[r.id]} onEditar={lot.error ? null : () => setLotear(r)} /> },
           { key: 'costo_unitario', label: 'Costo unitario', align: 'right', valor: r => num(r.costo_unitario), render: r => moneda(r.costo_unitario) },
           { key: 'descuento', label: 'Descuento', align: 'right', valor: r => num(r.descuento), render: r => (num(r.descuento) ? moneda(r.descuento) : '—') },
           { key: 'importe', label: 'Importe', align: 'right', valor: r => num(r.importe), render: r => <b>{moneda(r.importe)}</b> },
@@ -183,6 +188,7 @@ export function ModalCompraDetalle({ compra, docs, prods, onClose, onSubir, conf
       {adjuntos.map(d => <div key={d.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, padding: '8px 10px' }}>
         <span><FileText size={13} /> <b>{d.nombre}</b> · {TIPOS_DOC_PROVEEDOR[d.tipo]}{d.folio ? ` · folio ${d.folio}` : ''}{d.monto != null ? ` · ${moneda(d.monto)}` : ''}</span>{accionesDoc(d, { confirmar, correr })}</div>)}
       {!compra.archivo_path && !adjuntos.length && <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>Sin documentos. Agrega la factura, la nota de compra o fotos.</div>}
+      {lotear && <ModalLotes renglon={lotear} producto={prods[lotear.producto_id]} lotes={lotesDe[lotear.id]} onClose={() => setLotear(null)} />}
     </Modal>
   )
 }

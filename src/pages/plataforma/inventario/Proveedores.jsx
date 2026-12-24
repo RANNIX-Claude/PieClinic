@@ -1,9 +1,10 @@
-// Pantalla 24 · Catálogo de proveedores (comunes a toda la clínica). Tabla (grid) o mosaico, alta, baja y exportación.
+// Pantalla 24 · Catálogo de proveedores (comunes a toda la clínica). Grid, mosaico o analítica (tabla dinámica), alta, baja y exportación.
 // Con permiso de costos cada proveedor trae sus cifras (prp_proveedores_resumen, migración 397): comprado en 12 meses,
-// saldo por pagar y vencido, pagado, última compra y contratos vigentes. La vista elegida vive en la URL (?vista=mosaico).
+// saldo por pagar y vencido, pagado, última compra y contratos vigentes. La vista elegida vive en la URL (?vista=mosaico|analitica).
+// /proveedores/alta abre el alta y /proveedores/analitica la tabla dinámica: son las entradas del menú PROVEEDORES.
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, List, LayoutGrid, Truck, Wallet, AlertTriangle, FileSignature, ShoppingCart } from 'lucide-react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, Truck, Wallet, AlertTriangle, FileSignature, ShoppingCart } from 'lucide-react'
 import { usePermiso } from '../../../lib/permisos'
 import { insertar } from '../../../lib/api'
 import { telefono, moneda, fecha } from '../../../lib/formato'
@@ -17,6 +18,9 @@ import EmptyState from '../../../components/ui/EmptyState'
 import LogoProveedor from '../../../components/ui/LogoProveedor'
 import LogoProveedorCampo, { subirLogo, quitarArchivoLogo } from './LogoProveedorCampo'
 import { useApp } from '../../../context/AppContext'
+import Analitica from '../../../components/ui/Analitica'
+import VistasConmutador from '../../../components/ui/VistasConmutador'
+import { useTemasProveedores } from './analiticaProveedores'
 import { useProveedores, useLectura, useAccion, msgError, CATEGORIAS_PROVEEDOR, condicionPago, num } from './comun'
 
 export const RFC_RE = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/
@@ -29,9 +33,11 @@ export default function Proveedores() {
   const verCifras = usePermiso('inventario.ver_costos') && puedeEditar
   const { proveedores, cargando, error } = useProveedores()
   const res = useLectura('prov-resumen', 'prp_proveedores_resumen', { sedeCol: false, limite: 2000 }, verCifras)
-  const vista = sp.get('vista') === 'mosaico' ? 'mosaico' : 'lista'
-  const setVista = v => setSp(x => { const y = new URLSearchParams(x); if (v === 'mosaico') y.set('vista', 'mosaico'); else y.delete('vista'); return y }, { replace: true })
-  const [nuevo, setNuevo] = useState(false)
+  const { pathname } = useLocation()
+  const enAnalitica = pathname.endsWith('/analitica')
+  const vista = verCifras && (enAnalitica || sp.get('vista') === 'analitica') ? 'analitica' : sp.get('vista') === 'mosaico' ? 'mosaico' : 'grid'
+  const setVista = v => (enAnalitica ? nav(`/proveedores${v === 'grid' ? '' : `?vista=${v}`}`) : setSp(x => { const y = new URLSearchParams(x); if (v === 'grid') y.delete('vista'); else y.set('vista', v); return y }, { replace: true }))
+  const nuevo = puedeEditar && pathname.endsWith('/alta')
   const [cat, setCat] = useState('')
   const [est, setEst] = useState('')
   const [q, setQ] = useState('')
@@ -70,15 +76,11 @@ export default function Proveedores() {
     ] : []),
     { key: 'estatus', label: 'Estatus', render: p => <StatusBadge estado={p.activo ? 'activo' : 'inactivo'} label={p.estatus} /> },
   ]
-  const conmutador = (
-    <div className="seg" style={{ display: 'inline-flex', gap: 2 }}>
-      <button className={`btn sm ${vista === 'lista' ? '' : 'o'}`} onClick={() => setVista('lista')} title="Tabla (grid)" aria-pressed={vista === 'lista'}><List size={13} /> Tabla</button>
-      <button className={`btn sm ${vista === 'mosaico' ? '' : 'o'}`} onClick={() => setVista('mosaico')} title="Mosaico" aria-pressed={vista === 'mosaico'}><LayoutGrid size={13} /> Mosaico</button>
-    </div>)
+  const conmutador = <VistasConmutador vista={vista} onVista={setVista} vistas={verCifras ? undefined : ['grid', 'mosaico']} />
   return (
     <div className="pagina">
       <PageHeader titulo="Proveedores" subtitulo="Catálogo común a toda la clínica. Entra al expediente de cada proveedor: datos, contratos, documentos, compras, cuentas por pagar y pagos."
-        acciones={puedeEditar && <button className="btn" onClick={() => setNuevo(true)}><Plus size={14} /> Nuevo proveedor</button>} />
+        acciones={puedeEditar && <button className="btn" onClick={() => nav('/proveedores/alta')}><Plus size={14} /> Nuevo proveedor</button>} />
       <div className="grid-kpis" style={{ marginBottom: 14 }}>
         <KPICard title="Proveedores" value={k.total} icon={Truck} subtitle={`${k.activos} activos · ${k.insumos} de insumos · ${k.equipo} de equipo`} loading={cargando} />
         {verCifras ? <>
@@ -92,7 +94,7 @@ export default function Proveedores() {
           <KPICard title="Equipo y mantenimiento" value={k.equipo} color="var(--gold)" loading={cargando} />
         </>}
       </div>
-      {vista === 'lista' ? (
+      {vista === 'analitica' ? <><div className="toolbar">{conmutador}</div><AnaliticaProveedores proveedores={proveedores} /></> : vista === 'grid' ? (
         <DataTable columnas={cols} filas={filas} cargando={cargando} error={msgError(error)} exportarNombre="proveedores" placeholderBusqueda="Buscar nombre, RFC o contacto…" onFila={p => nav(`/proveedores/${p.id}`)}
           acciones={<>
             <select value={est} onChange={e => setEst(e.target.value)}><option value="">Estatus: todos</option><option value="activo">Activos</option><option value="inactivo">Inactivos</option></select>
@@ -112,9 +114,13 @@ export default function Proveedores() {
               {filas.map(p => <TarjetaProveedor key={p.id} p={p} verCifras={verCifras} onAbrir={tab => nav(`/proveedores/${p.id}${tab ? `?tab=${tab}` : ''}`)} />)}
             </div>)}
         </>)}
-      {nuevo && <ModalProveedor onClose={() => setNuevo(false)} onCreado={id => { setNuevo(false); if (id) nav(`/proveedores/${id}`) }} />}
+      {nuevo && <ModalProveedor onClose={() => nav('/proveedores')} onCreado={id => nav(id ? `/proveedores/${id}` : '/proveedores')} />}
     </div>
   )
+}
+
+function AnaliticaProveedores({ proveedores }) {
+  return <Analitica temas={useTemasProveedores({ proveedores })} nombre="proveedores" />
 }
 
 function TarjetaProveedor({ p, verCifras, onAbrir }) {

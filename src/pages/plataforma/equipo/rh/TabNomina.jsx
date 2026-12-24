@@ -33,6 +33,8 @@ export default function TabNomina() {
   const sel = periodos.find(p => p.id === selId) ?? periodos[0] ?? null
   const qn = useVista(['prenomina', sel?.id], 'prp_prenomina', { filtros: { periodo_id: sel?.id }, orden: [{ columna: 'nombre_completo' }], limite: 500 }, { habilitado: !!sel, conSede: false })
   const [nuevo, setNuevo] = useState(null)
+  // Al marcarla pagada, la nómina entra sola a Gastos (migración 611); las pagadas antes se registran con el botón.
+  const qg = useVista(['nomina-gastos', sel?.id], 'gastos', { filtros: { periodo_nomina_id: sel?.id, estado: 'guardado' }, limite: 100 }, { habilitado: sel?.estado === 'pagada', conSede: false })
   const filas = sel ? qn.data ?? [] : []
   const bloqueado = !sel || ['autorizada', 'pagada'].includes(sel.estado)
   const tot = useMemo(() => totalesPeriodo(filas), [filas])
@@ -53,7 +55,8 @@ export default function TabNomina() {
     if (await confirmar({ titulo: 'Autorizar nómina', mensaje: `Se congelan los montos del periodo ${fecha(sel.desde)} – ${fecha(sel.hasta)} (${moneda(tot.neto)} netos) y las incidencias descontadas quedan aplicadas. No se podrá recalcular.`, textoConfirmar: 'Autorizar' }))
       ejecutar(() => rpc('nomina_autorizar_periodo', { p_periodo: sel.id }), 'Nómina autorizada; los recibos ya están disponibles')
   }
-  const pagar = async () => { if (await confirmar({ titulo: 'Marcar como pagada', mensaje: 'Confirma que el pago ya se dispersó.', textoConfirmar: 'Marcar pagada' })) ejecutar(() => rpc('nomina_marcar_pagada', { p_periodo: sel.id }), 'Nómina pagada') }
+  const pagar = async () => { if (await confirmar({ titulo: 'Marcar como pagada', mensaje: 'Confirma que el pago ya se dispersó. Se registrará como gasto de cada sucursal.', textoConfirmar: 'Marcar pagada' })) ejecutar(() => rpc('nomina_marcar_pagada', { p_periodo: sel.id }), 'Nómina pagada') }
+  const aGastos = async () => { if (await confirmar({ titulo: 'Registrar en gastos', mensaje: `La nómina del ${fecha(sel.desde)} al ${fecha(sel.hasta)} se registrará como gasto por sucursal y entrará al estado de resultados.`, textoConfirmar: 'Registrar' })) ejecutar(() => rpc('nomina_registrar_gasto', { p_periodo: sel.id }), 'Nómina registrada en gastos') }
   const eliminar = async () => { if (await confirmar({ titulo: 'Eliminar periodo', mensaje: 'Solo se eliminan periodos sin calcular.', peligro: true, textoConfirmar: 'Eliminar' })) ejecutar(() => borrar('periodos_nomina', sel.id), 'Periodo eliminado') }
   const editar = (r, campo) => v => ejecutar(() => actualizar('prenomina', r.id, { [campo]: v }), null)
   const exportar = () => descargarExcel(`prenomina_${sel.desde}_${sel.hasta}`, [
@@ -74,6 +77,8 @@ export default function TabNomina() {
           {puede && sel && !bloqueado && <button className="btn sm" disabled={ocupado} onClick={calcular}><Calculator size={12} style={{ verticalAlign: -2 }} /> Calcular</button>}
           {puede && sel?.estado === 'calculada' && <button className="btn green sm" disabled={ocupado} onClick={autorizar}><CheckCircle2 size={12} style={{ verticalAlign: -2 }} /> Autorizar nómina</button>}
           {puede && sel?.estado === 'autorizada' && <button className="btn green sm" disabled={ocupado} onClick={pagar}><Wallet size={12} style={{ verticalAlign: -2 }} /> Marcar pagada</button>}
+          {sel?.estado === 'pagada' && qg.data?.length > 0 && <span className="bd v">Registrada en gastos</span>}
+          {puede && sel?.estado === 'pagada' && qg.isSuccess && !qg.data.length && <button className="btn o sm" disabled={ocupado} onClick={aGastos}><Wallet size={12} style={{ verticalAlign: -2 }} /> Registrar en gastos</button>}
           {puede && sel?.estado === 'creado' && <button className="btn o sm" onClick={eliminar}>Eliminar</button>}
           {sel && <button className="btn o sm" disabled={!filas.length} onClick={exportar}><Download size={12} style={{ verticalAlign: -2 }} /> Exportar para el contador</button>}
         </div>
