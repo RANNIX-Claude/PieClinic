@@ -30,6 +30,8 @@ export default [
   // Inventario móvil por sucursal (docs/INVENTARIO_MOVIL_SUCURSALES.md): captura del inventarista y revisión de Administración
   { path: '/inventario-movil', element: lazy(() => import('./InventarioMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Contar inventario' },
   { path: '/inventario-movil/venta', element: lazy(() => import('./ReporteVentaMovil.jsx')), roles: ['inventarista', 'administrador', 'supervisor', 'recepcion'], titulo: 'Reportar venta' },
+  { path: '/inventario-movil/apartado', element: lazy(() => import('./InventarioApartadoMovil.jsx')), roles: ['administrador'], titulo: 'Inventario' },
+  { path: '/inventario-movil/complemento', element: lazy(() => import('./ComplementoInventario.jsx')), roles: ['administrador'], titulo: 'Complemento de inventario' },
   { path: '/inventario-movil/admin', element: lazy(() => import('./InventarioMovilAdmin.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario móvil · revisión' },
   { path: '/inventario-movil/inicial', element: lazy(() => import('./InventarioInicialMovil.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial · móvil' },
   { path: '/inventario/inicial', element: lazy(() => import('./InventarioInicial.jsx')), roles: ['administrador', 'supervisor'], titulo: 'Inventario inicial' },

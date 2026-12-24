@@ -2,6 +2,8 @@
 //   · Producto NUEVO: paso 1 foto de frente, paso 2 foto de atrás, paso 3 validar datos. Obligatorios: fotos, nombre, talla («Sin talla» vale),
 //     y piezas. El precio de venta YA NO es obligatorio (2026-12-13): si la etiqueta no se lee, se guarda «pendiente de precio». Opcionales: color, modelo, proveedor, medida (dato complementario) y descripción.
 //   · Producto EXISTENTE: piezas y foto obligatorias; precio del anaquel opcional. Se muestran todos sus atributos para compararlos.
+//   · Complemento de inventario (`h.directo`, migración 564): se aplica al instante, así que el precio es obligatorio, las piezas son enteras, el producto
+//     sin clasificar pide categoría y la foto solo se exige si el producto todavía no tiene ninguna.
 //   · Inconsistencias: lo que no cuadra (precio distinto, talla distinta a la que se leyó de la etiqueta, lo que la persona marca como
 //     «no coincide») se avisa en la hoja; si sigue adelante, el registro queda marcado para que supervisión lo revise.
 import { precioDifiere, validarCaptura } from './inventarioMovil.js'
@@ -33,16 +35,26 @@ export function faltantes(h) {
     if (!String(h.nombre ?? '').trim()) f.push('Nombre del producto')
     if (!String(h.talla ?? '').trim()) f.push(`Talla (o «${SIN_TALLA}»)`)
     if (!String(h.categoria ?? '').trim()) f.push('Categoría del producto')
+  } else if (h.directo) {
+    if (!(h.archivo || h.fotoPath || tieneFoto(h))) f.push('Foto del frente')
+    if (sinClasificar(h) && !String(h.categoria ?? '').trim()) f.push('Categoría del producto')
   } else {
     if (!(h.archivo || h.fotoPath)) f.push('Foto del frente')
     if (!(h.archivoAtras || h.fotoAtrasPath)) f.push('Foto de atrás (etiqueta)')
   }
   if (h.cantidad === '' || h.cantidad == null || Number.isNaN(Number(h.cantidad)) || Number(h.cantidad) < 0) f.push('Piezas que hay')
+  if (h.directo && !(Number(h.precio) > 0)) f.push('Precio de venta')
   return f
 }
 
+/** ¿El producto ya tiene alguna foto de frente (catálogo o inventario)? */
+export const tieneFoto = h => !!(h.fotos?.frente || h.fotos?.catalogo?.length || h.fotos?.catalogo_principal)
+/** Producto dado de alta en un conteo que nadie ha clasificado todavía. */
+export const sinClasificar = h => h.estado === 'provisional' && ['', 'Por clasificar'].includes(String(h.lineaActual ?? '').trim())
+
 /** Error de formato (cantidad o precio inválidos) o null. */
 export function errorFormato(h) {
+  if (h.directo && h.cantidad !== '' && h.cantidad != null && !Number.isInteger(Number(h.cantidad))) return 'Las piezas deben ser un número entero.'
   return validarCaptura({ cantidad: h.cantidad, precio: h.precio, foto: true, exigirFoto: false })
 }
 
@@ -57,10 +69,10 @@ export function inconsistencias(h, lectura = null) {
   if (!h.nuevo) {
     // Sin precio de venta en el sistema NO es inconsistencia: el precio del anaquel es la propuesta que falta (Administración la aprueba).
     if (Number(h.precioLista) > 0 && h.precio !== '' && h.precio != null && precioDifiere(h.precio, h.precioLista))
-      r.push({ campo: 'precio', mensaje: `El precio del anaquel (${fmt(h.precio)}) no coincide con el del sistema (${fmt(h.precioLista)}).`, esperado: String(h.precioLista), capturado: String(h.precio) })
+      r.push({ campo: 'precio', mensaje: h.directo ? `El precio de venta cambiará de ${fmt(h.precioLista)} a ${fmt(h.precio)} en TODAS las sucursales.` : `El precio del anaquel (${fmt(h.precio)}) no coincide con el del sistema (${fmt(h.precioLista)}).`, esperado: String(h.precioLista), capturado: String(h.precio) })
     const ex = Number(h.existenciaSistema)
-    if (!h.ciego && h.existenciaSistema != null && Number.isFinite(ex) && Number(h.cantidad) >= 0 && Math.abs(Number(h.cantidad) - ex) >= Math.max(5, ex * 0.5))
-      r.push({ campo: 'cantidad', mensaje: `Contaste ${Number(h.cantidad)} y el sistema tiene ${ex}: revisa que no falte o sobre un anaquel.`, esperado: String(ex), capturado: String(h.cantidad) })
+    if (h.directo ? ex !== 0 && Number(h.cantidad) !== ex : !h.ciego && h.existenciaSistema != null && Number.isFinite(ex) && Number(h.cantidad) >= 0 && Math.abs(Number(h.cantidad) - ex) >= Math.max(5, ex * 0.5))
+      r.push({ campo: 'cantidad', mensaje: h.directo ? `En esta sucursal hay ${ex} registradas y quedarán ${Number(h.cantidad)}.` : `Contaste ${Number(h.cantidad)} y el sistema tiene ${ex}: revisa que no falte o sobre un anaquel.`, esperado: String(ex), capturado: String(h.cantidad) })
   } else if (lectura) {
     const lt = lectura.talla
     if (lt && h.talla && tallaNormal(h.talla) !== tallaNormal(SIN_TALLA) && tallaNormal(lt) !== tallaNormal(h.talla))

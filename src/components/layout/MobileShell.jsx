@@ -24,7 +24,7 @@ export default function MobileShell({ children }) {
   // Barra inferior por rol: viene de config/movil.tabs.js (datos, no código). Una pestaña solo aparece si su ruta está en el menú
   // del rol (permisos); si quedan menos de MIN_TABS se cae a los primeros ítems del menú.
   const config = TABS_MOVIL[rolMovil(rol, esRannix)] ?? []
-  const elegidas = config.map(t => ({ ...t, existe: todos.some(i => i.path === t.path) })).filter(t => t.existe)
+  const elegidas = config.map(t => ({ ...t, existe: todos.some(i => i.path === (t.menu ?? t.path)) })).filter(t => t.existe)
   const rapidos = elegidas.length >= MIN_TABS ? elegidas : [...todos.filter(i => !i.path.startsWith('/mensajeria')), ...todos.filter(i => i.path.startsWith('/mensajeria'))].slice(0, 4).map(i => ({ path: i.path, label: i.label, icon: i.icon }))
   const badges = useBadgesMovil(rapidos)
   // Puerta instalable por rol: el navegador instala el manifiesto vigente al momento de «Agregar a inicio»; cada rol tiene el suyo

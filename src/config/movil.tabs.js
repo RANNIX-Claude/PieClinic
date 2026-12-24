@@ -3,7 +3,11 @@
 // permisos es el servidor: RLS; esto solo ordena la navegación). `principal` marca la acción dominante del rol (se destaca en la barra).
 // `badge` nombra un contador de pendientes que calcula useBadgesMovil (solo lo que existe en datos; nada inventado).
 //
+//   `menu` (opcional) = opción del menú que da el permiso cuando la pestaña abre una pantalla que no está en el menú.
 //   { path, label, icon (lucide por nombre, ver lib/iconos), badge?, principal? }
+
+// Apartado «Inventario» del administrador (pedido del dueño, 2026-12-23): ocupa el lugar de Agenda, que sigue en Inicio y en «Más».
+const INVENTARIO_ADMIN = { path: '/inventario-movil/apartado', menu: '/inventario-movil/complemento', label: 'Inventario', icon: 'Package' }
 
 export const TABS_MOVIL = {
   recepcion: [
@@ -20,7 +24,7 @@ export const TABS_MOVIL = {
   ],
   administrador: [
     { path: '/analisis/tableros', label: 'Tableros', icon: 'BarChart3' },
-    { path: '/agenda', label: 'Agenda', icon: 'CalendarDays' },
+    INVENTARIO_ADMIN,
     { path: '/caja', label: 'Caja', icon: 'Wallet' },
     { path: '/', label: 'Alertas', icon: 'Bell' },       // el inicio del administrador concentra alertas y autorizaciones
   ],
@@ -37,7 +41,7 @@ export const TABS_MOVIL = {
   // Superadministrador = administrador + miembro de RANNIX: la 4.ª pestaña pasa a ser el panel de clínicas.
   superadmin: [
     { path: '/analisis/tableros', label: 'Tableros', icon: 'BarChart3' },
-    { path: '/agenda', label: 'Agenda', icon: 'CalendarDays' },
+    INVENTARIO_ADMIN,
     { path: '/caja', label: 'Caja', icon: 'Wallet' },
     { path: '/rannix', label: 'Clínicas', icon: 'Gauge' },
   ],

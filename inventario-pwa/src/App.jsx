@@ -1,5 +1,6 @@
 // «Actualización de sucursales»: PWA instalable para contar el inventario de la sucursal desde el celular.
-// Opciones por usuario: inventarista y quien lo pruebe → Contar y Venta; administrador/supervisor → además Avance (todas las sucursales, solo lectura).
+// Opciones por usuario: inventarista y quien lo pruebe → Contar y Venta; administrador/supervisor → además Avance (todas las sucursales, solo lectura);
+// administrador → además Agregar (complemento de inventario, se aplica al instante).
 // Instalar: Android/Chrome muestra «Instalar» (aviso propio) y iPhone requiere Compartir → «Agregar a pantalla de inicio» (se explica en pantalla).
 import { useEffect, useState } from 'react'
 import { quienSoy, entrar, salir, contexto } from './sesion'
@@ -7,6 +8,7 @@ import { registrarServiceWorker } from './registro'
 import Contar from './pantallas/Contar'
 import Venta from './pantallas/Venta'
 import Avance from './pantallas/Avance'
+import Complemento from '../../src/components/inventarioMovil/Complemento.jsx'
 import Productividad from '../../src/components/inventarioMovil/Productividad.jsx'
 
 const esIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent)
@@ -111,7 +113,7 @@ export default function App() {
 
   const s = estado.sesion
   const revisa = ['administrador', 'supervisor'].includes(s.rol)
-  const TABS = [['contar', 'Contar', '📷'], ['ritmo', 'Mi ritmo', '⏱'], ['venta', 'Venta', '🧾'], ...(revisa ? [['avance', 'Avance', '📊']] : [])]
+  const TABS = [['contar', 'Contar', '📷'], ['ritmo', 'Mi ritmo', '⏱'], ['venta', 'Venta', '🧾'], ...(revisa ? [['avance', 'Avance', '📊']] : []), ...(s.rol === 'administrador' ? [['complemento', 'Agregar', '➕']] : [])]
   return (
     <div className="app" style={{ '--ntabs': TABS.length }}>
       <div className="top">
@@ -126,6 +128,7 @@ export default function App() {
         {tab === 'venta' && <Venta />}
         {tab === 'ritmo' && <><h2>{revisa ? 'Productividad' : 'Mi ritmo de captura'}</h2><Productividad /></>}
         {tab === 'avance' && revisa && <Avance />}
+        {tab === 'complemento' && s.rol === 'administrador' && <Complemento conTitulo />}
       </main>
       <nav className="tabs" aria-label="Pantallas">
         {TABS.map(([k, n, i]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><span style={{ fontSize: 20 }}>{i}</span>{n}</button>)}

@@ -4,6 +4,7 @@ export default {
     { label: 'Tablero de inventario', path: '/inventario/tablero', icon: 'LayoutDashboard', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Revisión de inventario', path: '/inventario/revision', icon: 'ClipboardCheck', roles: ['administrador'] },   // conflictos por sucursal y corrección directa; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Consulta de Inventario', path: '/inventario/consulta', icon: 'Search', roles: ['administrador', 'podologo', 'recepcion'] },
+    { label: 'Complemento de inventario', path: '/inventario-movil/complemento', icon: 'PackagePlus', roles: ['administrador'] },   // celular: agrega lo que faltó y se aplica al instante (564)
     { label: 'Inventario', path: '/inventario', icon: 'Package', roles: ['administrador', 'podologo', 'recepcion'] },
     { label: 'Validación física', path: '/inventario/validacion', icon: 'ClipboardCheck', roles: ['administrador'] },   // hoja impresa para palomear en el piso; el supervisor entra por RUTAS_SUPERVISOR
     { label: 'Captura de precios', path: '/inventario/precios', icon: 'Tags', roles: ['administrador'] },
