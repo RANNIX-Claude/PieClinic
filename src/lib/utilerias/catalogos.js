@@ -13,6 +13,7 @@ export const CATALOGOS_SISTEMA = [
   { id: 'grupos_gasto', vista: 'prp_grupos_gasto', nombre: 'Grupos de gasto', grupo: 'Finanzas', sede: false, editar: '/configuracion', editarLabel: 'Configuración' },
   { id: 'incidencias', vista: 'prp_tipos_incidencia', nombre: 'Tipos de incidencia de RH', grupo: 'Equipo', sede: false, editar: '/rh', editarLabel: 'Recursos humanos' },
   { id: 'esquemas', vista: 'prp_esquemas_comision', nombre: 'Esquemas de comisión', grupo: 'Equipo', sede: false, editar: '/comisiones', editarLabel: 'Comisiones' },
+  { id: 'kit_tipos', vista: 'prp_kit_tipos', nombre: 'Tipos de kit (Kit Trace)', grupo: 'Kit Trace', sede: false, editar: '/kit/lotes', editarLabel: 'Kit Trace → Tipos de kit y recetas' },
   { id: 'horarios', vista: 'prp_horarios_atencion', nombre: 'Horarios de atención', grupo: 'Agenda', sede: false, editar: '/agenda/horarios', editarLabel: 'Agenda → Horarios' },
 ]
 
