@@ -1,6 +1,7 @@
 // Catálogo y precios (mockup 19): servicios y productos, tipos de precio (fijo / desde / por unidad / a valorar / gratis),
 // vigencia con HISTÓRICO (el precio nunca se sobrescribe: cada cambio es una versión nueva), precio por sede e importación.
 // Lee prp_servicios, prp_productos, prp_precios_historial, prp_inventario; escribe servicios, productos y precios.
+import { origenTexto } from '../../lib/plataforma/productosCompra'
 import { UNIDADES, MAX_CITAS, formularioDeRegla, reglaDeFormulario, reglaCitas, textoRegla } from '../../lib/comercial/citasSiguientes'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -220,6 +221,8 @@ export default function Catalogo({ modo }) {
   // y a qué costo (comprasProducto.js). Costos: solo administrador y supervisor.
   const compDocs = useLeer('cat-compdocs', 'compras_documentos', { sedeCol: false, columnas: 'id,folio,serie,fecha,proveedor_id,proveedor_texto,subtotal,total,renglones_omitidos,archivo_path', limite: 10000 }, modo !== 'servicios' && verCostos)
   const compRen = useLeer('cat-compren', 'compras_renglones', { sedeCol: false, columnas: 'producto_id,documento_id,cantidad,costo_unitario,importe', limite: 10000 }, modo !== 'servicios' && verCostos)
+  const precioRef = useLeer('cat-precioref', 'prp_productos_compra', { sedeCol: false, columnas: 'id,precio_compra,precio_origen,precio_fecha', orden: { columna: 'id' }, limite: 20000 }, modo !== 'servicios' && verCostos)   // 612
+  const refDe = useMemo(() => Object.fromEntries(precioRef.filas.filter(r => Number(r.precio_compra) > 0).map(r => [r.id, r])), [precioRef.cargando ? SIN : precioRef.filas]) // eslint-disable-line react-hooks/exhaustive-deps
   const docsCompra = useMemo(() => {
     const nom = Object.fromEntries(provs.filas.map(x => [x.id, x.nombre]))
     return compDocs.filas.map(d => ({ ...d, proveedor: nom[d.proveedor_id] ?? d.proveedor_texto ?? '' }))
@@ -299,6 +302,7 @@ export default function Catalogo({ modo }) {
     colCosto({ key: 'comprado', label: 'Comprado', render: p => { const c = comprasDe.get(p.id); return c ? <span style={{ color: 'var(--green)', fontWeight: 600 }}>Sí · {c.notas.length} nota{c.notas.length === 1 ? '' : 's'}</span> : <span style={{ color: 'var(--muted)' }}>No</span> }, valor: p => (comprasDe.get(p.id) ? `Sí` : 'No') }),
     colCosto({ key: 'nota_compra', label: 'Nota de compra', render: p => { const c = comprasDe.get(p.id); return c ? <span title={c.notas.map(n => `${n.ref} · ${n.fecha} · ${n.proveedor} · ${n.cantidad} pzas`).join('\n')}>{c.ultimaRef}{c.notas.length > 1 && <small style={{ color: 'var(--muted)' }}> +{c.notas.length - 1}</small>}<br /><small style={{ color: 'var(--muted)' }}>{c.ultimaFecha}</small></span> : '—' }, valor: p => (comprasDe.get(p.id)?.notas ?? []).map(n => n.ref).join(', ') }),
     colCosto({ key: 'costo_compra', label: 'Costo última compra', align: 'right', render: p => { const v = comprasDe.get(p.id)?.ultimoCosto; return v == null ? '—' : moneda(v) }, valor: p => Number(comprasDe.get(p.id)?.ultimoCosto ?? 0) }),
+    colCosto({ key: 'precio_ref', label: 'Precio de compra (referencia)', align: 'right', render: p => { const r = refDe[p.id]; return r ? <span title={`${origenTexto(r.precio_origen)}${r.precio_fecha ? ` · ${fecha(r.precio_fecha)}` : ''}`}>{moneda(r.precio_compra)}</span> : <span style={{ color: 'var(--muted)' }}>Sin precio</span> }, valor: p => Number(refDe[p.id]?.precio_compra ?? 0) }),
     colCosto({ key: 'proveedor', label: 'Proveedor actual', render: p => proveedoresDe[p.id] ?? '—', valor: p => proveedoresDe[p.id] ?? '' }),
     colCosto({ key: 'costo_promedio', label: 'Costo prom.', align: 'right', render: p => moneda(p.costo_promedio), valor: p => Number(p.costo_promedio) }),
     colCosto({ key: 'margen_pct', label: 'Margen', align: 'right', render: p => (p.margen_pct == null ? '—' : `${Math.round(p.margen_pct)} %`), valor: p => Number(p.margen_pct ?? 0) }),

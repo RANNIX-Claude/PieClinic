@@ -178,6 +178,7 @@ export default function ExpedienteProveedor() {
       {tab === 'edocta' && esAdmin && <SeccionEstadoCuenta proveedorId={id} clave={p.clave} />}
       {tab === 'contratos' && esAdmin && <SeccionContratos docs={docs} onSubir={setSubirDoc} confirmar={confirmar} correr={correr} />}
       {tab === 'productos' && <>
+        {verCostos && <button className="btn o sm" style={{ marginBottom: 8 }} onClick={() => nav(`/proveedores/productos?tab=productos&proveedor=${id}`)}>Ver solo los que le compramos</button>}
         {esAdmin && <div style={{ marginBottom: 8 }}><button className="btn" onClick={() => setVincProd(true)}>+ Vincular producto</button></div>}
         <DataTable cargando={pp.cargando} error={msgError(pp.error)} filas={pp.filas} exportarNombre={`productos_${p.clave}`} onFila={f => nav(`/inventario/producto/${f.producto_id}`)}
           columnas={[

@@ -61,6 +61,14 @@ export function ultimaCompra(filas = [], nombres = {}) {
   }]))
 }
 
+/** Lo mismo a partir de prp_productos_compra (612): última factura con precio, aunque se haya cargado en otra alta del mismo artículo, o el costo cargado. */
+export function comprasDeReferencia(filas = []) {
+  return Object.fromEntries(filas.map(r => [r.id, {
+    proveedor: r.proveedor_nombre ?? null, proveedor_id: r.proveedor_id ?? null, costo: n(r.precio_compra) > 0 ? Number(r.precio_compra) : null,
+    fecha: r.precio_fecha ? String(r.precio_fecha).slice(0, 10) : null, origen: r.precio_origen ?? null,
+  }]))
+}
+
 /** Margen sobre el precio de venta, en %: (venta − costo) / venta × 100. null si falta alguno o la venta es 0. */
 export function margenPct(venta, costo) {
   if (venta == null || costo == null || venta === '' || costo === '') return null

@@ -23,7 +23,8 @@ import VistasProductos from '../../comercial/componentes/VistasProductos'
 import GaleriaProducto from './GaleriaProducto'
 import { filtrar as filtrarProductos, desdeURL, aURL } from '../../../lib/comercial/criteriosProductos'
 import { alcanceExistencia } from '../../../lib/sedeActiva'
-import { existenciasPorSede, resumenPorSede, totalNegocio, ultimaCompra, margenPct } from '../../../lib/plataforma/consultaCompleta'
+import { existenciasPorSede, resumenPorSede, totalNegocio, ultimaCompra, comprasDeReferencia, margenPct } from '../../../lib/plataforma/consultaCompleta'
+import { origenTexto } from '../../../lib/plataforma/productosCompra'
 import { useLectura, msgError, num, qty, TIPO_MOV } from './comun'
 
 const SIN = []
@@ -65,6 +66,7 @@ export default function ConsultaCompleta() {
   const tiposProd = useTodo('tipos', 'tipos_producto', 'id,nombre')
   const inv = useTodo('inv', 'prp_inventario', 'id,producto_id,existencia,minimo,sede_id')
   const provProd = useTodo('provprod', 'proveedor_productos', 'id,producto_id,proveedor_id,ultimo_costo,ultima_compra,updated_at,sku_proveedor')
+  const refs = useTodo('precio-ref', 'prp_productos_compra', 'id,precio_compra,precio_origen,precio_fecha,proveedor_id,proveedor_nombre')   // 612: precio de compra de referencia
   const provs = useTodo('provs', 'prp_proveedores', 'id,nombre')
   const deptos = useTodo('deptos', 'departamentos', 'id,nombre')
 
@@ -78,7 +80,7 @@ export default function ConsultaCompleta() {
   const alcance = alcanceExistencia(sedes, perfil?.sedes, suc ? sedes.find(s => s.id === suc)?.nombre : null)
   const porSede = useMemo(() => existenciasPorSede(inv.filas), [inv.filas])
   const nomProv = useMemo(() => Object.fromEntries(provs.filas.map(x => [x.id, x.nombre])), [provs.filas])
-  const compra = useMemo(() => ultimaCompra(provProd.filas, nomProv), [provProd.filas, nomProv])
+  const compra = useMemo(() => (refs.error || !refs.filas.length ? ultimaCompra(provProd.filas, nomProv) : comprasDeReferencia(refs.filas)), [refs.error, refs.filas, provProd.filas, nomProv])
   const deptoNom = useMemo(() => Object.fromEntries(deptos.filas.map(d => [d.id, d.nombre])), [deptos.filas])
 
   const existenciaDe = p => (suc ? num(porSede[p.id]?.[suc]) : Object.values(porSede[p.id] ?? {}).reduce((a, b) => a + num(b), 0))
@@ -90,8 +92,8 @@ export default function ConsultaCompleta() {
   // Con sucursal elegida, el universo es lo que esa sucursal maneja con existencia.
   const universo = useMemo(() => (suc ? productos.filter(p => num(porSede[p.id]?.[suc]) > 0) : productos), [productos, porSede, suc])
   const filtradas = useMemo(() => filtrarProductos(universo, criterios, ctx), [universo, criterios, ctx])
-  // Precio de compra de cada pieza: el de la última compra; si nunca se ha comprado, el costo promedio.
-  const costoDe = p => compra[p.id]?.costo ?? (p.costo_promedio != null ? Number(p.costo_promedio) : null)
+  // Precio de compra de cada pieza: el de referencia (última factura con precio); si no hay, el costo promedio. Un costo en cero es «sin precio», no gratis.
+  const costoDe = p => (num(compra[p.id]?.costo) > 0 ? compra[p.id].costo : num(p.costo_promedio) > 0 ? Number(p.costo_promedio) : null)
   const resumen = useMemo(() => resumenPorSede(filtradas, porSede, sedes, { costoDe, ventaDe: p => p.precio_lista }), [filtradas, porSede, sedes, compra]) // eslint-disable-line react-hooks/exhaustive-deps
   const total = useMemo(() => totalNegocio(suc ? resumen.filter(r => r.id === suc) : resumen, filtradas.filter(p => existenciaDe(p) > 0).length), [resumen, filtradas, suc]) // eslint-disable-line react-hooks/exhaustive-deps
   // Columnas de sucursal en el Grid: la elegida, o las que tienen piezas de lo consultado (con 20+ sucursales, las vacías solo estorban).
@@ -108,7 +110,7 @@ export default function ConsultaCompleta() {
     { key: 'proveedor', label: 'Proveedor', valor: p => compra[p.id]?.proveedor ?? '', render: p => compra[p.id]?.proveedor ?? '—' },
     { key: 'categoria', label: 'Línea' },
     { key: 'color', label: 'Color' }, { key: 'talla', label: 'Talla' },
-    { key: 'compra', label: 'Precio de compra', align: 'right', valor: p => num(compra[p.id]?.costo), render: p => (compra[p.id]?.costo != null ? moneda(compra[p.id].costo) : '—') },
+    { key: 'compra', label: 'Precio de compra', align: 'right', valor: p => num(compra[p.id]?.costo), render: p => (num(compra[p.id]?.costo) > 0 ? <span title={origenTexto(compra[p.id].origen)}>{moneda(compra[p.id].costo)}</span> : '—') },
     { key: 'costo_promedio', label: 'Costo prom.', align: 'right', valor: p => num(p.costo_promedio), render: p => (p.costo_promedio != null ? moneda(p.costo_promedio) : '—') },
     { key: 'precio_lista', label: 'Precio de venta', align: 'right', valor: p => num(p.precio_lista), render: p => (num(p.precio_lista) > 0 ? moneda(p.precio_lista) : <span style={{ color: 'var(--red)' }}>Sin precio</span>) },
     { key: 'margen', label: 'Margen', align: 'right', valor: p => margenPct(p.precio_lista, p.costo_promedio) ?? -1, render: p => { const m = margenPct(p.precio_lista, p.costo_promedio); return m == null ? '—' : `${m.toFixed(0)} %` } },
@@ -206,7 +208,7 @@ function FichaCompleta({ p, sedes, porSede, minimos, compra, provProd, nomProv, 
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 14 }}>
               <Dato k="Precio de venta (lista)" v={num(p.precio_lista) > 0 ? moneda(p.precio_lista) : 'Sin precio'} />
-              <Dato k="Precio de compra (última)" v={compra?.costo != null ? `${moneda(compra.costo)}${compra.fecha ? ` · ${fecha(compra.fecha)}` : ''}` : 'Sin compras registradas'} />
+              <Dato k="Precio de compra (última)" v={num(compra?.costo) > 0 ? `${moneda(compra.costo)}${compra.fecha ? ` · ${fecha(compra.fecha)}` : ''}${compra.origen && compra.origen !== 'compra' ? ` · ${origenTexto(compra.origen)}` : ''}` : 'Sin compras registradas'} />
               <Dato k="Costo promedio (sin IVA)" v={p.costo_promedio != null ? moneda(p.costo_promedio) : '—'} />
               <Dato k="Margen sobre precio de venta" v={margen == null ? '—' : `${margen.toFixed(1)} %`} />
               <Dato k="Precio por sucursal" v={p.precio_por_sede ? 'Sí, hay precios propios' : 'No: precio único'} />
