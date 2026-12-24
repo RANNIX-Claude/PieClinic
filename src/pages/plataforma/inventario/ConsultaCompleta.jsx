@@ -29,23 +29,13 @@ import { origenTexto } from '../../../lib/plataforma/productosCompra'
 import { useLectura, msgError, num, qty, TIPO_MOV } from './comun'
 
 const SIN = []
-const POR_LOTE = 1000   // la API corta cada respuesta en 1,000 filas: se lee por lotes hasta traer todo
 
-/** Lee TODA una vista o tabla (por lotes de 1,000, ordenada por id) — el catálogo y el inventario de la red pasan de mil filas. */
+/** Lee TODA una vista o tabla (leer() la baja en tandas de 1,000, ordenada por id) — el catálogo y el inventario de la red pasan de mil filas. */
 function useTodo(clave, vista, columnas) {
   const q = useQuery({
     queryKey: ['consulta-completa', clave],
     staleTime: 60_000,
-    queryFn: async () => {
-      const todo = []
-      for (let pagina = 0; pagina < 100; pagina++) {
-        const r = await leer(vista, { sedeCol: false, columnas, orden: { columna: 'id' }, pagina, tamano: POR_LOTE })
-        if (r.error) return { data: todo, error: r.error }
-        todo.push(...r.data)
-        if (r.data.length < POR_LOTE) break
-      }
-      return { data: todo, error: null }
-    },
+    queryFn: () => leer(vista, { sedeCol: false, columnas, orden: { columna: 'id' }, limite: 100_000 }),
   })
   return { filas: q.data?.data ?? SIN, error: q.data?.error ?? q.error ?? null, cargando: q.isLoading }
 }
@@ -102,6 +92,7 @@ export default function ConsultaCompleta() {
   const sedesRed = useMemo(() => { if (suc) return sedes.filter(s => s.id === suc); const con = new Set(resumen.filter(r => r.piezas > 0).map(r => r.id)); return con.size ? sedes.filter(s => con.has(s.id)) : sedes }, [sedes, suc, resumen])
   const resumenVisible = useMemo(() => { const con = resumen.filter(r => r.piezas > 0 || r.id === suc); return con.length ? con : resumen }, [resumen, suc])
   const cargando = prodBase.cargando || inv.cargando
+  const sinCifras = cargando || ref.cargando || !!prodBase.error || !!inv.error   // mientras carga o si falló: «…», nunca ceros que parezcan reales
 
   const cols = [
     { key: 'sku', label: 'ID (SKU)', render: p => <code>{p.sku}</code> },
@@ -142,12 +133,12 @@ export default function ConsultaCompleta() {
           {[[suc ? 'Productos en la sucursal' : 'Productos con existencia', total.productos.toLocaleString('es-MX')], ['Piezas', qty(total.piezas)],
             ['Valor a precio de compra', moneda(total.valorCompra)], ['Valor a precio de venta', moneda(total.valorVenta)],
             ['Utilidad esperada', `${moneda(total.valorVenta - total.valorCompra)}${total.valorVenta > 0 ? ` · ${(((total.valorVenta - total.valorCompra) / total.valorVenta) * 100).toFixed(0)} %` : ''}`]].map(([k, v]) => (
-            <div key={k} style={{ background: 'var(--bg-soft, #f6f7f9)', borderRadius: 10, padding: '8px 10px' }}><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{k}</div><div style={{ fontWeight: 800, fontSize: 17 }}>{v}</div></div>))}
+            <div key={k} style={{ background: 'var(--bg-soft, #f6f7f9)', borderRadius: 10, padding: '8px 10px' }}><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{k}</div><div style={{ fontWeight: 800, fontSize: 17 }}>{sinCifras ? '…' : v}</div></div>))}
         </div>
-        {(total.sinCosto > 0 || total.sinPrecio > 0) && <div style={{ fontSize: 12, color: '#b45309', marginBottom: 8 }}>Valores incompletos: {total.sinCosto > 0 && `${total.sinCosto} producto(s) con existencia sin precio de compra`}{total.sinCosto > 0 && total.sinPrecio > 0 && ' · '}{total.sinPrecio > 0 && `${total.sinPrecio} sin precio de venta`} (se suman en cero).</div>}
+        {!sinCifras && (total.sinCosto > 0 || total.sinPrecio > 0) && <div style={{ fontSize: 12, color: '#b45309', marginBottom: 8 }}>Valores incompletos: {total.sinCosto > 0 && `${total.sinCosto} producto(s) con existencia sin precio de compra`}{total.sinCosto > 0 && total.sinPrecio > 0 && ' · '}{total.sinPrecio > 0 && `${total.sinPrecio} sin precio de venta`} (se suman en cero).</div>}
         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '.03em' }}>Lo consultado, por sucursal{resumenVisible.length < resumen.length ? ` · ${resumen.length - resumenVisible.length} sucursal(es) sin piezas de lo consultado` : ''}</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {resumenVisible.map(r => (
+          {!sinCifras && resumenVisible.map(r => (
             <button key={r.id} type="button" className="card" onClick={() => setSuc(suc === r.id ? '' : r.id)} title={suc === r.id ? 'Ver todas' : `Ver solo ${r.nombre}`}
               style={{ padding: '6px 10px', minWidth: 170, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit', border: suc === r.id ? '2px solid var(--accent)' : '1px solid var(--border, #e5e5e5)' }}>
               <div style={{ fontWeight: 700, fontSize: 13 }}>{r.nombre}</div>

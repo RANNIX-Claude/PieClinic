@@ -29,6 +29,14 @@ export const esVistaInexistente = e =>
 export const MAX_FILAS_SERVIDOR = 1000
 const TANDAS_JUNTAS = 3
 
+/** Repite UNA vez la lectura que el servidor cortó por tiempo (57014) o no pudo atender (503). Solo para leer: nunca para guardar. */
+export async function conReintento(pedir, espera = 400) {
+  const r = await pedir()
+  if (!r?.error || !(r.error.code === '57014' || r.status === 503)) return r
+  await new Promise(ok => setTimeout(ok, espera))
+  return pedir()
+}
+
 export async function leer(vista, o = {}) {
   const { sedeId, sedeCol = 'sede_id', filtros = {}, buscar, orden, pagina, tamano = 25, contar = false, columnas = '*', limite } = o
   const armar = (conteo) => {
@@ -57,9 +65,9 @@ export async function leer(vista, o = {}) {
     const tanda = desde => armar(contar && desde === 0).range(desde, Math.min(desde + MAX_FILAS_SERVIDOR, limite) - 1)
     for (let desde = 0, juntas = 1; desde < limite; desde += juntas * MAX_FILAS_SERVIDOR, juntas = TANDAS_JUNTAS) {
       const inicios = Array.from({ length: juntas }, (_, i) => desde + i * MAX_FILAS_SERVIDOR).filter(x => x < limite)
-      const partes = await Promise.all(inicios.map(tanda))
+      const partes = await Promise.all(inicios.map(d => conReintento(() => tanda(d))))
       for (const [i, { data, error, count }] of partes.entries()) {
-        if (error) return { data: filas, error, count: total }
+        if (error) return { data: [], error, count: null }   // nunca a medias: con parte de las filas la pantalla sumaba cifras incompletas
         if (inicios[i] === 0) total = count ?? null
         filas.push(...(data ?? []))
         if ((data ?? []).length < Math.min(MAX_FILAS_SERVIDOR, limite - inicios[i])) return { data: filas, error: null, count: total }
@@ -67,10 +75,11 @@ export async function leer(vista, o = {}) {
     }
     return { data: filas, error: null, count: total }
   }
-  let q = armar(contar)
-  if (pagina != null) q = q.range(pagina * tamano, pagina * tamano + tamano - 1)
-  else if (limite) q = q.limit(limite)
-  const { data, error, count } = await q
+  const una = () => {
+    const q = armar(contar)
+    return pagina != null ? q.range(pagina * tamano, pagina * tamano + tamano - 1) : limite ? q.limit(limite) : q
+  }
+  const { data, error, count } = await conReintento(una)
   return { data: data ?? [], error: error ?? null, count: count ?? null }
 }
 
