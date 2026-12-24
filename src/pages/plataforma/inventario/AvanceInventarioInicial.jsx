@@ -14,7 +14,7 @@ import { moneda, fechaHora } from '../../../lib/formato'
 import PageHeader from '../../../components/ui/PageHeader'
 import KPICard from '../../../components/ui/KPICard'
 import MenuExportar from '../../../components/ui/MenuExportar'
-import { filtrarSerie, totalesSerie, porPersona, curvaAvance, mapaCalor, avanceSucursal } from '../../../lib/plataforma/avanceInicial'
+import { filtrarSerie, totalesSerie, porPersona, curvaAvance, mapaCalor, avanceSucursal, estadoSucursal } from '../../../lib/plataforma/avanceInicial'
 import { msgError } from './comun'
 import { columna, useTablaOrdenable, ThCol, LimpiarTabla } from '../../../components/ui/EncabezadoOrdenable'
 
@@ -53,7 +53,7 @@ export default function AvanceInventarioInicial() {
   const calor = useMemo(() => mapaCalor(serie), [serie])
   const sedesConSerie = useMemo(() => [...new Set(serie.map(r => r.sede_id))], [serie])
   const verSedes = sedes.filter(s => !f.sede || s.sede_id === f.sede)
-  const prodDistintos = verSedes.reduce((a, s) => a + Number(s.productos ?? 0), 0)
+  const prodDistintos = !f.sede && datos?.productos_distintos != null ? Number(datos.productos_distintos) : verSedes.reduce((a, s) => a + Number(s.productos ?? 0), 0)
   const ultima = verSedes.map(s => s.ultima).filter(Boolean).sort().pop()
   const colsPersona = useMemo(() => [
     columna('persona', 'Persona', p => p.persona), columna('sede', 'Sucursal', p => nombre[p.sede_id]),
@@ -99,11 +99,11 @@ export default function AvanceInventarioInicial() {
 
       <h3 style={{ margin: '4px 2px 8px' }}>Avance por sucursal</h3>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, marginBottom: 14 }}>
-        {sedes.filter(s => Number(s.capturas) > 0).sort((x, y) => Number(y.productos) - Number(x.productos)).map(s => { const a = avanceSucursal(s, Number(datos.catalogo)); const sel = f.sede === s.sede_id; return (
+        {sedes.filter(s => Number(s.capturas) > 0).sort((x, y) => Number(y.productos) - Number(x.productos)).map(s => { const a = avanceSucursal(s, Number(datos.catalogo)); const est = estadoSucursal(s); const sel = f.sede === s.sede_id; return (
           <button key={s.sede_id} className="card" onClick={() => fil('sede', s.sede_id)} style={{ textAlign: 'left', cursor: 'pointer', borderTop: `4px solid ${color[s.sede_id]}`, outline: sel ? `2px solid ${color[s.sede_id]}` : undefined, opacity: f.sede && !sel ? 0.55 : 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b>{corto(s.sede)}</b>
-              <span style={{ fontSize: 11, fontWeight: 700, color: Number(s.capturas) ? (s.captura_cerrada_en || s.estado === 'aprobado' ? SEMAFORO.verde : SEMAFORO.ambar) : SEMAFORO.gris }}>{!Number(s.capturas) ? 'SIN CAPTURA' : s.estado === 'aprobado' ? 'APLICADO' : s.captura_cerrada_en ? 'CAPTURA CERRADA' : 'EN CAPTURA'}</span>
+              <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'right', color: SEMAFORO[est.tono] }}>{est.texto}</span>
             </div>
             <div style={{ fontSize: 26, fontWeight: 800, color: Number(s.capturas) ? color[s.sede_id] : SEMAFORO.gris, margin: '4px 0' }}>{Number(s.productos).toLocaleString('es-MX')} <span style={{ fontSize: 13, fontWeight: 600 }}>productos</span></div>
             <Barra pct={a.pct} color={color[s.sede_id]} />

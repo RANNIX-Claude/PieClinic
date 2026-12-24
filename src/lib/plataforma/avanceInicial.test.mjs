@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { filtrarSerie, totalesSerie, porPersona, curvaAvance, mapaCalor, diasEntre, avanceSucursal } from './avanceInicial.js'
+import { filtrarSerie, totalesSerie, porPersona, curvaAvance, mapaCalor, diasEntre, avanceSucursal, estadoSucursal } from './avanceInicial.js'
 
 const S = [
   { sede_id: 'A', persona_id: 'm', persona: 'María', dia: '2026-12-10', hora: 10, capturas: 10, productos: 10, piezas: 12, monto: 1000, con_foto: 10, nuevos: 2, con_inconsistencia: 1 },
@@ -41,4 +41,12 @@ test('semáforo de avance por sucursal', () => {
   assert.deepEqual(avanceSucursal({ productos: 90, capturas: 90, con_foto: 45 }, 100), { pct: 90, pctFoto: 50, color: 'verde' })
   assert.equal(avanceSucursal({ productos: 10, capturas: 10 }, 100).color, 'rojo')
   assert.equal(avanceSucursal({ productos: 0, capturas: 0 }, 100).color, 'gris')
+})
+
+test('letrero de la sucursal: autorizado = aplicado; avisa la complementaria por autorizar', () => {
+  assert.equal(estadoSucursal({ capturas: 0 }).texto, 'SIN CAPTURA')
+  assert.equal(estadoSucursal({ capturas: 5, estado: 'borrador' }).texto, 'EN CAPTURA')
+  assert.equal(estadoSucursal({ capturas: 5, estado: 'borrador', captura_cerrada_en: 'x' }).texto, 'CAPTURA CERRADA')
+  assert.deepEqual(estadoSucursal({ capturas: 5, estado: 'autorizado', complemento_pendientes: 0 }), { texto: 'APLICADO', tono: 'verde' })
+  assert.equal(estadoSucursal({ capturas: 5, estado: 'autorizado', complemento_pendientes: 2 }).texto, 'APLICADO · 2 POR AUTORIZAR')
 })

@@ -85,3 +85,11 @@ export function avanceSucursal(s, catalogo) {
   const color = !n(s.capturas) ? 'gris' : pct >= 80 ? 'verde' : pct >= 30 ? 'ambar' : 'rojo'
   return { pct, pctFoto, color }
 }
+
+// Letrero de cada sucursal. «autorizado» = el inventario inicial ya entró a la existencia.
+export function estadoSucursal(s) {
+  if (!Number(s?.capturas)) return { texto: 'SIN CAPTURA', tono: 'gris' }
+  const pend = Number(s.complemento_pendientes ?? 0)
+  if (s.estado === 'autorizado') return pend ? { texto: `APLICADO · ${pend} POR AUTORIZAR`, tono: 'ambar' } : { texto: 'APLICADO', tono: 'verde' }
+  return s.captura_cerrada_en ? { texto: 'CAPTURA CERRADA', tono: 'verde' } : { texto: 'EN CAPTURA', tono: 'ambar' }
+}
