@@ -14,6 +14,13 @@ test('leerCodigoKit: QR de etiqueta, folio legible y basura', () => {
   assert.equal(leerCodigoKit('7501234567890'), null, 'un código de barras de producto no es un kit')
   assert.equal(leerCodigoKit(`KT-${HEX}00`), null)
   assert.equal(leerCodigoKit(''), null)
+  // lo que meten los lectores: guion raro, sin guion, liga, saltos de línea, apóstrofo por teclado distinto
+  assert.deepEqual(leerCodigoKit(`KT\u2013${HEX}`), { tipo: 'qr', codigo: `KT-${HEX}` })
+  assert.deepEqual(leerCodigoKit(`KT${HEX}\r\n`), { tipo: 'qr', codigo: `KT-${HEX}` })
+  assert.deepEqual(leerCodigoKit(`KT'${HEX}`), { tipo: 'qr', codigo: `KT-${HEX}` })
+  assert.deepEqual(leerCodigoKit(`https://pieclinic.online/k/KT-${HEX}`), { tipo: 'qr', codigo: `KT-${HEX}` })
+  assert.deepEqual(leerCodigoKit("EXT'27'L014'0037"), { tipo: 'folio', codigo: 'EXT-27-L014-0037' })
+  assert.equal(leerCodigoKit(`XKT-${HEX}`), null)
   assert.equal(leerCodigoKit(null), null)
   assert.equal(contenidoQrValido(`KT-${HEX}`), true)
   assert.equal(contenidoQrValido(HEX), false)

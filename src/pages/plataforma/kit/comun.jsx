@@ -54,7 +54,7 @@ export function CampoEscaneo({ onCodigo, ocupado = false, placeholder = 'Escanea
   useEffect(() => { if (autoFoco) ref.current?.focus() }, [autoFoco, ocupado])
   const enviar = useCallback(raw => {
     const c = leerCodigoKit(raw)
-    if (!c) { toast.error('Ese código no es de un kit: debe empezar con KT- o ser un folio como EXT-27-L014-0037'); return }
+    if (!c) { toast.error(`Ese código no es de un kit${String(raw ?? '').trim() ? ` (se leyó «${String(raw).trim().slice(0, 50)}»)` : ''}: debe ser un QR KT-… de la etiqueta o un folio como EXT-27-L014-0037`); return }
     onCodigo(c.codigo, c)
   }, [onCodigo])
   return (

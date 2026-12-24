@@ -3,30 +3,34 @@
 // Todo es determinista y sin red: se prueba con `node --test src/lib`.
 
 // ───────────── códigos ─────────────
-const RE_QR = /^KT-([0-9a-f]{32})$/i
-const RE_FOLIO = /^([A-Z]{2,5})-(\d{2})-L(\d{3,})-(\d{4,})$/
+const SEP = "[-_'’´ ]"
+const RE_QR = new RegExp(`(?:^|[^A-Za-z0-9])KT${SEP}?([0-9a-f]{32})(?![0-9a-f])`, 'i')
+const RE_FOLIO = new RegExp(`(?:^|[^A-Z0-9])([A-Z]{2,5})${SEP}(\\d{2})${SEP}L(\\d{3,})${SEP}(\\d{4,})(?!\\d)`)
+const RE_FOLIO_ESTRICTO = /^([A-Z]{2,5})-(\d{2})-L(\d{3,})-(\d{4,})$/
+const limpiar = texto => String(texto ?? '').normalize('NFKC').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()
 
 /** Lee lo que dio el lector o lo que se tecleó. QR «KT-<32 hex>» (lo que imprime la etiqueta) o folio legible «EXT-27-L014-0037».
+ *  Es tolerante con lo que meten los lectores: guiones raros, minúsculas, saltos de línea, prefijos o una liga que contenga el código.
  *  Devuelve { tipo: 'qr'|'folio', codigo } con el código normalizado, o null si no es de un kit. */
 export function leerCodigoKit(texto) {
-  const t = String(texto ?? '').trim()
+  const t = limpiar(texto)
   if (!t) return null
   const q = RE_QR.exec(t)
   if (q) return { tipo: 'qr', codigo: `KT-${q[1].toLowerCase()}` }
   const f = RE_FOLIO.exec(t.toUpperCase())
-  if (f) return { tipo: 'folio', codigo: t.toUpperCase() }
+  if (f) return { tipo: 'folio', codigo: `${f[1]}-${f[2]}-L${f[3]}-${f[4]}` }
   return null
 }
 
 /** Descompone un folio de kit; null si no tiene la forma. */
 export function partesFolioKit(folio) {
-  const f = RE_FOLIO.exec(String(folio ?? '').trim().toUpperCase())
+  const f = RE_FOLIO_ESTRICTO.exec(String(folio ?? '').trim().toUpperCase())
   if (!f) return null
   return { tipo: f[1], anio: Number(f[2]), lote: Number(f[3]), pieza: Number(f[4]), folioLote: `${f[1]}-${f[2]}-L${f[3]}` }
 }
 
 /** Contenido del QR de una etiqueta (el servidor ya lo entrega como `qr`; esto solo valida que sea del formato). */
-export const contenidoQrValido = qr => RE_QR.test(String(qr ?? ''))
+export const contenidoQrValido = qr => /^KT-[0-9a-f]{32}$/i.test(String(qr ?? ''))
 
 // ───────────── estados ─────────────
 export const ESTADOS_KIT = ['armado', 'enviado', 'recibido', 'usado', 'cobrado']
